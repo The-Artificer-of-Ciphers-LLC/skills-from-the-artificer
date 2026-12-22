@@ -17,7 +17,7 @@ Project settings that change concurrency behavior:
 
 | Setting | SwiftPM (`Package.swift`) | Xcode (`.pbxproj`) |
 |---|---|---|
-| Language mode | `swiftLanguageVersions` or `-swift-version` (`// swift-tools-version:` is not a reliable proxy) | Swift Language Version |
+| Language mode | `swiftLanguageModes` (tools 6.0+; `swiftLanguageVersions` is deprecated) or `-swift-version` (`// swift-tools-version:` is not a reliable proxy) | Swift Language Version |
 | Strict concurrency | `.enableExperimentalFeature("StrictConcurrency=targeted")` | `SWIFT_STRICT_CONCURRENCY` |
 | Default isolation | `.defaultIsolation(MainActor.self)` | `SWIFT_DEFAULT_ACTOR_ISOLATION` |
 | Upcoming features | `.enableUpcomingFeature("NonisolatedNonsendingByDefault")` | `SWIFT_UPCOMING_FEATURE_*` |
@@ -59,6 +59,7 @@ Skip Quick Fix Mode when any of these are true:
 | `SwiftLint async_without_await` | Is `async` actually required by protocol, override, or `@concurrent`? | Remove `async`, or use a narrow suppression with rationale. Never add fake awaits. | `references/linting.md` |
 | `wait(...) is unavailable from asynchronous contexts` | Is this legacy XCTest async waiting? | Replace with `await fulfillment(of:)` or Swift Testing equivalents. | `references/testing.md` |
 | Core Data concurrency warnings | Are `NSManagedObject` instances crossing contexts or actors? | Pass `NSManagedObjectID` or map to a Sendable value type. | `references/core-data.md` |
+| `@Observable` isolation or Sendable errors | Is the `@Observable` class annotated with the correct actor? | Add `@MainActor` for UI state; pass Sendable snapshots across boundaries. | `references/observation.md` |
 | `Thread.current` unavailable from asynchronous contexts | Are you debugging by thread instead of isolation? | Reason in terms of isolation and use Instruments/debugger instead. | `references/threading.md` |
 | SwiftLint concurrency-related warnings | Which specific lint rule triggered? | Use `references/linting.md` for rule intent and preferred fixes; avoid dummy awaits. | `references/linting.md` |
 | `... cannot satisfy conformance requirement for a 'Sendable' type parameter` (`SendableMetatype`) | Does the conformance carry global-actor isolation? | Remove actor isolation from the conformance, or avoid passing the metatype across isolation boundaries. See `SendableMetatype` section in `references/actors.md`. | `references/actors.md` |
@@ -85,7 +86,7 @@ Prefer changes that preserve behavior while satisfying data-race safety:
 |---|---|---|
 | Single async operation | `async/await` | Default choice for sequential async work |
 | Fixed parallel operations | `async let` | Known count at compile time; auto-cancelled on throw |
-| Dynamic parallel operations | `withTaskGroup` | Unknown count; structured — cancels children on scope exit |
+| Dynamic parallel operations | `withTaskGroup` | Unknown count; structured — awaits children on scope exit, cancels them on throw or `cancelAll()` |
 | Sync → async bridge | `Task { }` | Inherits actor context; use `Task.detached` only with documented reason |
 | Shared mutable state | `actor` | Prefer over locks/queues; keep isolated sections small |
 | UI-bound state | `@MainActor` | Only for truly UI-related code; justify isolation |
@@ -186,6 +187,7 @@ Open the smallest reference that matches the question:
   - `references/performance.md` — Profiling with Instruments, reducing suspension points, execution strategies
   - `references/memory-management.md` — Retain cycles in tasks, memory safety patterns
   - `references/core-data.md` — NSManagedObject sendability, custom executors, isolation conflicts
+  - `references/observation.md` — @Observable with @MainActor, cross-isolation access, Sendable constraints
 - Migration and tooling
   - `references/migration.md` — Swift 6 migration strategy, closure-to-async conversion, @preconcurrency, FRP migration
   - `references/linting.md` — Concurrency-focused lint rules and SwiftLint `async_without_await`
@@ -199,10 +201,12 @@ When changing concurrency code:
 1. Re-check build settings before interpreting diagnostics.
 2. Build and clear one category of errors before moving on. Do not batch unrelated fixes into the same change.
 3. Run tests, especially actor-, lifetime-, and cancellation-sensitive tests.
-4. Use Instruments for performance claims instead of guessing.
+4. Use Instruments for performance claims instead of guessing. See `references/performance.md`.
 5. Verify deallocation and cancellation behavior for long-lived tasks.
 6. Check `Task.isCancelled` in long-running operations.
 7. Never use semaphores or ad hoc locking in async contexts when actor isolation or `Mutex` would express ownership more safely.
+8. Never block the main actor waiting for async work (`DispatchSemaphore.wait()` on a `Task { }` deadlocks because the task inherits the main actor; `Task { @concurrent in }` avoids the deadlock but still freezes the main actor). Make the caller `async` instead.
+9. Resume every continuation exactly once on every callback path. A second `resume` traps with `SWIFT TASK CONTINUATION MISUSE`; a missing one hangs the caller. See `references/migration.md`.
 
 ---
 
