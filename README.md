@@ -14,17 +14,23 @@ A collection of agent skills for [Claude Code](https://code.claude.com/docs/en/o
 | [`trust-but-verify/`](trust-but-verify/) | Re-validates every claim a subagent hands back against a primary source — the code, docs/ADRs, the memory dir, context7, or a language spec — before you act on it. Treats a report as a lead, not a fact: nothing is verified until a source was opened and quoted. |
 | [`artifact-gates/`](artifact-gates/) | **Makes workflow steps enforceable.** A step that produces no artifact cannot be enforced, and will be skipped — so each blocking step writes a file, and the next action is denied until that file exists. Ships a config-driven PreToolUse hook, two example contracts, and an 81-case behavioral suite. The hook runs in Claude Code, Codex and Antigravity. Turns self-attestation ("I ran the review") and prose policy ("admin-merge only for a missing reviewer") into machine-checked preconditions. |
 | [`ci-preflight/`](ci-preflight/) | Pre-push checklist that prevents CI whiplash — multiple red pushes that could have been caught locally. Guards against three anti-patterns: missing registration surfaces when adding new shipped files, skipping `npm test` before pushing, and guessing at cross-platform fixes instead of diagnosing the root cause. |
-| [`gsd-core-hooks/`](gsd-core-hooks/) | **A full hook suite, lifted from a real project (Claude Code only).** Fourteen `PreToolUse`/`PostToolUse` scripts, each closing one named, dated incident: a passing test-runner verdict bound to the exact commit sha before push, no local `node --test`, Memtrace evidence required on a PR approval, and guards against harness poll/timeout false-negatives (backgrounded dispatch, foreground poll-loop kills, self-matching `pgrep` waits). Backs the rules `commands/` states in prose. Not generic — see its `README.md` for what to adapt. |
+| [`gsd-core-hooks/`](gsd-core-hooks/) | **A full hook suite, lifted from a real project (Claude Code only).** Fourteen `PreToolUse`/`PostToolUse` scripts, each closing one named, dated incident: a passing test-runner verdict bound to the exact commit sha before push, no local `node --test`, blast-radius evidence required on a PR approval, and guards against harness poll/timeout false-negatives (backgrounded dispatch, foreground poll-loop kills, self-matching `pgrep` waits). Backs the rules `commands/` states in prose. Not generic — see its `README.md` for what to adapt. |
 | [`writing-docs-with-diataxis/`](writing-docs-with-diataxis/) | Write, restructure, or audit docs with the Diátaxis framework (tutorial / how-to / reference / explanation). Splits mixed READMEs by reader need and includes a mapping for documenting a skills repo. |
 
 ### Migrated from the Mac mini (Swift/iOS, App Store Connect, ADR coverage)
 
 Some of these originate upstream (e.g. the `swiftui-*` and `asc-*` sets); they're collected here so one install covers every machine. The Dimillian/Skills set (`swiftui-ui-patterns`, `swiftui-liquid-glass`, `swiftui-performance-audit`, `ios-debugger-agent`, …) is deliberately not vendored — install it from [upstream](https://github.com/Dimillian/Skills).
 
+`apple-on-device-ai`, `ios-accessibility` and `swiftdata` are not in this collection either. They come from [dpearson2699/swift-ios-skills](https://github.com/dpearson2699/swift-ios-skills), under the PolyForm Perimeter License 1.0.0, not MIT. Read that licence, then install them from there under the same names:
+
+```zsh
+npx skills add dpearson2699/swift-ios-skills -g \
+  --skill apple-on-device-ai ios-accessibility swiftdata -a claude-code -a codex -a antigravity
+```
+
 | Skill | What it does |
 |---|---|
 | [`adr-phase-coverage/`](adr-phase-coverage/) | Use when a user needs to turn a design doc, ADR, RFC, or spec into a phased implementation plan — or verify that an existing phase… |
-| [`apple-on-device-ai/`](apple-on-device-ai/) | Integrate on-device AI using Foundation Models framework, Core ML, and open-source LLM runtimes on Apple Silicon. Covers Foundation Models… |
 | [`asc-app-create-ui/`](asc-app-create-ui/) | Create a new App Store Connect app record via browser automation. Use when there is no public API for app creation and you need an agent to… |
 | [`asc-build-lifecycle/`](asc-build-lifecycle/) | Track build processing, find latest builds, and clean up old builds with asc. Use when managing build retention or waiting on processing. |
 | [`asc-cli-usage/`](asc-cli-usage/) | Guidance for using asc cli in this repo (flags, output formats, pagination, auth, and discovery). Use when asked to run or design asc… |
@@ -45,12 +51,10 @@ Some of these originate upstream (e.g. the `swiftui-*` and `asc-*` sets); they'r
 | [`asc-workflow/`](asc-workflow/) | Define, validate, and run repo-local multi-step automations with `asc workflow` and `.asc/workflow.json`. Use when migrating from lane… |
 | [`asc-xcode-build/`](asc-xcode-build/) | Build, archive, and export iOS/macOS apps with xcodebuild before uploading to App Store Connect. Use when you need to create an IPA or PKG… |
 | [`developing-ios-apps/`](developing-ios-apps/) | Develops iOS/macOS applications with XcodeGen, SwiftUI, and SPM. Handles Apple Developer signing, notarization, and CI/CD pipelines.… |
-| [`ios-accessibility/`](ios-accessibility/) | Implements, reviews, or improves accessibility in iOS/macOS apps with SwiftUI, UIKit, and AppKit. Use when adding VoiceOver, Voice Control,… |
 | [`mobile-ios-design/`](mobile-ios-design/) | Master iOS Human Interface Guidelines and SwiftUI patterns for building native iOS apps. Use when designing iOS interfaces, implementing… |
 | [`swift-concurrency/`](swift-concurrency/) | Diagnose Swift Concurrency issues, refactor callback-based code to async/await, and guide Swift 6 migration when working with tasks,… |
 | [`swift-mcp-server-generator/`](swift-mcp-server-generator/) | Generate a complete Model Context Protocol server project in Swift using the official MCP Swift SDK package. |
 | [`swift-testing-expert/`](swift-testing-expert/) | Expert guidance for Swift Testing: test structure, #expect/#require macros, traits and tags, parameterized tests, test plans, parallel… |
-| [`swiftdata/`](swiftdata/) | Implement, review, or improve data persistence using SwiftData. Use when defining @Model classes with @Attribute, @Relationship,… |
 | [`swiftui-expert-skill/`](swiftui-expert-skill/) | Use when writing, reviewing, or refactoring SwiftUI code for iOS or macOS, including state management, view composition, performance,… |
 | [`swiftui-pro/`](swiftui-pro/) | Comprehensively reviews SwiftUI code for best practices on modern APIs, maintainability, and performance. Use when reading, writing, or… |
 | [`xcodebuildmcp-cli/`](xcodebuildmcp-cli/) | Official skill for the XcodeBuildMCP CLI. Use when doing iOS/macOS/watchOS/tvOS/visionOS work (build, test, run, debug, log, UI automation). |
@@ -243,7 +247,7 @@ Every `SKILL.md` here follows four rules (checked December 2026 against the curr
 4. **It works in all three tools, or says it does not.**
    - **Valid frontmatter, portable fields only:** `name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`. Write the description as a `>-` block: an unquoted `: ` inside it breaks the YAML, and the `skills` CLI then skips the skill.
    - **`name` matches the folder and says what the skill does.** Codex may show the model nothing else.
-   - **The first 200 characters say what it does and when to use it.** That is about all Codex keeps with 80 skills installed. The whole description stays under 1,024 characters, in the third person.
+   - **The first 200 characters say what it does and when to use it.** That is about all Codex keeps with this many skills installed. The whole description stays under 1,024 characters, in the third person.
    - **The body stays under 24,000 bytes.** Antigravity cuts the rest.
    - **No tool names that only one agent has.** Say "search for", "run", "a subagent"; add the exact name in brackets where it helps. Give script paths relative to the skill folder.
    - **No bare `$0` to `$9` in the body.** Claude Code replaces them with the skill's arguments, which corrupts Swift closures and shell snippets. Name the parameter, or put the snippet in `references/`.

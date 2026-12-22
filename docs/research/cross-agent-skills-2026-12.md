@@ -77,7 +77,6 @@ checklists and feedback loops, references one level deep with a contents list).
 - **`swift-agents`:** porting 16 agents to Codex's TOML and Antigravity's tool names is a project of its own.
 - **`commands/`:** they depend on Claude Code's agents, hooks and permission rules.
 - **`pi-tools/`:** already built on CodeGraph.
-- **`ios-accessibility`** is 23,182 bytes, close to Antigravity's cut. It fits today.
 
 ## Copied skills: upstream and licence
 
@@ -85,7 +84,7 @@ Similarity compares `SKILL.md` line by line with the upstream copy fetched on 22
 
 | Here | Upstream | Licence | State |
 |---|---|---|---|
-| `apple-on-device-ai`, `ios-accessibility`, `swiftdata` | [dpearson2699/swift-ios-skills](https://github.com/dpearson2699/swift-ios-skills) | **PolyForm Perimeter 1.0.0, not MIT.** Requires its notice to travel with every copy, and bars competing products | 41 to 76% alike; upstream now covers iOS 27. **No notice is kept here, and the README calls the repo MIT** |
+| `apple-on-device-ai`, `ios-accessibility`, `swiftdata` (**removed**, see below) | [dpearson2699/swift-ios-skills](https://github.com/dpearson2699/swift-ios-skills) | **PolyForm Perimeter 1.0.0, not MIT.** Requires its notice to travel with every copy, and bars competing products | 41 to 76% alike; upstream now covers iOS 27. No notice was kept here |
 | 19 `asc-*` skills | [rorkai/app-store-connect-cli-skills](https://github.com/rorkai/app-store-connect-cli-skills) (moved from rudrankriyam) | MIT | Most have changed a lot upstream (19 to 96% alike); 7 newer skills are not here |
 | `swift-concurrency` | [AvdLee/Swift-Concurrency-Agent-Skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill) | MIT | 98% alike; one new reference upstream |
 | `swift-testing-expert` | [AvdLee/Swift-Testing-Agent-Skill](https://github.com/AvdLee/Swift-Testing-Agent-Skill) | MIT | `SKILL.md` identical |
@@ -96,9 +95,13 @@ Similarity compares `SKILL.md` line by line with the upstream copy fetched on 22
 | `mobile-ios-design` | [wshobson/agents](https://github.com/wshobson/agents) | MIT | 91% alike |
 | `swift-agents` | [Techopolis/swift-agents](https://github.com/Techopolis/swift-agents) | MIT | Maintained fork |
 
-None of these were refreshed from upstream: that would replace local restructuring and deserves its own review. The three
-PolyForm skills were not edited at all. They still have `$0` in Swift samples (`swiftdata`) and no early trigger
-(`apple-on-device-ai`).
+The three PolyForm skills were unmodified copies of upstream files dated April and May 2026, after upstream's move to that licence in
+March 2026. The owner had them removed on 22 December 2026, which leaves **77 skills**; the README points to upstream instead. The
+counts of 80 in the tables above were measured before that. A few short passages in `swift-agents` (its Core ML, Foundation Models and accessibility
+agents) match text in those skills. They came with the MIT-licensed Techopolis agents, unchanged; which project had them first was not
+established.
+
+None of the others were refreshed from upstream: that would replace local restructuring and deserves its own review.
 
 ## CodeGraph as the stand-in for Memtrace
 
