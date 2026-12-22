@@ -179,6 +179,61 @@ run "$TIER_GUARD" '{"session_id":"sess-tg-ratchet","tool_name":"Edit","tool_inpu
   "GSD_TIER_GUARD_FREE_EDITS=2"
 check "tier-guard: ratchet edit 3 (budget exhausted) -> deny" "$DENY_CHECK"
 
+# Defaults (no env overrides): 25 lines, 2000 chars, 5 small edits per prompt.
+# edit_payload <session> <prompt_id or ""> <new_string>
+edit_payload() {
+  python3 -c 'import json,sys
+s,p,n=sys.argv[1:4]
+d={"session_id":s,"tool_name":"Edit","tool_input":{"file_path":"src/foo.ts","old_string":"z","new_string":n}}
+if p: d["prompt_id"]=p
+print(json.dumps(d))' "$1" "$2" "$3"
+}
+L25=$(python3 -c 'print("\n".join(["x"]*25), end="")')
+L26=$(python3 -c 'print("\n".join(["x"]*26), end="")')
+
+seed_tier sess-tg-default opus
+run "$TIER_GUARD" "$(edit_payload sess-tg-default p1 "$L25")"
+check "tier-guard: defaults, 25 lines -> allow (empty)" "$EMPTY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-default p1 "$L26")"
+check "tier-guard: defaults, 26 lines -> deny" "$DENY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-default p1 "$(mkstr 2000)")"
+check "tier-guard: defaults, 2000 chars -> allow (empty)" "$EMPTY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-default p1 "$(mkstr 2001)")"
+check "tier-guard: defaults, 2001 chars -> deny" "$DENY_CHECK"
+
+run "$TIER_GUARD" "$(edit_payload sess-tg-unknown-default p1 "$L25")"
+check "tier-guard: tier unknown, 25 lines -> allow, same limits as opus" "$EMPTY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-unknown-default p1 "$L26")"
+check "tier-guard: tier unknown, 26 lines -> deny (still fail-closed)" "$DENY_CHECK"
+
+# The small-edit budget is per prompt: spent edits do not carry into the next.
+seed_tier sess-tg-prompt opus
+for i in 1 2 3 4 5; do run "$TIER_GUARD" "$(edit_payload sess-tg-prompt p1 x)"; done
+check "tier-guard: 5th small edit in a prompt -> allow (empty)" "$EMPTY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-prompt p1 x)"
+check "tier-guard: 6th small edit in a prompt -> deny" "$DENY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-prompt p2 x)"
+check "tier-guard: next prompt starts a new budget -> allow (empty)" "$EMPTY_CHECK"
+
+# Without prompt_id (other runtimes) the budget still covers the session.
+seed_tier sess-tg-noprompt opus
+for i in 1 2 3 4 5 6; do run "$TIER_GUARD" "$(edit_payload sess-tg-noprompt "" x)"; done
+check "tier-guard: no prompt_id, 6th small edit in the session -> deny" "$DENY_CHECK"
+
+# A counter written by the previous version (a bare number) is still honored.
+seed_tier sess-tg-oldfmt opus
+printf '5' > "$STATE_DIR/sess-tg-oldfmt.edits"
+run "$TIER_GUARD" "$(edit_payload sess-tg-oldfmt "" x)"
+check "tier-guard: old counter file, no prompt_id -> deny" "$DENY_CHECK"
+run "$TIER_GUARD" "$(edit_payload sess-tg-oldfmt p1 x)"
+check "tier-guard: old counter file, new prompt -> allow (empty)" "$EMPTY_CHECK"
+
+# The deny text names both ways out: a coder, or a justified Opus agent.
+run "$TIER_GUARD" "$PAYLOAD_DENY"
+check "tier-guard: deny reason names sonnet-coder and the Opus route" 'import json,sys
+r=json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"]
+assert "sonnet-coder" in r and "OPUS-JUSTIFIED" in r and len(r)<=1100, r'
+
 echo "=== agent-dispatch-guard.cjs ==="
 
 run "$DISPATCH_GUARD" '{"tool_name":"Agent","tool_input":{"subagent_type":"general-purpose","description":"do stuff","prompt":"do the thing"}}'

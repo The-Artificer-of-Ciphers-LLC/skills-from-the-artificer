@@ -25,8 +25,8 @@ Check this list first. It wins over the table below.
 
 - **It is a short lookup.** One search or read that brings back less than about 200 lines.
 - **One command does the whole job and prints little.** `gh pr view`, a `jq` conversion of a small file, one focused test. A full test run or a build log is not this.
-- **It is a small edit.** A few lines in a file you already have open. The handoff costs more than the half-price tokens save.
-- **It is one dependent chain.** Each step decides the next, as in tracing a value through several services. One model in one context is cheaper than re-explaining the trail at every handoff. Once the trail ends in a known cause, a fix of a few lines stays here and a larger one goes to `sonnet-coder`.
+- **It is a small edit.** Up to about 25 lines at a time, and no more than five such edits for one request, in files you already have open. The handoff costs more than the half-price tokens save.
+- **It is one dependent chain.** Each step decides the next, as in tracing a value through several services. One model in one context is cheaper than re-explaining the trail at every handoff. Once the trail ends in a known cause, a small fix stays here and a larger one goes to `sonnet-coder`.
 - **You are a subagent,** or the user asked you to do it directly.
 
 ## Where the rest goes

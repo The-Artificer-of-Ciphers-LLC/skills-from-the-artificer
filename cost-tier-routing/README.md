@@ -111,7 +111,7 @@ A skill can only *guide* the orchestrator. The `model:` and `effort:` fields in 
 
 ## With the `claude-guards` hooks
 
-`tier-guard` denies code edits over 3 lines or 240 characters from an Opus main conversation. Where it is installed, the guard wins over this skill's "small edits stay here" rule. `agent-dispatch-guard` wants an `OPUS-JUSTIFIED:` line on Opus dispatches; the skill includes it.
+`tier-guard` holds an Opus main conversation to this skill's small-edit rule: up to 25 lines and 2,000 characters per code edit, five edits per prompt, and no whole-file writes. Larger work goes to `sonnet-coder`. For Opus work that is itself a large edit (UI from a mockup, a fix Sonnet failed twice), dispatch `general-purpose` with `model: "opus"`; the guard does not apply inside subagents. `agent-dispatch-guard` wants an `OPUS-JUSTIFIED:` line on Opus dispatches; the skill includes it.
 
 ## Uninstall
 

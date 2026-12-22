@@ -16,7 +16,7 @@ Use the cost-tier-routing skill to decide who does the work:
 - **sonnet-coder** — a settled change that spans files or needs an edit-and-test loop, including tests and bugs with a known cause.
 - **Opus** — a failure with an unknown cause, design and tradeoffs, UI from a picture, code review. That is you if you run on Opus or Fable; otherwise dispatch it.
 
-Do these directly, whatever the list above says: one search, read or command that brings back less than about 200 lines, an edit of a few lines in a file you already have open, and an investigation where each step decides the next.
+Do these directly, whatever the list above says: one search, read or command that brings back less than about 200 lines, a small edit (up to about 25 lines, five edits at most) in files you already have open, and an investigation where each step decides the next.
 
 When you dispatch:
 

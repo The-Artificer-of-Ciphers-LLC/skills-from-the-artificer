@@ -47,6 +47,9 @@ An estimate from list prices, not a measurement. Assumes a 20,000-token subagent
 
 - **Haiku scout from Opus.** The handoff costs about $0.01. Reading directly costs about $0.007 per 1,000 tokens once re-reads are counted. Break-even is between 1,000 and 2,000 tokens, so the skills use 2,000 (about 200 lines) to leave room for latency and a lossy summary.
 - **Sonnet coder from Opus.** Starting the coder costs about $0.05 before it does anything, and it must read the file again. A 50-line edit is about 600 output tokens, or $0.012 on Opus. Small edits are cheaper where they are; the case for Sonnet is a job with many turns, and that it implements well.
+- **How many edits before a handoff pays.** Each extra turn re-reads the main conversation from cache: $0.02 per turn on Opus at 100,000 tokens of context, against about $0.003 for a coder working in 30,000. Starting the coder, writing the brief and reading the report costs about $0.075 at that size, so the handoff pays from the fifth edit or so. At 50,000 tokens of context it is closer to nine.
+
+`tier-guard` in `claude-guards` uses these figures: 25 lines and 2,000 characters per edit (2,000 characters is about 600 tokens, or $0.012), and five edits per prompt. The old limits were 3 lines, 240 characters and five edits per session.
 
 ## Claude Code behavior the skills depend on
 

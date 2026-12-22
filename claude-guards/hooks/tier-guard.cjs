@@ -7,7 +7,17 @@
 // delegating to a sonnet-coder subagent. This guard makes that concrete by
 // denying opus-authored Write/Edit/MultiEdit calls that touch a code path,
 // while leaving config/docs/markdown (the "text is the product" files) and
-// tiny surgical edits alone.
+// small edits alone.
+//
+// What counts as small (defaults, December 2026 prices; the working is in
+// docs/research/claude-5-6-model-routing.md):
+//   - up to 25 lines and 2000 characters per edit. 2000 characters is about
+//     600 output tokens, $0.012 on Opus 5.6. Starting a coder costs about
+//     $0.05 before it writes anything.
+//   - up to 5 such edits per prompt. Every extra turn re-reads the main
+//     conversation, so past about five the handoff is the cheaper route.
+// GSD_TIER_GUARD_MAX_LINES, GSD_TIER_GUARD_MAX_CHARS and
+// GSD_TIER_GUARD_FREE_EDITS override them.
 //
 // Standalone by design (no sibling `require`) — hook scripts are staged
 // individually and a cross-file require is a staging dependency that can
@@ -178,28 +188,33 @@ function ratchetFilePath(sessionKey) {
   return path.join(STATE_DIR, `${sessionKey}.edits`);
 }
 
-// Ratchet: opus gets a small budget of sub-threshold "surgical" edits per
-// session before even tiny code edits must go through sonnet-coder. This
-// exists because a stream of many small edits is functionally equivalent to
-// hand-authoring a file, just chunked to dodge the per-call size gate.
-function incrementRatchet(sessionKey) {
+// Ratchet: opus gets a small budget of sub-threshold edits per prompt before
+// even small code edits must go through sonnet-coder. This exists because a
+// stream of many small edits is functionally equivalent to hand-authoring a
+// file, just chunked to dodge the per-call size gate. A new prompt is a new
+// job, so the count restarts when prompt_id changes; without a prompt_id the
+// budget covers the whole session.
+//
+// File format: "<count> <prompt_id>". Older versions wrote just "<count>",
+// which reads as a session-wide count.
+function incrementRatchet(sessionKey, promptId) {
   const file = ratchetFilePath(sessionKey);
   let count = 0;
   try {
-    const raw = fs.readFileSync(file, 'utf8').trim();
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isFinite(parsed) && parsed >= 0) count = parsed;
+    const [rawCount, savedPrompt = ''] = fs.readFileSync(file, 'utf8').trim().split(' ');
+    const parsed = Number.parseInt(rawCount, 10);
+    if (savedPrompt === promptId && Number.isFinite(parsed) && parsed >= 0) count = parsed;
   } catch {
     count = 0; // no counter yet, or unreadable -> start fresh
   }
   count += 1;
   try {
     fs.mkdirSync(STATE_DIR, { recursive: true });
-    fs.writeFileSync(file, String(count));
+    fs.writeFileSync(file, promptId ? `${count} ${promptId}` : String(count));
   } catch {
     // Best-effort persistence: if we can't write, this call's own decision
     // is still correct (count is in memory); we just won't remember it for
-    // the next call in this session.
+    // the next call.
   }
   return count;
 }
@@ -216,7 +231,8 @@ function denyOutput(targetPath, note) {
     '"Edit <exact file>: <exact change>. Verify with: <exact command>." }) — state the exact ' +
     'file, exact change, and verification command in the brief ' +
     '(in gsd-core use subagent_type "general-purpose" with model "sonnet" — sonnet-coder has no Memtrace tools). ' +
-    'Bypass: set GSD_TIER_GUARD=off for this call if the edit is genuinely architectural';
+    'If this is UI from a picture, or a fix Sonnet already failed twice, dispatch general-purpose with ' +
+    'model "opus" and an OPUS-JUSTIFIED: line instead. Bypass: GSD_TIER_GUARD=off';
   if (reason.length > 1100) reason = reason.slice(0, 1097) + '...';
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
@@ -316,8 +332,8 @@ function main() {
   const changedChars = joined.length;
   const changedLines = (joined.match(/\n/g) || []).length + 1;
 
-  const maxLines = parseEnvInt(process.env.GSD_TIER_GUARD_MAX_LINES, 3);
-  const maxChars = parseEnvInt(process.env.GSD_TIER_GUARD_MAX_CHARS, 240);
+  const maxLines = parseEnvInt(process.env.GSD_TIER_GUARD_MAX_LINES, 25);
+  const maxChars = parseEnvInt(process.env.GSD_TIER_GUARD_MAX_CHARS, 2000);
 
   if (changedLines > maxLines || changedChars > maxChars) {
     handleDeny(
@@ -328,14 +344,16 @@ function main() {
     return;
   }
 
-  // Sub-threshold edit: allowed, but metered by the per-session ratchet
+  // Sub-threshold edit: allowed, but metered by the per-prompt ratchet
   // rather than unconditionally — see incrementRatchet() for why.
   const freeEdits = parseEnvInt(process.env.GSD_TIER_GUARD_FREE_EDITS, 5);
-  const count = incrementRatchet(sessionKey);
+  const rawPromptId = typeof payload.prompt_id === 'string' ? payload.prompt_id : '';
+  const promptId = SESSION_ID_RE.test(rawPromptId) ? rawPromptId : '';
+  const count = incrementRatchet(sessionKey, promptId);
 
   if (count <= freeEdits) {
     process.stderr.write(
-      `tier-guard: sub-threshold edit ${count}/${freeEdits} allowed for opus this session (${targetPath}).\n`
+      `tier-guard: sub-threshold edit ${count}/${freeEdits} allowed for opus this ${promptId ? 'prompt' : 'session'} (${targetPath}).\n`
     );
     return;
   }
@@ -349,7 +367,7 @@ function main() {
 
   denyOutput(
     targetPath,
-    `The small-edit budget (${freeEdits} free sub-threshold edits) for this session is exhausted (count=${count}). Remaining edits must be batched into one sonnet-coder dispatch.`
+    `The small-edit budget (${freeEdits} free sub-threshold edits) for this ${promptId ? 'prompt' : 'session'} is exhausted (count=${count}). Batch the remaining edits into one sonnet-coder dispatch.`
   );
 }
 

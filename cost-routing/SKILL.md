@@ -21,9 +21,9 @@ Scout work goes to the `haiku-scout` agent, or to `haiku-importer` when it chang
 
 Run this against the request before the first tool call:
 
-1. **Is it small?** One search, read or command that brings back less than about 200 lines, or an edit of a few lines in an open file → do it here.
+1. **Is it small?** One search, read or command that brings back less than about 200 lines, or up to five edits of about 25 lines or fewer in files already open → do it here.
 2. **Is it all lookup, a data transform, or an edit with an exact rule and a command that proves it?** → **scout**.
-3. **Is something failing and nobody knows why?** → **architect**, following the trail itself. Only bulky side jobs (long logs, a noisy test run) go to a scout. Once the cause is known, a fix of a few lines stays here and a larger one is coder work.
+3. **Is something failing and nobody knows why?** → **architect**, following the trail itself. Only bulky side jobs (long logs, a noisy test run) go to a scout. Once the cause is known, a small fix stays here and a larger one is coder work.
 4. **Is the change and the design settled?** → **coder**, with a precise brief.
 5. **Is it "should we", "what are the tradeoffs", "design X", work from a picture, or a code review?** → **architect**. If a detail only the user can settle is missing, ask them instead. Once a design or layout is decided, the remaining code is coder work.
 6. **Mixed?** Scout first to gather facts, then classify the next step. The exception is one dependent chain where each step decides the next: keep it in the strongest tier it needs, start to finish.
