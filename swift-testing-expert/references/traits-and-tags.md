@@ -20,14 +20,15 @@ Use this file when controlling test execution behavior, linking bug context, and
 
 - **Informational**: display names, bug links, tags.
 - **Conditional**: `.enabled(if:)`, `.disabled(...)`, availability attributes.
-- **Behavioral**: `.timeLimit(...)`, `.serialized`.
+- **Behavioral**: `.timeLimit(...)`, `.serialized`, custom traits with `TestScoping` (setup and teardown around a test), `.compactMapIssues` and `.filterIssues` (rewrite or drop recorded issues).
 
 ## Basic trait examples
 
 ```swift
 import Testing
 
-@Test("Uploads complete quickly", .timeLimit(.seconds(10)))
+// Minutes are the smallest unit: `.seconds(10)` does not compile.
+@Test("Uploads do not hang", .timeLimit(.minutes(1)))
 func uploadWithinTimeLimit() async throws {
  #expect(true)
 }

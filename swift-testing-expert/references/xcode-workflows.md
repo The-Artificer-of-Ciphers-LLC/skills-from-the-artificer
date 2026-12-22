@@ -9,6 +9,7 @@ Use this file when debugging failures quickly in Xcode, configuring focused test
 - Run tests at function, suite, tag, and argument level.
 - In parameterized tests, rerun only failing arguments for fast iteration.
 - Use "Group by Tag" to inspect cross-suite behavior quickly.
+- Test repetition (Xcode 27) repeats only the test cases that meet the condition, not the whole plan. A serialized suite that relies on its order can break under it.
 
 ### Example flow
 

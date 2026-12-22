@@ -4,6 +4,7 @@
 
 - [When to use this reference](#when-to-use-this-reference)
 - [Coexistence strategy](#coexistence-strategy)
+- [Assertions across the two libraries (Swift 6.4, Xcode 27)](#assertions-across-the-two-libraries-swift-64-xcode-27)
 - [Practical migration order](#practical-migration-order)
 - [Example conversion: class method -> Swift Testing function](#example-conversion-class-method---swift-testing-function)
 - [Assertion mapping highlights](#assertion-mapping-highlights)
@@ -22,7 +23,7 @@ Use this file for incremental migration of existing XCTest code to Swift Testing
 - Migrate incrementally; do not block migration on full rewrite.
 - A single source file can import both `XCTest` and `Testing` during migration.
 - Keep XCTest where Swift Testing does not apply:
-  - UI automation (`XCUIApplication`)
+  - UI automation (`XCUIApplication`) when the project must build with Xcode 27.2 or older. From Xcode 27.3 it works with Swift Testing: see `newer-features.md`
   - performance APIs (`XCTMetric`)
   - Objective-C-only tests
 
@@ -32,6 +33,22 @@ Use this file for incremental migration of existing XCTest code to Swift Testing
 import XCTest
 import Testing
 ```
+
+## Assertions across the two libraries (Swift 6.4, Xcode 27)
+
+Before Swift 6.4, `XCTAssertEqual` in a helper called from a `@Test` function failed **silently**, and so did `#expect` in an `XCTestCase`. Interoperability now reports them:
+
+| Mode | XCTest failure inside a `@Test` | `#expect` failure inside an `XCTestCase` |
+|---|---|---|
+| `none` | Not reported | Not reported |
+| `limited` | Warning, the test passes | Test fails |
+| `complete` | Test fails, plus a warning to modernize | Test fails |
+| `strict` | `fatalError` | Test fails |
+
+- The default for a package is `limited` with a tools version below 6.4, and `complete` from 6.4. In Xcode it is a test plan setting ("Swift Testing and XCTest Interoperability"). Override it with `SWIFT_TESTING_XCTEST_INTEROP_MODE=complete swift test`.
+- Choose `complete` while you migrate. With `limited`, a failing helper is only a warning in the log.
+- `throw XCTSkip()` in a `@Test` still fails the test: use `try Test.cancel("reason")`. `XCTestExpectation` is not covered.
+- With an older toolchain, search shared helpers for `XCTAssert` before calling them from a `@Test`.
 
 ## Practical migration order
 
@@ -130,7 +147,7 @@ import Testing
 
 - Prefer mechanical, reviewable commits.
 - Use editor pattern-replace to accelerate common assertion conversions.
-- Avoid mixing XCTest assertions in Swift Testing tests (and vice versa).
+- Avoid mixing XCTest assertions in Swift Testing tests (and vice versa). Swift 6.4 reports them; older toolchains lose them.
 
 ## Common pitfalls
 

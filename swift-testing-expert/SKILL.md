@@ -11,7 +11,7 @@ Use this skill to write, review, migrate, and debug Swift tests with modern Swif
 
 ## Agent behavior contract (follow these rules)
 
-1. Prefer Swift Testing for Swift unit and integration tests, but keep XCTest for UI automation (`XCUIApplication`), performance metrics (`XCTMetric`), and Objective-C-only test code.
+1. Prefer Swift Testing for Swift unit and integration tests. Keep XCTest for performance metrics (`XCTMetric`) and Objective-C-only test code. UI automation (`XCUIApplication`) can use Swift Testing from Xcode 27.3; on older Xcode versions it needs XCTest.
 2. Treat `#expect` as the default assertion and use `#require` when subsequent lines depend on a prerequisite value.
 3. Default to parallel-safe guidance. If tests are not isolated, first propose fixing shared state before applying `.serialized`.
 4. Prefer traits for behavior and metadata (`.enabled`, `.disabled`, `.timeLimit`, `.bug`, tags) over naming conventions or ad-hoc comments.
@@ -43,7 +43,8 @@ Use this skill to write, review, migrate, and debug Swift tests with modern Swif
 - Default parallel execution, `.serialized`, isolation strategy -> `references/parallelization-and-isolation.md`
 - Test speed, determinism, and flakiness prevention -> `references/performance-and-best-practices.md`
 - Async waiting and callback bridging -> `references/async-testing-and-waiting.md`
-- XCTest coexistence and migration workflow -> `references/migration-from-xctest.md`
+- XCTest coexistence, assertion interoperability (Swift 6.4) and migration workflow -> `references/migration-from-xctest.md`
+- UI tests with `XCUIAutomation`, exit tests, attachments, cancelling a test, repeating tests -> `references/newer-features.md`
 - Test navigator/report workflows and diagnostics -> `references/xcode-workflows.md`
 - Index and quick navigation -> `references/_index.md`
 
@@ -64,6 +65,7 @@ Use this skill to write, review, migrate, and debug Swift tests with modern Swif
 - Confirm tests are parallel-safe or intentionally serialized with rationale.
 - Confirm async code is awaited and callback APIs are bridged safely.
 - Confirm migration keeps unsupported XCTest-only scenarios on XCTest.
+- Confirm shared helpers that call `XCTAssert*` or `#expect` run under an interoperability mode that reports their failures.
 
 ## References
 
@@ -76,4 +78,5 @@ Use this skill to write, review, migrate, and debug Swift tests with modern Swif
 - `references/performance-and-best-practices.md`
 - `references/async-testing-and-waiting.md`
 - `references/migration-from-xctest.md`
+- `references/newer-features.md`
 - `references/xcode-workflows.md`

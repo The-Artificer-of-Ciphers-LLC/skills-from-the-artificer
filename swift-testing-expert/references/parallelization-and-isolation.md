@@ -16,7 +16,8 @@ Use this file when tests are flaky in CI, have hidden ordering dependencies, or 
 import Testing
 
 enum SharedStore {
- static var counter = 0
+ // Swift 6 mode rejects a plain `static var`, which is the first warning sign.
+ nonisolated(unsafe) static var counter = 0
 }
 
 @Test func incrementsCounter() {

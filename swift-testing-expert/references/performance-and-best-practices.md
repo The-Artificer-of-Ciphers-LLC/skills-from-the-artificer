@@ -78,7 +78,7 @@ Shared mutable state is a major source of flakiness and parallel failures.
 import Testing
 
 enum Globals {
- static var token: String?
+ nonisolated(unsafe) static var token: String? // a plain `static var` does not compile in Swift 6 mode
 }
 
 // Flaky pattern:
