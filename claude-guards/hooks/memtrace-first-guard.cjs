@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.9.0
+// gsd-hook-version: 1.10.0
+//
+// 1.10.0 (2026-12-22, owner ruling): Memtrace first, CodeGraph as the fallback. Reverses the 1.8.0 order in the
+//   denial text only: while Memtrace is available a denial leads with the Memtrace call, then the CodeGraph
+//   command for a session or subagent that has no Memtrace tools. While it is unavailable the text is CodeGraph
+//   alone, as before. What is denied, and what counts as a lookup, did not change.
 //
 // 1.9.0 (2026-12-22, issue #41). Needs the matcher `Read|Grep|Glob|Bash|Edit|Write|MultiEdit`.
 //   (a) EDITS need the same lookup reads do. Edit/Write/MultiEdit on an existing indexed source
@@ -1656,7 +1661,7 @@ const CODEGRAPH_FALLBACK_TEXT =
   'always-available route [README.md:584-590]. Pass `projectPath` (MCP) or `--path` (CLI) to target a ' +
   'worktree or second repo [README.md:592]. Subagents use the CLI forms [README.md:486]. ' +
   'This is the prescribed fallback — NOT a reason to fall back to grep. ' +
-  'get_evolution / recall_decision have no CodeGraph equivalent (those are the Memtrace-only heavy hits): while Memtrace ' +
+  'get_evolution / recall_decision have no CodeGraph equivalent (only Memtrace has them): while Memtrace ' +
   'cannot be used, take history from `git log`/`git blame` and decisions from docs/adr, and label them as such. ';
 
 // Quota helpers. memtrace-quota-state.cjs is required defensively: a missing function falls back
@@ -1697,7 +1702,19 @@ function allowWithNote(msg) {
   }));
 }
 
-// The ONE compliant command for this denial, filled in with the real operand, so the
+// 1.10.0: the Memtrace call that answers this denial. Empty while Memtrace is unavailable.
+function memtraceCall(ctx, reasonFragment) {
+  if (memtraceBlocked()) return '';
+  if (ctx.tool === 'Grep' || ctx.tool === 'Glob') {
+    return ctx.input.pattern ? `mcp__memtrace__find_code (or find_symbol for an exact name) asking for ${JSON.stringify(String(ctx.input.pattern))}` : '';
+  }
+  const f = ctx.tool === 'Read' ? ctx.input.file_path : (/path operand "([^"]+)"/.exec(reasonFragment || '') || [])[1];
+  if (!f) return '';
+  return `mcp__memtrace__get_source_window with file_path ${JSON.stringify(resolveAbsolute(ctx.cwd, f) || f)}, covering the lines you need`
+    + (ctx.tool === 'Bash' ? '; to search instead of read, mcp__memtrace__find_code' : '   (then the Read of that span is allowed)');
+}
+
+// The ONE compliant CodeGraph command for this denial, filled in with the real operand, so the
 // next call is a single step instead of a read-the-essay-then-guess retry loop
 // (the deny log shows ~2k Bash and ~700 Read denials, most re-asked immediately).
 function exactCompliantCommand(ctx, reasonFragment) {
@@ -1725,6 +1742,7 @@ function exactCompliantCommand(ctx, reasonFragment) {
 // 1.9.0: an edit of a file this session never looked up.
 function denyEdit(target, how) {
   const route = blockedRoute();
+  const mt = memtraceCall({ tool: 'Read', input: { file_path: target }, cwd: '/' });
   const q = `'${String(target).replace(/'/g, `'\\''`)}'`;
   process.stdout.write(JSON.stringify({ hookSpecificOutput: {
     hookEventName: 'PreToolUse',
@@ -1732,8 +1750,8 @@ function denyEdit(target, how) {
     permissionDecisionReason:
       `LOOK IT UP BEFORE YOU EDIT IT: ${how} an indexed source file this session has not looked up (${target}). ` +
       'Do not rephrase the command or switch to another way of writing the file; that is circumvention.\n\n' +
-      `RUN THIS FIRST: codegraph node -f ${q} --offset 1 --limit 400   (or the span you mean to change)\n` +
-      (memtraceBlocked() ? '' : 'No CodeGraph index in this repo: mcp__memtrace__get_source_window with the absolute path counts too.\n') +
+      (mt ? `RUN THIS FIRST: ${mt.replace(/ {3}\(then.*$/, '')}\nNO MEMTRACE TOOLS HERE: ` : 'RUN THIS FIRST: ') +
+      `codegraph node -f ${q} --offset 1 --limit 400   (or the span you mean to change)\n` +
       'THEN make the change with the Edit tool. Scripts that rewrite source skip the read-before-edit check, and a stale ' +
       'anchor in s.replace() fails silently.\n' +
       (route ? `\n${route}\n` : '') +
@@ -1748,7 +1766,7 @@ function denyRetry(prev) {
     permissionDecisionReason:
       'TRIMMED RETRY: this is the command that was just denied with the offending part removed ' +
       `(${prev.reason}). Do not rephrase it again. Take the step the denial named first: look the file up with ` +
-      '`codegraph node -f <file> --offset <n> --limit <m>` or `codegraph explore "<question>"`. After any lookup this ' +
+      'mcp__memtrace__get_source_window or find_code, or, when Memtrace is unavailable, `codegraph node -f <file> --offset <n> --limit <m>` or `codegraph explore "<question>"`. After any lookup this ' +
       'command runs as it is.',
   } }));
 }
@@ -1756,22 +1774,24 @@ function denyRetry(prev) {
 function denyOutput(reasonFragment, toolLabel, ctx) {
   const route = blockedRoute();
   const exact = ctx ? exactCompliantCommand(ctx, reasonFragment) : '';
+  const mt = ctx ? memtraceCall(ctx, reasonFragment) : '';
   let reason =
     'DO NOT REPHRASE THIS COMMAND TO GET PAST THIS GUARD.\n' +
     'Changing the glob, switching to a directory scan, splitting the path, or using a\n' +
     'different tool to ask the same question is circumvention, not problem-solving. If\n' +
     'this guard is firing wrongly, do not route around it: take the sanctioned path named below\n' +
     'and keep working. Do not stop and do not ask the user to type anything.\n\n' +
-    (exact ? `RUN THIS INSTEAD (one step, then continue): ${exact}\n\n` : '') +
+    (mt ? `RUN THIS INSTEAD (one step, then continue): ${mt}\n${exact ? `NO MEMTRACE TOOLS HERE: ${exact}\n` : ''}\n`
+      : exact ? `RUN THIS INSTEAD (one step, then continue): ${exact}\n\n` : '') +
     (route ? route + '\n\n' : '') +
-    `MEMTRACE-FIRST guard (CodeGraph-first routing): ${toolLabel} is targeting an indexed source file (${reasonFragment}). ` +
-    'Lookups and reads are low-risk: use CodeGraph (free, local, no quota) for them. ' +
+    `MEMTRACE-FIRST guard: ${toolLabel} is targeting an indexed source file (${reasonFragment}). ` +
+    (memtraceBlocked() ? '' :
+      'Memtrace first: find_symbol (exact name), find_code (where/how), get_source_window (a span), get_symbol_context ' +
+      '(callers, callees), get_impact and find_bridge_symbols (blast radius), get_evolution / get_timeline / ' +
+      'get_cochange_context (history), recall_decision (decisions), get_api_topology (cross-repo), find_dead_code (dead code). ' +
+      'Most calls count against the plan, so ask once and reuse the answer. FALLBACK, when it is unavailable, not among ' +
+      'your tools, or could not see the symbol: ') +
     CODEGRAPH_FALLBACK_TEXT +
-    'RESERVE Memtrace (it costs quota per call) for the heavy hits only: git history / evolution / timeline ' +
-    '(get_evolution, get_timeline, get_cochange_context), decisions and conventions (recall_decision), ' +
-    'cross-repo / API topology (get_api_topology, find_api_calls), blast radius of a RISKY change such as a ' +
-    'public API or shared util (get_impact, find_bridge_symbols), PR review evidence, and dead code / complexity ' +
-    '(find_dead_code, complexity). ' +
     'CAVEAT: in a git worktree, brand-new symbols live in an overlay. ONLY find_code takes a ' +
     '`worktree` param — find_symbol / get_symbol_context / get_impact do NOT, so a miss from ' +
     'those is not proof of absence; re-ask find_code({repo_id, query, worktree}) or use CodeGraph, whose watcher indexes the tree. ' +

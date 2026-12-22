@@ -15,19 +15,19 @@
    8. Every other step the track names (`/diagnose`, `/root-cause-analysis` or the manual comparison it requires, `/rubber-duck`, `/codebase-design`, `/writing-documentation-with-diataxis`, the ADR and documentation gates).
    The ledger never contains a "not run", "skipped", "not needed" or "covered by" row, and the review body never carries an "Other passes" paragraph that explains an absent pass by diff size or by the agent's own reading. A review posted without the complete ledger is a violation; correct it per hard rule 9.
 
-Structure: the line `AI-assisted review by @trek-e.` → Summary → Classification & gate compliance → Functional checklist / Root-cause verdict → Blast radius (from `codegraph impact`) + risk tier and why (§1.11b) → Co-change completeness (from 4C) → **`### Graph Evidence`** → Findings by severity (Blocker/Major/Minor/Nit) → Verdict.
+Structure: the line `AI-assisted review by @trek-e.` → Summary → Classification & gate compliance → Functional checklist / Root-cause verdict → Blast radius (from §1.11) + risk tier and why (§1.11b) → Co-change completeness (from 4C) → **`### Graph Evidence`** → Findings by severity (Blocker/Major/Minor/Nit) → Verdict.
 
-Deterministic findings (§3D) and judgment findings (`/code-review`, `/security-review`, the isolated adversarial pass) both land in the severity list, but **attribute each one to its source**. A §3D.2 removed-symbol-still-referenced from `codegraph callers` is a fact about the graph and is not negotiable in review discussion; a style or design objection is a judgment the contributor may reasonably push back on. Merging the two into one undifferentiated list is how a hard finding gets argued away.
+Deterministic findings (§3D) and judgment findings (`/code-review`, `/security-review`, the isolated adversarial pass) both land in the severity list, but **attribute each one to its source**. A §3D.2 removed-symbol-still-referenced is a fact about the graph and is not negotiable in review discussion; a style or design objection is a judgment the contributor may reasonably push back on. Merging the two into one undifferentiated list is how a hard finding gets argued away.
 
 Assemble the body by reading the `FILE:` paths returned by each spawned agent (per the output contract in the core file, step 4) — not from agent reply text.
 
 #### 8.1 `### Graph Evidence` is MACHINE-ENFORCED — the post is DENIED without it
-`require-memtrace-evidence.sh` (gsd-core-hooks; the file keeps its old name so existing installs keep working) is a PreToolUse Bash hook. It intercepts any command matching `gh pr review … --approve` or `--request-changes` and **denies the call** unless the body has an evidence section — **`### Graph Evidence`** (the old `### Memtrace Evidence` and `### CodeGraph Evidence` headings are still accepted) — that names a blast-radius call: `codegraph impact` or `get_impact`.
+`require-memtrace-evidence.sh` (gsd-core-hooks; the file keeps its old name so existing installs keep working) is a PreToolUse Bash hook. It intercepts any command matching `gh pr review … --approve` or `--request-changes` and **denies the call** unless the body has an evidence section — **`### Graph Evidence`** (the old `### Memtrace Evidence` and `### CodeGraph Evidence` headings are still accepted) — that names a blast-radius call: `get_impact`, or `codegraph impact` as the fallback. It never requires Memtrace by name.
 
 Under that heading, document target and finding for:
-- the blast radius (`codegraph impact`, and `get_impact` too on a full-tier PR);
-- callers and callees of the changed symbols (`codegraph callers|callees|node`);
-- the recorded-decision check: what the §2 `recall_decision` returned on a full-tier PR, or that it was skipped and why;
+- the blast radius, and which tool gave it (`get_impact` or `codegraph impact`);
+- callers and callees of the changed symbols;
+- the recorded-decision check: what the §2 `recall_decision` returned, or that Memtrace was unavailable and what was read instead;
 - each §3D deterministic check and its result, including any that could not run.
 
 The hook only checks that a blast-radius call is named. Only you can check that it answered; never name a call that did not run.

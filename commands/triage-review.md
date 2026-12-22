@@ -1,5 +1,5 @@
 ---
-description: Batch-triage every open needs-triage + needs-reproduction issue, graph-first (CodeGraph for lookups, Memtrace for heavy hits). Route by classification — defect → diagnose + Agent Brief + confirmed-bug (ready for agent); enhancement → interactive digest + prior-denial check + your approve/deny; feature request → augmented Feature Review Report + your Go/No-go.
+description: Batch-triage every open needs-triage + needs-reproduction issue, graph-first (Memtrace, with CodeGraph as the fallback). Route by classification — defect → diagnose + Agent Brief + confirmed-bug (ready for agent); enhancement → interactive digest + prior-denial check + your approve/deny; feature request → augmented Feature Review Report + your Go/No-go.
 argument-hint: "[--repo owner/repo] [--issue N] [--defects-only] [--skip-needs-info] [--dry-run] [--limit N]"
 allowed-tools: Bash, Read, Write, Grep, Glob, AskUserQuestion, mcp__context7__resolve-library-id, mcp__context7__query-docs, WebSearch, WebFetch, mcp__memtrace__index_directory, mcp__memtrace__list_indexed_repositories, mcp__memtrace__check_job_status, mcp__memtrace__list_jobs, mcp__memtrace__get_repository_stats, mcp__memtrace__watch_directory, mcp__memtrace__list_watched_paths, mcp__memtrace__unwatch_directory, mcp__memtrace__list_worktrees, mcp__memtrace__cleanup_worktrees, mcp__memtrace__cleanup_stale_records, mcp__memtrace__cleanup_episodes, mcp__memtrace__embed_diag, mcp__memtrace__mem_diag, mcp__memtrace__embed_reset_breaker, mcp__memtrace__find_code, mcp__memtrace__find_symbol, mcp__memtrace__get_source_window, mcp__memtrace__get_directory_tree, mcp__memtrace__analyze_relationships, mcp__memtrace__get_symbol_context, mcp__memtrace__get_impact, mcp__memtrace__preflight_check, mcp__memtrace__find_dead_code, mcp__memtrace__find_duplicate_code, mcp__memtrace__calculate_cyclomatic_complexity, mcp__memtrace__find_most_complex_functions, mcp__memtrace__get_function_quality_metrics, mcp__memtrace__find_hotspots, mcp__memtrace__get_style_fingerprint, mcp__memtrace__review_agent_sessions, mcp__memtrace__find_ast_review_issues, mcp__memtrace__find_yaml_rule_matches, mcp__memtrace__find_cross_module_issues, mcp__memtrace__find_code_review_issues, mcp__memtrace__review_github_pr, mcp__memtrace__replay_history, mcp__memtrace__get_daily_briefing, mcp__memtrace__get_evolution, mcp__memtrace__get_timeline, mcp__memtrace__detect_changes, mcp__memtrace__get_changes_since, mcp__memtrace__get_cochange_context, mcp__memtrace__get_episode_replay, mcp__memtrace__record_external_episode, mcp__memtrace__find_api_endpoints, mcp__memtrace__find_api_calls, mcp__memtrace__get_api_topology, mcp__memtrace__link_repositories, mcp__memtrace__get_service_diagram, mcp__memtrace__list_processes, mcp__memtrace__get_process_flow, mcp__memtrace__list_communities, mcp__memtrace__find_central_symbols, mcp__memtrace__find_dependency_path, mcp__memtrace__find_bridge_symbols, mcp__memtrace__get_codebase_briefing, mcp__memtrace__fleet_status, mcp__memtrace__fleet_branch_context, mcp__memtrace__fleet_preflight, mcp__memtrace__fleet_publish_intent, mcp__memtrace__fleet_record_episode, mcp__memtrace__fleet_get_node_state, mcp__memtrace__fleet_query_episodes, mcp__memtrace__fleet_acquire_lease, mcp__memtrace__fleet_release_lease, mcp__memtrace__fleet_renew_lease, mcp__memtrace__fleet_get_episode, mcp__memtrace__fleet_list_escalations, mcp__memtrace__fleet_get_escalation, mcp__memtrace__fleet_submit_verdict, mcp__memtrace__fleet_resolve_escalation, mcp__memtrace__fleet_ydoc_append, mcp__memtrace__fleet_ydoc_read, mcp__memtrace__fleet_audit, mcp__memtrace__recall_decision, mcp__memtrace__governing_rules, mcp__memtrace__why_is_this_here, mcp__memtrace__governing_contracts, mcp__memtrace__verify_intent, mcp__memtrace__get_arc, mcp__memtrace__search_docs, mcp__memtrace__ask_docs, mcp__memtrace__read_doc
 ---
@@ -150,7 +150,7 @@ say so once and use the Read tool.
 </memtrace_unavailable>
 
 <memtrace_first>
-**Tool split (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If Memtrace is not installed, not connected, failing or out of quota, `<memtrace_unavailable>` applies: CodeGraph takes over.
+**Tool order: Memtrace first, CodeGraph as the fallback (owner ruling 2026-12-22).** While Memtrace is available, it answers every graph question: symbols (`find_symbol`, `find_code`), source spans (`get_source_window`), callers and callees (`get_symbol_context`), blast radius (`get_impact`), history (`get_evolution`, `get_timeline`, `get_cochange_context`), decisions (`recall_decision`), API topology, dead code. Most of those calls count against the plan's allowance, so ask each question once and reuse the answer; never repeat a call per file to fill a form. When Memtrace is not installed, not connected, failing or out of quota, `<memtrace_unavailable>` applies and CodeGraph takes over, mid-run if need be. CodeGraph also covers what Memtrace was asked and could not see, such as a symbol newer than its index; say that it did.
 
 **Shell and lookup discipline (guard-enforced; every violation costs a denied call and a retry).**
 This is a Mac: the Bash tool runs **zsh 5.9 with BSD userland**, not bash/GNU. Write zsh the first time.
@@ -161,16 +161,16 @@ This is a Mac: the Bash tool runs **zsh 5.9 with BSD userland**, not bash/GNU. W
 - No bash-isms: `${v,,}`, `${!v}`, `declare -A`, `mapfile`, `read -a`, `BASH_REMATCH`, `$BASH_SOURCE`.
   No GNU-isms: `sed -i` without `''`, `grep -P`, `date -d`, `timeout`, `xargs -r`, `stat -c`, `head -n -N`.
   `zsh-guard` denies these and names the fix; read the fix, do not retry the same shape.
-- **Code lookup is CodeGraph and Memtrace. Not grep, sed, cat, awk, head or the Read tool on indexed source.**
-  Symbol: `codegraph query <name>`. How/where: `codegraph explore "<question>"`. A span:
-  `codegraph node -f <file> --offset N --limit M`. Callers/impact: `codegraph callers|impact <symbol>`.
-  Filtering that output is fine (`... | grep -n x` has no path operand). `memtrace-first-guard`
-  prints the exact `codegraph node -f <that file>` command in its denial: run it, do not reword.
+- **Code lookup is Memtrace, or CodeGraph while Memtrace is unavailable. Not grep, sed, cat, awk, head or the Read tool on indexed source.**
+  Symbol: `find_symbol`. How/where: `find_code`. A span: `get_source_window` with the absolute path. Callers: `get_symbol_context`.
+  Impact: `get_impact`. Fallback, in the same order: `codegraph query <name>`, `codegraph explore "<question>"`,
+  `codegraph node -f <file> --offset N --limit M`, `codegraph callers|impact <symbol>`. `memtrace-first-guard`
+  names the exact lookup for that file in its denial: make it, do not reword.
   Plain `grep`/`Read` stay correct for prose, config, `.md`, `.json`, `.yml`, and for git/gh output.
 - **Counts of text in prose are fine; counts of code constructs are not.** `grep -c … | wc -l` over
   workflow/agent/reference markdown is allowed (the prose is the artifact). A text count over source
   (`src/`, `scripts/`, `*.cjs`) is denied by `measure-dont-infer-guard` (comments and near-misses
-  inflate it): ask the graph (`find_code`, `get_repository_stats`) or `codegraph query`.
+  inflate it): ask the graph (`find_code`, `get_repository_stats`), or `codegraph query` as the fallback.
 - Write files with the `Write`/`Edit` tools. Do not generate files or edit scripts through heredoc /
   `python3 - <<` pipelines (those bodies are scanned as commands by the guards).
 
@@ -187,8 +187,8 @@ is refused after ~20s with `refused_because: wait_budget_spent, retryable: true`
 3. Still refused after 3 attempts: write `get_evolution: DID NOT RUN (graph lane busy x3)` in the
    diagnosis artifact, finish everything else, and have the ORCHESTRATOR run the missing calls
    serially at the end, before any `confirmed-bug` label. A diagnosis is not stopped for this.
-4. Fan-out cap: at most **3 diagnosis agents at once**. Agents do reading, reproduction and
-   CodeGraph work in parallel; each agent issues Memtrace heavy calls sequentially, never batched.
+4. Fan-out cap: at most **3 diagnosis agents at once**. Agents do reading and reproduction
+   in parallel; each agent issues Memtrace heavy calls sequentially, never batched.
 5. Cheap calls (`find_code`, `find_symbol`, `recall_decision`, `governing_rules`, `ask_docs`) are not
    lane-gated, but still go one per turn when they feed a later call.
 
@@ -210,7 +210,7 @@ skipped, not that Memtrace is slow. Run, in order, once per run and once after a
 4. **Verify with `list_worktrees(repo_id, worktree_id)`, not with the job.** The overlay's
    `last_updated` must be later than HEAD's commit time, and `file_count` plausible. Pass
    `worktree=<worktree_id>` to `find_code`; the other graph tools do not take it, so confirm
-   anything they say against the worktree source with `codegraph node -f`.
+   anything they say against the worktree source with `get_source_window` on its absolute path (`codegraph node -f` as the fallback).
    **`check_job_status` is informational only and must not gate the run.** The docs define a job's
    reportable state as its stage (scan → … → done), node/edge counts and `updated_at`; they define no
    "stuck" state or timeout. Observed 2026-10-24: a job record stayed at `stage: scan, status: running,
@@ -250,8 +250,8 @@ result of each in `00-run.json` `freshness.attempts`:
 4. Call the heavy tools **with an explicit `branch`** (`get_impact`, `get_symbol_context`,
    `get_cochange_context`, `get_evolution`, `get_timeline`, `analyze_relationships`, `detect_changes`
    all take it), one per turn, against the branch that holds the data. If that branch is not `next`,
-   say so in "Memtrace calls made" and confirm every cited `file:line` with `codegraph node -f` on the
-   worktree.
+   say so in "Memtrace calls made" and confirm every cited `file:line` with `get_source_window` on the
+   file's absolute path in the worktree, or `codegraph node -f` if the overlay does not have it.
 Observed 2026-10-25 after climbing it: `get_evolution(mode=summary)` showed ONE `git_commit` episode (the
 graph head, 0ce32128, 2026-10-19), so code added later (e.g. `isStatePastPhase`, 2026-10-20) returns
 `get_impact` → "Symbol not found in indexed graph"; `get_cochange_context` stays empty and
@@ -263,8 +263,8 @@ Only a rung that **returned an error or an empty result after being attempted** 
 `DID NOT RUN`/`no result`, with the verbatim error. "Looks unusable" and "indexing_incomplete" are not
 errors. If all four rungs genuinely fail, stop the Defect lane and ask the maintainer
 (`AskUserQuestion`) whether to index/replay the canonical `next` branch, instead of labelling
-`confirmed-bug` off CodeGraph alone. CodeGraph supplements Memtrace for line reads; it does not
-replace `get_impact` / `get_cochange_context` / `get_evolution` for the Blast radius, Coupled and
+`confirmed-bug` off CodeGraph alone. CodeGraph fills in where Memtrace was asked and could not see; while Memtrace
+answers, it does not replace `get_impact` / `get_cochange_context` / `get_evolution` for the Blast radius, Coupled and
 Introduced-by sections.
 
 **Fallback Mode.** When `<memtrace_unavailable>` applies, the run continues on CodeGraph instead of stalling:
@@ -1308,7 +1308,7 @@ Lens A (monolith) vs Lens B (environment plugin) → <recommendation + why>
   `<artifact_contract>` denies an *outward write* until its file exists. A denial is never a
   request for human input — write the file and continue. **`90-summary.md` disarms the run**; leave
   it unwritten and the repo stays gated.
-- **Graph-first, always** (CodeGraph for lookups and reads, Memtrace for heavy hits, CodeGraph for all of it while Memtrace is unavailable). Diagnose with the graph; grep is the documented fallback, not the
+- **Graph-first, always** (Memtrace for all of it, CodeGraph while Memtrace is unavailable). Diagnose with the graph; grep is the documented fallback, not the
   default. Zero results → reindex/confirm scope, don't grep-guess a `confirmed-bug`. The
   **"Memtrace calls made"** section of each diagnosis is where that shows.
 - **Disposition-always.** Every in-scope issue ends in a recorded on-tracker state (comment +

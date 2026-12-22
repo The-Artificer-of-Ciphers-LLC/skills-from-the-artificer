@@ -1,5 +1,5 @@
 ---
-description: Engineering Workflow Directive — Bug Remediation & Diagnostics. Sweeps every open confirmed-bug issue unattended, graph-first (CodeGraph for lookups, Memtrace for heavy hits), and runs each end to end THROUGH MERGE — diagnosis → failing-first TDD via gsd-test → two orthogonal reviews → PR → CI watch → merge. Per-issue artifact gates make each blocking step observable; an issue needing a judgment call halts and is raised with the user, and the sweep continues with the remaining issues.
+description: Engineering Workflow Directive — Bug Remediation & Diagnostics. Sweeps every open confirmed-bug issue unattended, graph-first (Memtrace, with CodeGraph as the fallback), and runs each end to end THROUGH MERGE — diagnosis → failing-first TDD via gsd-test → two orthogonal reviews → PR → CI watch → merge. Per-issue artifact gates make each blocking step observable; an issue needing a judgment call halts and is raised with the user, and the sweep continues with the remaining issues.
 argument-hint: "[--repo owner/repo] [--base next] [--issue N] [--limit N] [--defects-only]"
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestion, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__memtrace__index_directory, mcp__memtrace__list_indexed_repositories, mcp__memtrace__check_job_status, mcp__memtrace__list_jobs, mcp__memtrace__get_repository_stats, mcp__memtrace__watch_directory, mcp__memtrace__list_watched_paths, mcp__memtrace__unwatch_directory, mcp__memtrace__list_worktrees, mcp__memtrace__cleanup_worktrees, mcp__memtrace__cleanup_stale_records, mcp__memtrace__cleanup_episodes, mcp__memtrace__embed_diag, mcp__memtrace__mem_diag, mcp__memtrace__embed_reset_breaker, mcp__memtrace__find_code, mcp__memtrace__find_symbol, mcp__memtrace__get_source_window, mcp__memtrace__get_directory_tree, mcp__memtrace__analyze_relationships, mcp__memtrace__get_symbol_context, mcp__memtrace__get_impact, mcp__memtrace__preflight_check, mcp__memtrace__find_dead_code, mcp__memtrace__find_duplicate_code, mcp__memtrace__calculate_cyclomatic_complexity, mcp__memtrace__find_most_complex_functions, mcp__memtrace__get_function_quality_metrics, mcp__memtrace__find_hotspots, mcp__memtrace__get_style_fingerprint, mcp__memtrace__review_agent_sessions, mcp__memtrace__find_ast_review_issues, mcp__memtrace__find_yaml_rule_matches, mcp__memtrace__find_cross_module_issues, mcp__memtrace__find_code_review_issues, mcp__memtrace__review_github_pr, mcp__memtrace__replay_history, mcp__memtrace__get_daily_briefing, mcp__memtrace__get_evolution, mcp__memtrace__get_timeline, mcp__memtrace__detect_changes, mcp__memtrace__get_changes_since, mcp__memtrace__get_cochange_context, mcp__memtrace__get_episode_replay, mcp__memtrace__record_external_episode, mcp__memtrace__find_api_endpoints, mcp__memtrace__find_api_calls, mcp__memtrace__get_api_topology, mcp__memtrace__link_repositories, mcp__memtrace__get_service_diagram, mcp__memtrace__list_processes, mcp__memtrace__get_process_flow, mcp__memtrace__list_communities, mcp__memtrace__find_central_symbols, mcp__memtrace__find_dependency_path, mcp__memtrace__find_bridge_symbols, mcp__memtrace__get_codebase_briefing, mcp__memtrace__fleet_status, mcp__memtrace__fleet_branch_context, mcp__memtrace__fleet_preflight, mcp__memtrace__fleet_publish_intent, mcp__memtrace__fleet_record_episode, mcp__memtrace__fleet_get_node_state, mcp__memtrace__fleet_query_episodes, mcp__memtrace__fleet_acquire_lease, mcp__memtrace__fleet_release_lease, mcp__memtrace__fleet_renew_lease, mcp__memtrace__fleet_get_episode, mcp__memtrace__fleet_list_escalations, mcp__memtrace__fleet_get_escalation, mcp__memtrace__fleet_submit_verdict, mcp__memtrace__fleet_resolve_escalation, mcp__memtrace__fleet_ydoc_append, mcp__memtrace__fleet_ydoc_read, mcp__memtrace__fleet_audit, mcp__memtrace__recall_decision, mcp__memtrace__governing_rules, mcp__memtrace__why_is_this_here, mcp__memtrace__governing_contracts, mcp__memtrace__verify_intent, mcp__memtrace__get_arc, mcp__memtrace__search_docs, mcp__memtrace__ask_docs, mcp__memtrace__read_doc
 ---
@@ -221,7 +221,7 @@ intuition, or a manual lookup for a supported call is a directive violation — 
 this codebase" is exactly what this rule prevents**, because a stale mental model is
 indistinguishable from a confident one.
 
-**Tool split (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If Memtrace is not installed, not connected, failing or out of quota, `<memtrace_unavailable>` applies: CodeGraph takes over.
+**Tool order: Memtrace first, CodeGraph as the fallback (owner ruling 2026-12-22).** While Memtrace is available, it answers every graph question: symbols (`find_symbol`, `find_code`), source spans (`get_source_window`), callers and callees (`get_symbol_context`), blast radius (`get_impact`), history (`get_evolution`, `get_timeline`, `get_cochange_context`), decisions (`recall_decision`), API topology, dead code. Most of those calls count against the plan's allowance, so ask each question once and reuse the answer; never repeat a call per file to fill a form. When Memtrace is not installed, not connected, failing or out of quota, `<memtrace_unavailable>` applies and CodeGraph takes over, mid-run if need be. CodeGraph also covers what Memtrace was asked and could not see, such as a symbol newer than its index; say that it did.
 
 Skills are `/memtrace-skills:<name>` (`memtrace-first` routes discovery,
 `memtrace-session-continuity` catches up, `memtrace-continuous-memory` keeps the index live,
@@ -570,7 +570,8 @@ described a *goal* and left the *method* open. So:
 4. **One agent, one task, one result.** Do not hand an agent a second task after it returns; start a
    new one. Do not run two writers on the same files; a reviewer reading while a writer edits is fine.
 5. **No scripted rewrites of source.** Every brief for an agent that edits says this, word for word: "Change source
-   only with the Edit tool, after reading the span with `codegraph node -f <file> --offset <n> --limit <m>`. Never
+   only with the Edit tool, after reading the span with `mcp__memtrace__get_source_window`, or with
+   `codegraph node -f <file> --offset <n> --limit <m>` if you have no Memtrace. Never
    rewrite a source file from python, node, sed, perl or a redirect. If a hook denies a call, do what the denial
    says or stop and report it; never re-run a trimmed version of the denied command."
 6. **The orchestrator never takes a conclusion from a report.** It takes the command output, and
@@ -1514,8 +1515,8 @@ Report **once, at the end**, rendered from `.gsd/bug/queue.json`:
   merge. An artifact gate demands a *file*, not a human — write it and continue. The one carve-out:
   a genuine judgment call the issue leaves open is not execution — halt that issue, ask in chat,
   and move to the next issue (`<autonomous_contract>` item 5).
-- **Graph-first is a requirement, not a preference** (CodeGraph for lookups and reads, Memtrace for
-  history, decisions, cross-repo and risky impact; CodeGraph for all of it while Memtrace is unavailable). Inference, recall, naming guesses,
+- **Graph-first is a requirement, not a preference** (Memtrace for all of it;
+  CodeGraph while Memtrace is unavailable). Inference, recall, naming guesses,
   `ls`/`tree`, `git log`, and grep are violations where a tool is listed. **A blast radius you
   asserted instead of computed is not evidence.** Zero results → diagnose the ladder and **say
   which rung failed**, never a silent grep.
@@ -1585,8 +1586,8 @@ Report **once, at the end**, rendered from `.gsd/bug/queue.json`:
   closing issue, so the missing-issue case is a question to the user, not a workaround.
 - **New worktree checklist.** `codegraph init -y` (and pass `projectPath` to `codegraph_explore`
   until the index exists), a real `npm ci` (a symlinked `node_modules` fails `lint-vendored-deps`),
-  `list_worktrees` for the Memtrace overlay. The CodeGraph-first guard blocks Bash/Read on indexed
-  source until a `codegraph_explore` has named the file.
+  `list_worktrees` for the Memtrace overlay. The `memtrace-first` guard blocks Bash/Read on
+  indexed source until a Memtrace or CodeGraph lookup has returned the file.
 - **Probe, don't guess, in a bench container.** If a bench result depends on a fact about the
   container (file ownership, shallow clone, env, tool versions), learn it with a probe commit
   (Step 6 item 2 recipes) and cite the log, not a theory.

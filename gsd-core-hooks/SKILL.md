@@ -6,8 +6,8 @@ description: >-
   or AGENTS.md, when a CI or test gate must be unbypassable rather than self-attested, when
   local test runs orphan processes or leave container relics, or when a long remote job's poll
   loop keeps dying at the harness's own timeout. Covers a passing test verdict bound to the
-  exact commit sha before push, no local `node --test`, blast-radius evidence (CodeGraph or
-  Memtrace) on a PR approval, artifact gating for long directives, and guards against poll and
+  exact commit sha before push, no local `node --test`, blast-radius evidence (Memtrace or
+  CodeGraph) on a PR approval, artifact gating for long directives, and guards against poll and
   timeout false negatives. For a generic, configurable gate that also runs in Codex and
   Antigravity, use `artifact-gates`.
 compatibility: Hooks are written for Claude Code. They need bash, jq, git, gh and Node, and gsd-core's own toolchain.
@@ -51,7 +51,7 @@ regardless of whether the agent remembers reading them.
 
 **None of this is generic.** Every script assumes gsd-core's specific toolchain: a remote dockerized
 test runner called `gsd-test` that emits a `{"type":"verdict","outcome":"passed"}` line, a per-sha
-pass-marker file under `<git-common-dir>/gsd-passes/`, CodeGraph (or Memtrace) as the graph tool whose blast-radius call
+pass-marker file under `<git-common-dir>/gsd-passes/`, Memtrace (or CodeGraph) as the graph tool whose blast-radius call
 `require-memtrace-evidence.sh` audits, and
 (in `emitted-cjs-read-guard.cjs`) a `.cts` → `.cjs` build pipeline specific to that repo. Installing
 these unedited against a different project will produce confident denials referencing tools you do

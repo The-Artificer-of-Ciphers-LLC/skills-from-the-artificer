@@ -51,9 +51,9 @@ different repo will produce confident references to things you do not have. Adap
 - **The known-defect gauntlet** in `feature-builder.md` is a list of *that repo's* real recorded
   failures — Windows argv limits, config-key whitelists, path-separator normalization. Yours will be
   different. Keep the mechanism, replace the entries; a gauntlet of someone else's bugs is theater.
-- **Memtrace and CodeGraph.** CodeGraph handles lookups; Memtrace handles history, decisions and risky impact.
-  When Memtrace is not installed, not connected, failing or out of quota, CodeGraph and git take over: see
-  `<memtrace_unavailable>` in the three directives that use it. With neither, those steps have nothing to stand on,
+- **Memtrace and CodeGraph.** Memtrace comes first for every graph question. When it is not installed, not
+  connected, failing or out of quota, CodeGraph and git take over, also part way through a run: see
+  `<memtrace_unavailable>` in the first three directives and *Memtrace first* in `review-open-prs.md`. With neither, those steps have nothing to stand on,
   since the directives forbid grep over source as evidence.
 - **Label and branch vocabulary.** `confirmed-bug`, `needs-reproduction`, `.out-of-scope/`, and the
   `<prefix>/<n>-slug` branch convention are project-specific.

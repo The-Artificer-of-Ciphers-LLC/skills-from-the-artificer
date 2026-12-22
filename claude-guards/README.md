@@ -106,7 +106,8 @@ session use Memtrace right now? The first of these that says something decides.
 
 What changes while it is unavailable:
 
-- `memtrace-first-guard.cjs` still denies grep-style reads, and its denial opens with CodeGraph. With no
+- `memtrace-first-guard.cjs` still denies grep-style reads, and its denial names CodeGraph alone (while Memtrace is
+  available it leads with the Memtrace call and gives CodeGraph as the fallback). With no
   CodeGraph index either, it allows the read or edit and says so.
 - `memtrace-capable-dispatch-guard.cjs` stops insisting on agents that can call Memtrace.
 - `agent-register-guard.cjs` waives the registration and logs `waived`.
@@ -134,11 +135,11 @@ the machine's own setup does not matter.
 
 ## memtrace-first-guard.cjs: edits and trimmed retries
 
-Reads of indexed source need a CodeGraph or Memtrace lookup. Since version 1.9.0 (issue #41) so do edits:
+Reads of indexed source need a Memtrace lookup, or a CodeGraph one as the fallback. Since version 1.9.0 (issue #41) so do edits:
 
 | Call on an existing indexed source file | Result |
 |---|---|
-| `Edit`, `Write`, `MultiEdit` with no lookup of that file in this session | Deny, with the `codegraph node` command to run |
+| `Edit`, `Write`, `MultiEdit` with no lookup of that file in this session | Deny, naming the Memtrace call and the `codegraph node` fallback |
 | Bash that writes it: `sed -i`, `perl -pi`, `tee`, `>`, or an inline or heredoc python, node, ruby, perl or shell script | Same |
 | Either of those after a lookup, a successful `Read`, or an edit this session already made to the file | Allow |
 | A new file, or anything that is not indexed source | Allow |

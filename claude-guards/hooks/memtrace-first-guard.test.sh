@@ -743,7 +743,7 @@ for needle in 'codegraph query' 'codegraph node' 'codegraph callers' 'codegraph 
 done
 if printf '%s' "$CG_OUT" | grep -qF 'there is no supported CLI'; then fail "1.7.0 stale 'no CLI' claim removed" "still present"; else pass "1.7.0 stale 'no CLI' claim removed"; fi
 
-echo "=== 1.8.0: CodeGraph-first routing, quota-blocked state, no-index allow ==="
+echo "=== 1.8.0 / 1.10.0: Memtrace-first routing, quota-blocked state, no-index allow ==="
 qs_block() { # qs_block <minutes-from-now>
   node -e 'const m=+process.argv[1];require("fs").writeFileSync(process.env.MEMTRACE_QUOTA_STATE,JSON.stringify({blocked:true,ts:Date.now(),until:Date.now()+m*60000,untilIso:new Date(Date.now()+m*60000).toISOString()}))' -- "$1"
 }
@@ -752,16 +752,15 @@ RD_JSON() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Read","to
 SRC="$REAL_REPO/src/foo.cts"
 OUTTXT() { printf '%s' "$OUT" | python3 -c 'import json,sys;d=json.load(sys.stdin);h=d["hookSpecificOutput"];print(h.get("permissionDecisionReason","")+" "+d.get("systemMessage",""))'; }
 
-# deny text leads with CodeGraph for lookups, Memtrace only for heavy hits
+# 1.10.0: while Memtrace is available the deny text leads with it and CodeGraph is the fallback
 qs_clear
 run "$(RD_JSON "$SRC" "$REAL_REPO")"
 check "1.8.0 not blocked, no index: still deny (Memtrace not known unavailable)" "$DENY_CHECK"
 T=$(OUTTXT)
-POS_CG=$(printf '%s' "$T" | grep -bo 'CodeGraph (free' | head -1 | cut -d: -f1)
-POS_MT=$(printf '%s' "$T" | grep -bo 'RESERVE Memtrace' | head -1 | cut -d: -f1)
-if [ -n "$POS_CG" ] && [ -n "$POS_MT" ] && [ "$POS_CG" -lt "$POS_MT" ]; then pass "1.8.0 deny text names CodeGraph before Memtrace"; else fail "1.8.0 deny text order" "cg=$POS_CG mt=$POS_MT"; fi
+if printf '%s' "$T" | grep -qF "RUN THIS INSTEAD (one step, then continue): mcp__memtrace__get_source_window with file_path \"$SRC\""; then pass "1.10.0 available: the first step is the Memtrace call for that file"; else fail "1.10.0 first step" "$(printf '%s' "$T" | grep -F 'RUN THIS')"; fi
+if printf '%s' "$T" | grep -qF "NO MEMTRACE TOOLS HERE: codegraph node -f '$SRC'"; then pass "1.10.0 available: the CodeGraph command is there for a session without Memtrace tools"; else fail "1.10.0 fallback line" missing; fi
 for needle in get_evolution recall_decision get_api_topology find_bridge_symbols 'dead code'; do
-  if printf '%s' "$T" | grep -qF "$needle"; then pass "1.8.0 heavy-hit category named: $needle"; else fail "1.8.0 heavy-hit category named: $needle" missing; fi
+  if printf '%s' "$T" | grep -qF "$needle"; then pass "1.10.0 Memtrace tool named: $needle"; else fail "1.10.0 Memtrace tool named: $needle" missing; fi
 done
 if printf '%s' "$T" | grep -qF 'codegraph-fallback-equivalents'; then fail "1.8.0 dangling doc cite removed" "still present"; else pass "1.8.0 dangling doc cite removed"; fi
 
@@ -782,6 +781,7 @@ check "1.8.0 indexed + Memtrace blocked -> deny (route to CodeGraph)" "$DENY_CHE
 T=$(OUTTXT)
 if printf '%s' "$T" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}T?[0-9: ]*|[0-9]+ ?(min|minutes) '; then pass "1.8.0 blocked deny text carries a return time"; else fail "1.8.0 return time in text" "none found (needs memtrace-quota-state codegraphRoute())"; fi
 if printf '%s' "$T" | grep -qF 'codegraph query'; then pass "1.8.0 blocked deny text routes to CodeGraph CLI"; else fail "1.8.0 blocked route" missing; fi
+if printf '%s' "$T" | grep -qF "RUN THIS INSTEAD (one step, then continue): codegraph node -f" && ! printf '%s' "$T" | grep -qE 'NO MEMTRACE TOOLS HERE|Memtrace first:'; then pass "1.10.0 blocked: the first step is CodeGraph and nothing sends the agent to Memtrace"; else fail "1.10.0 blocked text" "$(printf '%s' "$T" | grep -F 'RUN THIS')"; fi
 run "$(RD_JSON "$WT_FILE" "$WT_A")"
 check "1.8.0 worktree: index only at the main checkout (common dir) + blocked -> deny" "$DENY_CHECK"
 qs_clear

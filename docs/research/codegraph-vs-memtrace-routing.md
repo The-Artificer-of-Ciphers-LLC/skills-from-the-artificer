@@ -1,5 +1,9 @@
 # CodeGraph-first routing for low-risk lookups, Memtrace for heavy hits, and a quota cooldown that tells agents when Memtrace returns
 
+> **Superseded in part, 2026-12-22 (owner ruling):** Memtrace comes first for every graph question while it is available, and
+> CodeGraph is only the fallback. The split in section 4 and changes 4(a) and 9 no longer apply. The facts about both tools, the
+> quota model and the cooldown design still do.
+
 Date: 2026-10-13. Repo state: branch feat/opencode-guard-adapter at 9d9f1c0. Local versions: codegraph 1.6.2 (`codegraph --version`), `memtrace` binary not on PATH in this shell (no `memtrace --help` available; Memtrace facts come from its public docs).
 Cite keys: `mt-plans` https://www.memtrace.io/docs/enterprise/plans ; `mt-search` https://www.memtrace.io/docs/features/search ; `mt-faq` https://www.memtrace.io/docs/help/faq ; `mt-tools` https://cdn.jsdelivr.net/gh/syncable-dev/memtrace-public@main/docs/tools.md ; `mt-cortex` https://cdn.jsdelivr.net/gh/syncable-dev/memtrace-public@main/docs/cortex.md ; `mt-readme` https://raw.githubusercontent.com/syncable-dev/memtrace-public/main/README.md ; `mt-priv` https://cdn.jsdelivr.net/gh/syncable-dev/memtrace-public@main/docs/privacy-and-telemetry.md ; `cg-readme` https://raw.githubusercontent.com/colbymchenry/codegraph/main/README.md (fetched 2026-10-13; the fetch tool reported approximate line numbers only, so section names are cited, not lines). Repo cites are `file:line` under `claude-guards/hooks/` unless prefixed. Extends `docs/research/circuit-breaker-auto-restart.md` sections 3-4 (not repeated).
 

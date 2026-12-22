@@ -113,8 +113,12 @@ Issue #41 and the maintainer's request asked for CodeGraph to take over whenever
 5. The commands said "Memtrace is REQUIRED" and "substituting is a violation". The fallback was one sentence about the
    quota file, and `triage-review` said a missing file means Memtrace is available.
 
-`claude-guards/README.md` describes the behaviour now. `review-open-prs` already uses CodeGraph first by design and was not
-changed.
+`claude-guards/README.md` describes the behaviour now.
+
+The commands and the two cost-routing skills also split the work, with CodeGraph first for lookups. The owner settled that on
+2026-12-22: Memtrace first for everything while it is available, CodeGraph only as the fallback. `review-open-prs` no longer caps
+Memtrace at two calls per PR; it asks each question once for the whole PR, about 10 to 15 calls plus the source it reads (it was 35 to 40
+plus reads), and switches to CodeGraph in the middle of a PR when the quota runs out.
 
 ## Open questions
 

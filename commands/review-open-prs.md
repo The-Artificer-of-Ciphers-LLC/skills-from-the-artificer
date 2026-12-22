@@ -24,8 +24,9 @@ released or merged.
 > **How the whole queue runs without stalling.** The old one-session sweep stopped for seven reasons. Each stays fixed:
 > 1. **Context wore out by the sixth to eighth PR.** → Every PR gets its own fresh main session, started by
 >    `run-queue.cjs`. Its prompt is this whole command, so it is not a subagent working from a brief.
-> 2. **Memtrace quota.** 35–40 metered calls per PR. → **Memtrace budget**: at most two calls, full-tier PRs only.
-> 3. **Hooks that deny on bookkeeping.** → One evidence line, from CodeGraph or Memtrace; no fidelity guard; no
+> 2. **Memtrace quota.** 35–40 metered calls per PR, and running out was a HALT. → **Memtrace first**, asked once per question for
+>    the whole PR, and running out switches to CodeGraph in the middle of a PR without stopping it.
+> 3. **Hooks that deny on bookkeeping.** → One evidence line, from Memtrace or CodeGraph; no fidelity guard; no
 >    registration.
 > 4. **Waiting on CI.** → **Never wait.** A PR recorded `waiting-on-ci` gets one more look at the end of the run.
 > 5. **Pausing for the maintainer.** → **Never pause.** Questions go in the report; nothing that depends on them is posted.
@@ -38,7 +39,7 @@ released or merged.
 - `OWNER_LOGINS` = `trek-e`; `OWNER_NAMES` = `trekkie`, `Tom Boucher` — PRs by these are never reviewed.
 - `SKIP_DRAFTS` = `true`.
 - `ARTIFICER_DIR` = `~/projects/skills-from-the-artificer` — where the section files and agent contract live.
-- `MEMTRACE` = `lean` (default) or `off`. See **Memtrace budget**.
+- `MEMTRACE` = `on` (default) or `off`. See **Memtrace first**.
 - `NUDGE_HOURS` = `48`, `72`; `CLOSE_DAYS` = `5` — the stale clock for a PR awaiting its author after a maintainer
   response or review (Warden ADR 0002). PRs nobody has answered are never nudged or closed; they are review work.
 - `AUTONOMOUS` = `false` — when `false`, a stale or competing-loser close is written to the run report as a
@@ -78,7 +79,7 @@ released or merged.
    and its section files).** Every step this command, or a section file it indexes, tells the agent to run is run — in
    full, as written, in the stated order — on every PR it applies to, whatever the PR's size, track, apparent
    simplicity or cost. The only skips are the ones the command itself states (a section marked as not reached for this
-   PR in step 4's table, the light-tier Memtrace rule, the `MEMTRACE` degrade rule, a `nothing new` outcome from
+   PR in step 4's table, a Memtrace call replaced by its fallback per **Memtrace first**, a `nothing new` outcome from
    step 2). The agent has **no authority** to decide that a directed step is unnecessary, redundant, "covered by"
    another step or by its own reading, or disproportionate to the diff. Forbidden, with no exception: skipping,
    shortening, merging, reordering or substituting a step; replacing a named `Skill` call (`/code-review`,
@@ -95,24 +96,37 @@ released or merged.
    judgement call. Where this command is silent, the nearest written rule applies; silence is never permission to
    omit a step.
 
-## Memtrace budget
-Memtrace is metered (free plan: 1,000 graph queries a month, then 50 a day). It is cut to what has no free equivalent.
-- **CodeGraph is the default for everything graph-shaped:** symbol lookup, callers and callees (`codegraph callers|callees|node`),
-  blast radius (`codegraph impact`), dead-code reachability, and reading source spans. **Git is the default for history:**
-  churn, co-change, base drift, a symbol's past fixes (`git log -L`, `git log --follow`, `git log --name-only`).
-- **`MEMTRACE` = `lean`:** at most **two calls per PR, only on a full-tier PR** (§1.11b): `mcp__memtrace__get_impact` on
-  the riskiest changed symbol and one `mcp__memtrace__recall_decision({query})`. Load both schemas with one
-  `ToolSearch({ query: "select:mcp__memtrace__get_impact,mcp__memtrace__recall_decision", max_results: 2 })` the first
-  time a run needs them. A light-tier PR makes **no** Memtrace call.
-- **Optional:** `memtrace review --diff` on the saved diff where the CLI is installed (§3D). It runs locally and contacts
-  neither GitHub nor Memtrace's cloud. Check its flags with `--help` first; never guess them.
-- **Removed, do not call:** `fleet_*`, episode registration, the per-file diff tools (`detect_changes`,
-  `find_cross_module_issues`, `find_code_review_issues`, `find_yaml_rule_matches`, `find_ast_review_issues`),
-  `review_github_pr`, the sweep baselines, `preflight_check`, `get_symbol_context`, the Cortex verdict tools,
-  `get_style_fingerprint`, `get_cochange_context`, `get_timeline`, `get_evolution`, and the `/memtrace-skills:*` skills.
-- **Degrade cleanly.** If `MEMTRACE` = `off`, if `~/.claude/state/memtrace-quota.json` says `blocked` with a future
-  `until`, or if a call errors or returns a quota-error payload, skip it, use `codegraph impact`, and write in the review
-  that the recorded-decision check did not run. That is never a reason to stop the run or to report the check as passed.
+## Memtrace first
+**Memtrace answers every graph question while it is available. CodeGraph and git are the fallback (owner ruling 2026-12-22).**
+
+| Question | Memtrace | Fallback |
+|---|---|---|
+| What did this diff touch? | `detect_changes` with the saved diff | `codegraph affected <files>` |
+| Blast radius | `get_impact` | `codegraph impact <symbol>` |
+| Callers, callees, implementers | `get_symbol_context`, `analyze_relationships` | `codegraph callers\|callees\|node <symbol>` |
+| Is the fix on the failing path? What is the flow? | `find_dependency_path`, `get_process_flow` | walk `codegraph callers\|callees` |
+| Drift, stale call sites, defect patterns | `find_cross_module_issues`, `find_code_review_issues` with the saved diff | `codegraph callers <old name>`; `/code-review` and `/security-review` carry the rest |
+| Was this fixed before? | `get_timeline`, `get_evolution` | `git log -L :<function>:<file>`, `git log -p --follow` |
+| What usually changes with it? | `get_cochange_context` | the `git log --name-only` pipeline in §4C |
+| Is it decided somewhere? | `recall_decision({query})` | `docs/adr/`, `CONTEXT.md` |
+| A symbol, or a span of source | `find_symbol`, `find_code`, `get_source_window` | `codegraph query\|explore\|node -f` |
+
+- **Ask once, for the whole PR.** Most calls count against the plan's allowance (free plan: 1,000 a month, then 50 a day). Diff-scoped tools
+  get the whole diff in one call. Symbol tools get the symbols that matter: exported, or used outside their file. Never repeat a call per file or per
+  symbol to fill a row, and never ask again for what an earlier answer already says. That is roughly 8 calls for a small PR and
+  10 to 15 for a typical one, plus one for each span of source read with `get_source_window`. Read long spans once rather than short ones often.
+- **Set up once per PR** (none of this is billed): load the schemas you need with one `ToolSearch`, take `repo_id` from
+  `list_indexed_repositories`, and index the step 3 worktree with
+  `index_directory({path: <worktree>, repo_id, incremental: true, skip_embed: true})` so the PR's own code is visible. If that fails, carry on
+  against `$BASE` and use CodeGraph for symbols the PR adds. Pass `repo_id` and, where the tool takes it, `branch` on every call. One heavy call
+  at a time; on `graph lane busy` wait 30 seconds and retry, three times at most, then use the fallback for that question.
+- **Unavailable** means: no `mcp__memtrace__*` tool loads; a call fails to connect, times out or asks for sign-in twice; a call answers with a
+  quota message, even inside a normal-looking result; `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`; or `MEMTRACE` =
+  `off`. **Switch to the fallback column at that point, in the middle of the PR if need be, and keep what you have.** It is never a reason
+  to stop, to block the PR, or to ask. A check done by the fallback is done: name the command that ran. Only `recall_decision` has no
+  full stand-in, so say that decisions were checked in the repo's own documents.
+- **Not used here:** `fleet_*`, episode registration, `review_github_pr`, the sweep baselines, `get_style_fingerprint`, and running the same detector
+  once per file. The stops in the old sweep came from requiring them.
 
 ## The ledger
 Each reviewed PR carries **one** ledger comment by the maintainer's account, created once and then **edited in place**

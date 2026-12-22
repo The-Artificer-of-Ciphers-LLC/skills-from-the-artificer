@@ -34,10 +34,11 @@ when it can see the reason itself.
 3. **Failures are reported, not smoothed.** A tool error, a hook denial, `graph lane busy`,
    `unavailable`, a timeout, an empty result: put it in `not_run` with the verbatim error. Retry
    only as the brief says. Do not substitute a different method and present it as the same check.
-4. **Tools.** Code lookup is CodeGraph and Memtrace, never grep/sed/cat/Read on indexed source.
+4. **Tools.** Code lookup is Memtrace, or CodeGraph when Memtrace is unavailable or not among your tools; never
+   grep/sed/cat/Read on indexed source. Ask each question once and reuse the answer.
    Shell is zsh on macOS with BSD userland: quote globs, `(N)` for maybe-empty globs, no bash/GNU-isms.
    Create files with the Write tool. Change source only with the Edit tool, after reading the span with
-   `codegraph node -f <file> --offset <n> --limit <m>`: never rewrite a source file from python, node, sed, perl or a
+   `mcp__memtrace__get_source_window` (fallback `codegraph node -f <file> --offset <n> --limit <m>`): never rewrite a source file from python, node, sed, perl or a
    redirect. If a hook denies a call, do what the denial says or stop and report it; never re-run a trimmed version. Memtrace heavy calls one per turn, never batched.
 5. **Register before you report.** Your LAST action before the final message is
    `mcp__memtrace__record_external_episode({ repo_id: "<PINNED_REPO_ID>", source_type: "agent_<task-kind>",
