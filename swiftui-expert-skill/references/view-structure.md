@@ -39,7 +39,7 @@ struct ContentView: View {
 
     // MARK: - State Properties
     @Binding var isToggled: Bool
-    @State private var viewModel: SomeViewModel
+    @State private var counter = 0
 
     // MARK: - Private Properties
     private let title: String = "SwiftUI Guide"
@@ -241,9 +241,9 @@ Prefer `@ViewBuilder` when:
 
 ## SDK 27 `@ContentBuilder`
 
-SDK 27 unifies many SwiftUI result builders under `@ContentBuilder`. Block contents are no longer constrained to `View`, so previously compiling source can become ambiguous. Choose the narrow fix matching the diagnostic. Do not broadly rewrite working builders or rename unrelated types.
+Xcode 27 unifies many SwiftUI result builders under `@ContentBuilder`, which is a type alias for `ViewBuilder` and back-deploys to iOS 13. Existing `@ViewBuilder` code keeps working. `@ContentBuilder` also builds other content, such as `some ToolbarContent`, so it replaces `@ToolbarContentBuilder` and `@CommandsBuilder` in new code. Block contents are no longer constrained to `View`, so a few patterns that used to compile are now ambiguous (Apple technote TN3211). Choose the narrow fix matching the diagnostic. Do not broadly rewrite working builders or rename unrelated types.
 
-- For ambiguous `ShapeStyle.opacity` or `blendMode` passed directly to `overlay` or `background`, select the builder overload:
+- For “ambiguous use of 'opacity'” or “'blendMode'” when a composed `ShapeStyle` is passed directly to `overlay` or `background`, use the closure form:
   ```swift
   Rectangle().overlay {
       Color.blue.opacity(0.3).blendMode(.overlay)
@@ -251,7 +251,7 @@ SDK 27 unifies many SwiftUI result builders under `@ContentBuilder`. Block conte
   ```
 - Fully qualify a shadowed SwiftUI type, such as `SwiftUI.Color.clear`.
 - Avoid spelling concrete `TupleView` or `TupleContent` generic structures; prefer opaque `some View`. If a concrete SDK 27 type is unavoidable, the builder now produces `TupleContent`. When the deployment target is below OS 27 and a concrete `TupleView` constraint is unavoidable, construct `TupleView((...))` explicitly inside the builder as a back-deployment fallback.
-- If an empty nested builder is ambiguous, provide `EmptyContent()` or `EmptyView()`. This can occur with MapKit in the dependency graph even when the file does not import MapKit, if member-import visibility is disabled. It also occurs with a conditional-compilation branch that becomes empty.
+- For “requires that 'EmptyMapContent' conform to 'View'”, put `EmptyContent()` or `EmptyView()` in the empty nested builder, or in an `#else` branch when conditional compilation leaves it empty. This can occur when the file does not import MapKit itself, if member import visibility is off.
 - For deeply branching Charts content that times out only when back-deployed (typically around 10+ `if`/`else if` or `switch` branches), extract the branches into an `@ChartContentBuilder` helper.
 
 ## Keep View Body Simple and Avoid High-Cost Operations
@@ -432,8 +432,8 @@ Prefer `overlay` / `background` when you’re **decorating a primary view**.
 Not primarily because they don’t affect layout size, but because they **express intent and improve readability**: the view being modified remains the clear layout anchor.
 
 A key difference is **size proposal behavior**:
-- In `overlay` / `background`, the child view implicitly adopts the size proposed to the parent when it doesn’t define its own size, making decorative attachments feel natural and predictable.
-- In `ZStack`, each child participates independently in layout, and no implicit size inheritance exists. This makes it better suited for peer composition, but less intuitive for simple decoration.
+- In `overlay` / `background`, SwiftUI proposes the size of the decorated view to the child, and the child does not change the layout size of the result.
+- In `ZStack`, each child gets the size proposed to the stack, and the stack grows to fit its largest child. This suits peer composition better than simple decoration.
 
 Use `ZStack` (or another container) when the “decoration” **must explicitly participate in layout sizing**—for example, when reserving space, extending tappable/visible bounds, or preventing overlap with neighboring views.
 
@@ -532,7 +532,7 @@ struct BigAndComplicatedView: View {
             CounterView(counter: $counter)
             ToggleView(isToggled: $isToggled)
             ViewModelDataView(data: viewModel.data) {
-                viewModel.updateData()
+                viewModel.fetchData()
             }
             .equatable()
         }
@@ -640,6 +640,7 @@ Apply `.redacted` on a container to redact all children at once.
 `AnyView` is type erasure. SwiftUI uses structural identity based on type information to determine when views should be updated.
 
 ```swift
+@ViewBuilder
 private var nameView: some View {
     if isEditable {
         TextField("Your name", text: $name)
@@ -670,8 +671,8 @@ Use `AnyView` only when type erasure is truly necessary for API design.
 When bridging UIKit views into SwiftUI:
 
 - `makeUIView(context:)` is called **once** to create the UIKit view
-- `updateUIView(_:context:)` is called on **every SwiftUI redraw** to sync state
-- The representable struct itself is **recreated on every redraw** -- avoid heavy work in its init
+- `updateUIView(_:context:)` is called whenever SwiftUI state that affects the view changes; sync state there
+- The representable struct itself is **recreated each time the parent body runs** -- avoid heavy work in its init
 - Use a `Coordinator` for delegate callbacks and two-way communication
 
 ```swift

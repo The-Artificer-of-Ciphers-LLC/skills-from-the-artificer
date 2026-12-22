@@ -14,8 +14,9 @@ can focus analysis on a precise slice of the trace.
 ## Contents
 
 - [When to invoke](#when-to-invoke)
-- [The three CLI modes](#the-three-cli-modes)
-- [Composition pattern — scoping to a slice](#composition-pattern-scoping-to-a-slice)
+- [Choosing a tool](#choosing-a-tool)
+- [The CLI modes](#the-cli-modes)
+- [Composition pattern — scoping to a slice](#composition-pattern--scoping-to-a-slice)
 - [JSON shape](#json-shape)
 - [Interpretation guide](#interpretation-guide)
 - [Recommended output format for the user](#recommended-output-format-for-the-user)
@@ -36,49 +37,64 @@ view names and symbols the trace reveals.
 
 ## Choosing a tool
 
-Xcode 27.2's `xctrace` includes `triage`, `toc`, and `show`. Run `xctrace help`
-to confirm your version has them; if it doesn't, use the bundled parser for
+Xcode 27.3 adds `xctrace triage` (a report of the hangs in a trace) and extends
+`xctrace show` with text, Markdown, and object-graph output. Run `xctrace help` to
+confirm that your version has them; if it doesn't, use the bundled parser for
 everything.
 
 | Question | Tool |
 |----------|------|
 | Which hangs happened, and what was the main thread doing? | `xctrace triage`, then `xctrace show` |
-| Hitches, SwiftUI updates, cause graph, log or signpost windows | `analyze_trace.py` |
-
-For Apple's full guidance, export its `xctrace` skill and read
-`xctrace/references/`:
-
-```bash
-xcrun mcpbridge run-agent skills export --output-dir /tmp/xcode-skills
-```
+| What caused a SwiftUI update, as a graph? | `xctrace show --object-graph`, or the parser's `--fanin-for` |
+| Hitches, SwiftUI updates, log or signpost windows, correlations | `analyze_trace.py` |
 
 ### Hang triage with `xctrace`
 
 ```bash
-# 1. List hangs, longest first, with a main-thread summary for each.
+# 1. Check the options in your version.
+xcrun xctrace help triage
+xcrun xctrace help show
+
+# 2. Report the hangs.
 xcrun xctrace triage <trace> --style hangs --format markdown
 
-# 2. See which tracks and details the trace holds.
-xcrun xctrace toc <trace>
+# 3. See what the trace holds.
+xcrun xctrace export --input <trace> --toc
 
-# 3. Drill into one hang. triage prints this command for each hang; add
-#    --include-source-info to get file and line numbers.
-xcrun xctrace show <trace> \
-  --track "MyApp (<pid>)/Main Thread (<thread-id>)" --calltree Profile \
-  --time-start <start>ns --duration <duration>ns \
-  --include-source-info --format markdown
+# 4. Drill into one hang with `xctrace show`. It can print call trees, summaries,
+#    lists, and source annotated with costs. Use the track, call tree, and time
+#    range from the triage report.
 ```
 
-- Times must be integers. Call trees can run to hundreds of kilobytes, so write
+- `xctrace export` also accepts `--time-start`, `--time-end`, and `--duration`
+  (Xcode 27+), so you can export only the hang.
+- Call trees can run to hundreds of kilobytes, so write
   them to a file and search for your module's frames.
 - `triage` needs Hangs and Time Profiler data. A section that reads `N/A` may mean
-  the template didn't record that data, so check `xctrace toc` before treating
-  it as absent.
+  the template didn't record that data, so check `xctrace export --toc` before
+  treating it as absent.
 - For blocked hangs, record with `--template "System Trace" --instrument Hangs`,
   which adds a System Call Trace track. These traces grow quickly, so keep
   recordings short.
 
-`triage` classifies each hang by duration:
+### SwiftUI cause graph with `xctrace` (Xcode 27.3+)
+
+`xctrace show` can print the SwiftUI Cause & Effect Graph:
+
+```bash
+xcrun xctrace show <trace> --object-graph "<graph name>" \
+  --seed <node-id> --depth 2 --format markdown
+```
+
+Take the graph name and node IDs from the tool's own output. `--format markdown`
+draws the graph as a Mermaid diagram and lists backtraces; `--format json` is for
+scripts.
+
+### Hang tiers
+
+Apple's tools report a hang from 250 ms by default. `triage` prints a tier for each
+hang. Apple does not document the limits, so trust the label it prints and treat
+these values as approximate:
 
 | Tier | Longer than |
 |------|-------------|
@@ -101,7 +117,7 @@ machine was busy during recording, re-record on a quiet machine or a physical
 device before blaming app code. This also applies to
 `main_running_coverage_pct` below.
 
-## The three CLI modes
+## The CLI modes
 
 The scripts live alongside this skill at `scripts/` and need only the
 Python 3 stdlib + `xctrace` (ships with Xcode at `/usr/bin/xctrace`).
@@ -261,10 +277,12 @@ CPU-bound. Coverage is the ratio of observed main-thread samples to that
 expectation.
 
 - **< 25% coverage** → main thread was **blocked** (I/O, lock, sync XPC,
-  `Task.sleep`, waiting on an actor-isolated call). The `hot_symbols` you
+  `Thread.sleep`, a semaphore or `DispatchQueue.sync` wait). An `await` does not
+  block the main thread: it suspends, and the thread stays free. The `hot_symbols` you
   do see are the moments main *was* executing — look there for the code
   that *initiates* the blocking work, not the work itself. Common fix:
-  move to a background executor / `nonisolated` / `Task.detached`.
+  replace the blocking call with an async API, or move it to a `@concurrent`
+  function or a background actor.
 - **≥ 75% coverage** → main was **CPU-bound** the whole time. `hot_symbols`
   point directly at the expensive work. Common fixes: hoist computation
   out of view bodies, cache derived values, avoid per-frame allocation,

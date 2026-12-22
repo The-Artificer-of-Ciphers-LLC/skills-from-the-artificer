@@ -1,6 +1,6 @@
 # Styled Text Editing
 
-> Attributed `TextEditor`, `AttributedTextSelection`, and `AttributedTextFormattingDefinition` require iOS 26, macOS 26, or visionOS 26. `TextEditor` itself is **unavailable on watchOS and tvOS**. For the verbatim-vs-localized decision on `Text`, see `references/text-patterns.md`.
+> Attributed `TextEditor`, `AttributedTextSelection`, and `AttributedTextFormattingDefinition` require the 26 releases (iOS, macOS, visionOS, and so on). `TextEditor` itself is **unavailable on watchOS and tvOS**. For the verbatim-vs-localized decision on `Text`, see `references/text-patterns.md`.
 
 ## Table of Contents
 
@@ -67,7 +67,7 @@ private var selectionColor: Color {
 }
 ```
 
-`attributes(in:)` returns a `Sequence` of `AttributeContainer` values covering the selection, with a subscript for a single key. Use it to detect mixed values across a selection:
+`attributes(in:)` returns a lazy `Sequence` of `AttributeContainer` values covering the selection, with a subscript for a single key. Use it to detect mixed values across a selection:
 
 ```swift
 let underlines = selection.attributes(in: text)[\.underlineStyle]
@@ -76,12 +76,13 @@ let allUnderlined = underlines.allSatisfy { $0 != nil }
 
 ## Transforming Attributes
 
-`AttributedString.transformAttributes(in:body:)` is the mutating entry point for formatting commands. It takes the selection `inout` and hands you an `inout AttributeContainer` to modify:
+`AttributedString.transformAttributes(in:body:)` is the mutating entry point for formatting commands. It takes the selection `inout` and hands you an `inout AttributeContainer` to modify. The closure runs once for each run in the selection. For a toggle, decide the new value once from the typing attributes, before the transform. If the closure flips each run instead, a mixed selection stays mixed:
 
 ```swift
 private func toggleUnderline() {
+    let isUnderlined = selection.typingAttributes(in: text).underlineStyle != nil
     text.transformAttributes(in: &selection) { container in
-        container.underlineStyle = container.underlineStyle == nil ? .single : nil
+        container.underlineStyle = isUnderlined ? nil : .single
     }
 }
 
@@ -111,29 +112,32 @@ struct FormattingBar: View {
         }
     }
 
+    private var currentFont: Font.Resolved {
+        let font = selection.typingAttributes(in: text).font ?? .default
+        return font.resolve(in: fontResolutionContext)
+    }
+
     private func toggleBold() {
+        let makeBold = !currentFont.isBold
         text.transformAttributes(in: &selection) { container in
-            let font = container.font ?? .default
-            let resolved = font.resolve(in: fontResolutionContext)
-            container.font = font.bold(!resolved.isBold)
+            container.font = (container.font ?? .default).bold(makeBold)
         }
     }
 
     private func toggleItalic() {
+        let makeItalic = !currentFont.isItalic
         text.transformAttributes(in: &selection) { container in
-            let font = container.font ?? .default
-            let resolved = font.resolve(in: fontResolutionContext)
-            container.font = font.italic(!resolved.isItalic)
+            container.font = (container.font ?? .default).italic(makeItalic)
         }
     }
 }
 ```
 
-Note the `?? .default` fallback: an unstyled run has no `font` attribute at all. Resolving the context (rather than assuming `.body`) keeps the toggle correct under Dynamic Type and inherited font modifiers.
+Note the `?? .default` fallback: an unstyled run has no `font` attribute at all. `Font.default` stands for the font inherited from the environment, so the toggle stays correct under inherited font modifiers. `Font.default`, `resolve(in:)`, `bold(_:)`, and `italic(_:)` on `Font` need the 26 releases; `\.fontResolutionContext` is older.
 
 ## Editing Text While Keeping the Selection Valid
 
-Mutating an `AttributedString` invalidates indices, which can leave a stored selection pointing at the wrong place. Use the selection-aware replacement APIs so SwiftUI updates the selection with the text:
+Mutating an `AttributedString` invalidates indices, which can leave a stored selection pointing at the wrong place. If you change `text` without updating the bound selection, the editor moves the selection to the end of the text. Use the selection-aware replacement APIs so SwiftUI updates the selection with the text:
 
 ```swift
 text.replaceSelection(&selection, with: AttributedString("replacement"))
@@ -144,7 +148,7 @@ Foundation's `transform(updating:)` accepts attributed-string index ranges, not 
 
 ## Formatting Definitions
 
-An `AttributedTextFormattingDefinition` constrains which attribute values an editor accepts, so pasted or system-applied formatting is normalized instead of rejected ad hoc. The protocol has a `Scope` (an `AttributeScope`) and a `body` built from constraints:
+An `AttributedTextFormattingDefinition` constrains which attribute values an editor accepts, so pasted or system-applied formatting is normalized instead of rejected ad hoc. It affects nested `Text` and `TextEditor` views that show an `AttributedString`. The protocol has a `Scope` (an `AttributeScope`) and a `body` built from constraints:
 
 ```swift
 struct BrandFormatting: AttributedTextFormattingDefinition {
@@ -159,9 +163,9 @@ struct BrandFormatting: AttributedTextFormattingDefinition {
 }
 ```
 
-`ValueConstraint` takes a key path (or attribute type), a `Set` of allowed values, and a default that replaces anything outside the set. Custom constraints conform to `AttributedTextValueConstraint` and implement `constrain(_:)`, which receives a mutable proxy over the attribute container.
+`ValueConstraint` takes a key path (or attribute type), a `Set` of allowed values, and a default that replaces anything outside the set. The values are optional: include `nil` in the set to allow text without the attribute. Custom constraints conform to `AttributedTextValueConstraint` and implement `constrain(_:)`, which receives a mutable proxy over the attribute container.
 
-Apply a definition with `attributedTextFormattingDefinition(_:)`. Overloads also accept a bare `AttributeScope` type or a `KeyPath<AttributeScopes, S.Type>` when you only want to limit *which* attributes survive:
+Apply a definition with `attributedTextFormattingDefinition(_:)`. Overloads also accept a bare `AttributeScope` type or a `KeyPath<AttributeScopes, S.Type>` when you only want to limit *which* attributes the views use:
 
 ```swift
 TextEditor(text: $text, selection: $selection)
@@ -170,7 +174,7 @@ TextEditor(text: $text, selection: $selection)
 
 The modifier is `attributedTextFormattingDefinition(_:)` — not `textFormattingDefinition(_:)`.
 
-Attributes outside the scope are dropped from the editor's text, which is the mechanism that keeps a document's attribute set closed. Restricting the scope also means your persistence layer only ever sees attributes you declared.
+The affected views ignore attributes outside the scope, and system formatting controls that don't fit the definition are hidden or disabled. The bound text is **not** guaranteed to comply: the editor may skip constraints for parts that are off screen. Before you save, run the definition's `constrain(_:)` on each run's `AttributeContainer`.
 
 ## Text and Markdown
 
@@ -181,7 +185,7 @@ Text("This is **bold** and *italic*")
 Text("Visit [Apple](https://www.apple.com)")
 ```
 
-Supported: emphasis, strong emphasis, strikethrough, inline code, and links. **Not** supported: headings, lists, block quotes, code blocks, tables, images, and hard or soft line breaks — `Text` parses with `inlineOnlyPreservingWhitespace`, so a `#` or `-` renders literally and a newline in the literal is preserved as whitespace rather than becoming a break.
+Supported: emphasis, strong emphasis, strikethrough, inline code, and links. **Not** supported: headings, lists, block quotes, code blocks, tables, images, and hard or soft line breaks — `Text` parses with `inlineOnlyPreservingWhitespace`, so a `#` or `-` renders literally, and whitespace in the literal, newlines included, is kept as typed instead of following Markdown's line-break rules.
 
 For block-level Markdown, parse it yourself into `AttributedString` with a full `AttributedString.MarkdownParsingOptions` configuration and lay the blocks out as separate views.
 

@@ -88,6 +88,8 @@ Text(item.title)
 
 Use `.disabled(true)` to make VoiceOver announce "Dimmed" for non-interactive elements.
 
+For a picker that switches between content views, use `.pickerStyle(.tabs)` on the 27 releases (not watchOS). VoiceOver then reads it as tabs. Keep `.segmented` for choosing a value.
+
 ## Decorative Images
 
 Use `Image(decorative:bundle:)` when an asset image is purely visual and should not appear in the accessibility tree.
@@ -160,7 +162,8 @@ VoiceOver announces the container name when focus enters/exits.
 ```swift
 PageControl(selectedIndex: $selectedIndex, pageCount: pageCount)
     .accessibilityElement()
-    .accessibilityValue("Page \(selectedIndex + 1) of \(pageCount)")
+    .accessibilityLabel("Page")
+    .accessibilityValue("\(selectedIndex + 1) of \(pageCount)")
     .accessibilityAdjustableAction { direction in
         switch direction {
         case .increment:

@@ -121,6 +121,7 @@ Choose the safe-area modifier by content:
 - Use `safeAreaInset(edge:)` for other controls or content that should occupy an inset region.
 - When interactive bar content in a `ZStack` or overlay covers scrolling or other content, move the bar out to `safeAreaBar(edge:)` so SwiftUI reserves its space. Do not apply this replacement to a full-bleed background, gradient, artwork layer, or scrim.
 - Use `safeAreaPadding` only for an intentional fixed design margin measured inward from the safe area. It does not read or track the current inset, so do not replace a hardcoded stand-in for a bar or device inset with `safeAreaPadding`; remove the stand-in and let safe-area layout reserve the space.
+- On iOS 27.1+, use `contentMargins(for: .container, edges:)` to line a custom view up with the margins of its container instead of a hard-coded inset. Read the value with `GeometryProxy.contentMargins(for:edges:)` when the view draws its own content.
 - Scope `ignoresSafeArea(_:edges:)` to only the intended edges. Ignoring all edges is appropriate for a truly full-bleed visual layer such as a background or scrim, not for readable or interactive content.
 
 Avoid `GeometryReader` whose only purpose is to read and reapply safe-area insets. Prefer `safeAreaBar`, `safeAreaInset`, or an intentional fixed `safeAreaPadding`, which express placement without manually carrying inset values.
@@ -129,7 +130,7 @@ Vertical toolbar behavior, including `toolbarVerticalEdge`, belongs in [toolbar-
 
 ## Two-Column Reflow for Card Screens
 
-Apple's iPhone Duo guidance says not to just stretch the compact layout: reflow stacked content into two columns when width allows ([HIG](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)). For a scrolling card screen, write a custom `Layout` that reads each child's column from a `LayoutValueKey` (set through a small `.column(_:)` modifier). Children without a column span the full width.
+Apple's iPhone Duo guidance is to let the existing layout expand into the available space, and to prefer an even number of columns in a grid so content divides cleanly at the fold ([HIG](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)). For a scrolling card screen whose cards look stretched at regular width, reflow into two columns. Write a custom `Layout` that reads each child's column from a `LayoutValueKey` (set through a small `.column(_:)` modifier). Children without a column span the full width.
 
 - Choose between the custom layout and `VStackLayout` through `AnyLayout` (see [Adaptive and Resizable Interfaces](#adaptive-and-resizable-interfaces)) when the cards own `@State`, so it survives resizing. A plain branch recreates the cards but is fine when state lives above them, and keeps a compact `LazyVStack`.
 - For differently sized cards, assign columns explicitly (masonry). For uniform cards, use a row-major grid that proposes the row's tallest height to both cells; the card surface must accept it (`frame(maxHeight: .infinity)` before the background), opt-in.
@@ -153,7 +154,7 @@ struct AdaptivePlayer: View {
             } secondary: {
                 UpNextView()
             }
-            .arrangementViewStyle(.split.axes(.horizontal))
+            .arrangementViewStyle(.split)
         } else {
             ViewThatFits {
                 HStack {
@@ -170,12 +171,12 @@ struct AdaptivePlayer: View {
 }
 ```
 
-Both split and overlay styles accept `axes(_:)`. Leave the axes unconstrained when either orientation is valid. Restrict the set only when the content relationship requires it; if a split cannot use the permitted axis in the current proposal, the arrangement may show a single region instead of forcing an unsuitable split. Keep the earlier-OS fallback equivalent in hierarchy and functionality.
+Both split and overlay styles accept `axes(_:)`. Leave the axes unconstrained when either orientation is valid. On an axis you leave out, the arrangement shows only the primary view, so restrict the set only when the secondary view may disappear. A split also shows only the primary view on a closed iPhone Duo in landscape. A split puts the primary view leading or on top. An overlay puts the primary view above the secondary one, and moves it to the trailing or bottom side when the device folds. Keep the earlier-OS fallback equivalent in hierarchy and functionality.
 
-Treat these nesting combinations conservatively in the Xcode 27.1 beta:
+Apple's documentation says to avoid these nesting combinations:
 
-- Do not put `NavigationSplitView` inside `ArrangementView`, or `ArrangementView` inside `NavigationSplitView`.
-- Do not put `ArrangementView` inside `List` or `ScrollView`.
+- Do not put `NavigationSplitView` or `TabView` inside `ArrangementView`, or `ArrangementView` inside `NavigationSplitView`.
+- Do not put `ArrangementView` inside `List`, `ScrollView`, a grid, or another layout container.
 
 An arrangement supplies layout, not navigation infrastructure. Keep it inside a `NavigationStack` when the arranged content needs stack navigation. Each region handles its own scrolling.
 
@@ -199,9 +200,9 @@ GeometryReader { proxy in
 }
 ```
 
-A `.division` region separates the view's bounds into usable areas; use it to move or resize a coherent element into one area rather than spanning the divider. An `.occlusion` region covers a smaller frame within the bounds; keep important visible or interactive content out of that frame. Each `ReservedRegion` also exposes `margins` and `isActive`.
+A `.division` region separates the view's bounds into usable areas; use it to move or resize a coherent element into one area rather than spanning the divider. An `.occlusion` region covers a smaller frame within the bounds; keep important visible or interactive content out of that frame. Each `ReservedRegion` also exposes `margins` and `isActive`. The `frame` already includes the margins, so do not add them again.
 
-Apple's documentation disagrees on whether a default query includes inactive regions, so do not rely on it: filter on `isActive` before displacing content, and pass `options: .includeInactive` when a decision needs to know a region exists while inactive:
+A default query returns only active regions. On iPhone Duo the fold is active only while the device is partially open, and the inner camera only while it is in use. Pass `options: .includeInactive` when a decision needs to know that a region exists while inactive:
 
 ```swift
 let possibleDivisions = proxy.reservedRegions(
@@ -210,19 +211,19 @@ let possibleDivisions = proxy.reservedRegions(
 )
 ```
 
-Do not treat an inactive region as a current obstruction; inspect `isActive` before displacement. Inactive division regions can have a zero-sized frame.
+Do not treat an inactive region as a current obstruction; inspect `isActive` before displacement. An inactive region still has a frame, so you can leave room for it and avoid a jump when it becomes active.
 
 ### Sizing a custom layout around a fold
 
 To put a gutter over a fold (for example in the [two-column reflow](#two-column-reflow-for-card-screens)), call `onGeometryChange` on the laid-out view, so the region frame shares its coordinate space, and store the result in `@State`. The transform closure is `@Sendable` and must return `Equatable & Sendable` values (`nonisolated` under default `MainActor` isolation).
 
 - Keep only vertical divisions (`height > width`) for column layouts; a horizontal fold through scrolling content needs no displacement.
-- Query with `.includeInactive` so columns don't jump while folding, fall back to an even split for a zero-sized frame, and widen the gutter only while `isActive`.
-- Grids: Apple prefers an even column count whenever a division exists, even an inactive one. While the fold is active, size each side separately (margins can be asymmetric) and let the last leading column's spacing cover the fold.
+- Query with `.includeInactive` so columns don't jump while folding, fall back to an even split when there is no usable frame, and widen the gutter only while `isActive`.
+- Grids: Apple recommends an even column count. While the fold is active, size each side separately (margins can be asymmetric) and let the last leading column's spacing cover the fold.
 
 The query's `layoutDirectionBehavior` defaults to `.mirrors`, so directional geometry follows right-to-left layout. Preserve that default for interface content. Override it only when coordinates intentionally represent physical hardware placement rather than leading/trailing UI, and keep the reason explicit.
 
-These APIs require the Xcode 27.1 SDK and iOS 27.1 at runtime. Put declarations that name the new types in an `@available(iOS 27.1, *)` scope, select them with `#available`, and keep a safe-area or ordinary adaptive-layout fallback for earlier systems.
+These APIs require Xcode 27.1 or later and iOS 27.1 at runtime. Put declarations that name the new types in an `@available(iOS 27.1, *)` scope, select them with `#available`, and keep a safe-area or ordinary adaptive-layout fallback for earlier systems.
 
 ## Own Your Container
 
@@ -303,9 +304,11 @@ GeometryReader { outerGeometry in
 }
 
 // Good - single geometry reader or use alternatives (iOS 17+)
-containerRelativeFrame(.horizontal) { width, _ in
-    width * 0.8
-}
+Image("hero")
+    .resizable()
+    .containerRelativeFrame(.horizontal) { width, _ in
+        width * 0.8
+    }
 ```
 
 **Gate frequent geometry updates:**

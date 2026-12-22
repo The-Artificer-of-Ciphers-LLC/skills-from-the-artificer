@@ -67,7 +67,7 @@ ForEach(items) { item in
 **Avoid inline filtering:**
 
 ```swift
-// Bad - unstable identity, changes on every update
+// Bad - filters the whole collection on every body evaluation
 ForEach(items.filter { $0.isEnabled }) { item in
     ItemRow(item: item)
 }
@@ -92,7 +92,7 @@ Cheap transformations — a small slice, `prefix(n)`, reading an already-prepare
 ```swift
 // Bad - hides identity, increases cost
 ForEach(items) { item in
-    AnyView(item.isSpecial ? SpecialRow(item: item) : RegularRow(item: item))
+    item.isSpecial ? AnyView(SpecialRow(item: item)) : AnyView(RegularRow(item: item))
 }
 
 // Good - Create a unified row view with a single top-level container
@@ -177,7 +177,7 @@ ForEach(items.enumerated(), id: \.element.id) { index, item in
 }
 ```
 
-**No `Array(...)` wrapper is needed on Swift 6.1+.** As of Swift 6.1, the sequence returned by `.enumerated()` conditionally conforms to `RandomAccessCollection` when the base collection does, so `ForEach` accepts it directly. On earlier toolchains, wrap it in `Array(...)`. Favor the direct form in new code — it avoids an eager copy on every body evaluation.
+**No `Array(...)` wrapper is needed when you target iOS 26, macOS 26, or the other 26 releases and later.** With Swift 6.2+, the sequence returned by `.enumerated()` conforms to `RandomAccessCollection` when the base collection does (SE-0459), so `ForEach` accepts it directly. The conformance lives in the OS, so it is not available on earlier systems, whatever the toolchain. For older deployment targets, wrap it in `Array(...)`. Favor the direct form where it is available — it avoids an eager copy on every body evaluation.
 
 ## Reorderable Collections (SDK 27)
 
@@ -191,38 +191,41 @@ LazyVGrid(columns: columns) {
     .reorderable()
 }
 .reorderContainer(for: Item.self) { difference in
-    apply(difference, to: &items) // drop moved items in source order, then insert
+    apply(difference, to: &items) // remove the moved items, then insert them in `sources` order
 }
 ```
 
 Availability: iOS, macOS, watchOS, and visionOS 27; unavailable on tvOS. Gate when the deployment target is older.
 
-`Item` must be `Identifiable` for the `for:` overload (it keys on `\.id`). If the type is not `Identifiable`, or you want a different identifier, use the `itemID:` key-path overload: `reorderContainer(for: Item.self, itemID: \.code)` paired with the same `.reorderable()`.
+`Item` must be `Identifiable`, with a `Sendable` `ID`, for the `for:` overload (it keys on `\.id`). If the type is not `Identifiable`, or you want a different identifier, use the `itemID:` key-path overload: `reorderContainer(for: Item.self, itemID: \.code)` paired with the same `.reorderable()`.
 
-`ReorderDifference` provides `sources` and a destination of `.before(id)` or `.end`. Apply it by dropping the moved items in a single pass that **preserves their source order**, then insert that captured sequence at the destination. Reconstructing from a `Set` loses order. For a single-collection container, `CollectionID` is `ReorderableSingleCollectionIdentifier`. For multiple sections, add `collectionID:` to each reorderable collection and use `reorderContainer(for:in:)`; route by `destination.collectionID`.
+`ReorderDifference` provides `sources`, an array of ids in the order the person selected them, and a `destination` whose `position` is `.before(id)` or `.end`. Look up the moved items **in the order of `sources`**, remove them from the collection, then insert them at the destination. Find the destination index after the removal. Reconstructing from a `Set` loses order. For a single-collection container, `CollectionID` is `ReorderableSingleCollectionIdentifier`. For multiple sections, use `reorderable(collectionID:)` on each collection and `reorderContainer(for:in:)`; route by `destination.collectionID`. Pass `isEnabled:` to turn reordering off, for example while a save is running.
 
 ### Drag and drop
 
-`.reorderContainer(for:)` already acts as a drag container and a drop destination. A standalone `.draggable` does not customize the reorder container; provide `dragContainer(for:)` instead. Return an empty collection from the `dragContainer` closure to disable drag for that item.
+`.reorderContainer(for:)` already acts as a drag container and a drop destination. `reorderContainer` alone only moves views inside the container. To drag items out to other views or apps, add `dragContainer(for:)` to the same container. Its closure receives an array of ids and returns the items; return an empty collection to disable the drag.
 
 Drag/drop customization availability differs from reordering:
 
 | API | iOS | macOS | watchOS | tvOS | visionOS |
 |---|---|---|---|---|---|
 | `reorderable()` / `reorderContainer(for:…)` | 27 | 27 | 27 | n/a | 27 |
-| `dragContainer` / `draggable(containerItemID:)` | 27 | 26 | n/a | n/a | 27 |
+| `dragContainer` / `draggable(containerItemID:)` / `dragContainerSelection` | 27 | 26 | n/a | n/a | 27 |
+| `dragConfiguration` / `onDragSessionUpdated` / `onDropSessionUpdated` | 27 | 26 | n/a | n/a | 27 |
 | `DropSession` / `dropDestination(for:…session…)` | 26 | 26 | n/a | n/a | 26 |
 | `DropSession.reorderDestination(for:)` | 27 | 27 | n/a | n/a | 27 |
 
 watchOS can reorder locally but has no system drag/drop integration.
 
-**Combine by dropping one item onto another.** Put `.dropDestination(for:isEnabled:)` on each child. The closure signature is `(items: [T], session: DropSession) -> Void`. Put the per-item predicate in `isEnabled:`, not inside the closure. Do not use the `dropDestination(for:) { } isTargeted: { }` overload here — that reports hover for custom visuals and does not gate combining.
+**Combine by dropping one item onto another.** Put `.dropDestination(for:isEnabled:)` on each child. The closure signature is `(items: [T], session: DropSession) -> Void`. Put the per-item predicate in `isEnabled:`, not inside the closure. Do not use the `dropDestination(for:) { } isTargeted: { }` overload here — it is soft-deprecated, and it reports hover without gating the drop. When the dropped item came from the reorder container, remove it from its old collection yourself.
 
-**Accept drops at the reorder position.** Put `.dropDestination(for:)` on the container and ask `session.reorderDestination(for:)`. A `nil` destination means the drop did not hover a specific item; append.
+**Accept drops at the reorder position.** Put `.dropDestination(for:)` **after** `.reorderContainer(for:)` on the container, so that reordering inside the container still goes to the reorder container. In the action, ask `session.reorderDestination(for:)`. A `nil` destination means the system found no position among the items; still accept the drop and append.
+
+In apps built with the macOS 27 SDK, a `.dropDestination` on a `List` row performs the drop. Before that it worked only on iOS.
 
 ## Swipe Actions Outside List (SDK 27)
 
-Rows in a scrollable stack or grid can use existing `swipeActions` when the enclosing scroll container has `swipeActionsContainer()`. Without that modifier, row swipe actions outside `List` have no effect. `edge` defaults to `.trailing` and `allowsFullSwipe` defaults to `true`. The `swipeActions(..., onPresentationChanged:)` overload reports whether actions are revealed.
+Rows in a scrollable stack or grid can use existing `swipeActions` when the enclosing scroll container has `swipeActionsContainer()`. The container keeps one row open at a time and closes it when people scroll or tap elsewhere. On a `List` it does nothing, because `List` already does this. `edge` defaults to `.trailing` and `allowsFullSwipe` defaults to `true`. The `swipeActions(..., onPresentationChanged:)` overload reports whether actions are revealed.
 
 ```swift
 ScrollView {
@@ -306,9 +309,9 @@ Without `.scrollContentBackground(.hidden)`, a custom `.background()` has no vis
 
 ## Table
 
-> **Availability:** iOS 16.0+, iPadOS 16.0+, visionOS 1.0+
+> **Availability:** iOS 16.0+, iPadOS 16.0+, macOS 12.0+, visionOS 1.0+
 
-A multi-column data container that presents rows of `Identifiable` data with sortable, selectable columns. On compact size classes (iPhone, iPad Slide Over), columns after the first are automatically hidden.
+A multi-column data container that presents rows of `Identifiable` data with sortable, selectable columns. On iPhones other than iPhone Duo's inner display, and in compact size classes (such as a narrow iPad window), headers and columns after the first are automatically hidden.
 
 ### Basic Table
 
@@ -380,7 +383,7 @@ struct SortableTable: View {
 
 ### Adaptive Table for Compact Size Classes
 
-On iPhone or iPad in Slide Over, only the first column is shown. Customize it to display combined information:
+In compact width, only the first column is shown. Customize it to display combined information:
 
 ```swift
 struct AdaptiveTable: View {
@@ -448,7 +451,7 @@ struct TipTable: View {
 
 > **Availability:** iOS 17.4+, iPadOS 17.4+, Mac Catalyst 17.4+, macOS 14.4+, visionOS 1.1+
 
-If the number of columns is not known at runtime use `TableColumnForEach` to create columns based on a `RandomAccessCollection` of some data type. Either the collection’s elements must conform to `Identifiable` or you need to provide an id parameter to the `TableColumnForEach` initializer.
+If the number of columns is not known at compile time, use `TableColumnForEach` to create columns based on a `RandomAccessCollection` of some data type. Either the collection’s elements must conform to `Identifiable` or you need to provide an id parameter to the `TableColumnForEach` initializer.
 
 This can be mixed with static compile time known `TableColumn` usage.
 
@@ -469,7 +472,11 @@ struct AudioSample: Identifiable {
 @Observable
 class AudioSampleTrack {
     let channels: [AudioChannel]
-    var samples: [AudioSample]
+    var samples: [AudioSample] = []
+
+    init(channels: [AudioChannel]) {
+        self.channels = channels
+    }
 }
 
 struct ContentView: View {
@@ -512,23 +519,25 @@ Table(people) { /* columns */ }
 
 | Platform | Behavior |
 |----------|----------|
-| **iPadOS (regular)** | Full multi-column layout; headers and all columns visible |
-| **iPadOS (compact)** | Only the first column shown; headers hidden |
-| **iPhone (all sizes)** | Only the first column shown; headers hidden; list-like appearance |
+| **macOS** | Full multi-column layout; also scrolls horizontally |
+| **iPadOS and visionOS (regular)** | Full multi-column layout; headers and all columns visible |
+| **iPadOS and visionOS (compact)** | Only the first column shown; headers hidden |
+| **iPhone Duo inner display (regular)** | Full multi-column layout |
+| **Other iPhones, iPhone Duo outer display** | Only the first column shown; headers hidden; list-like appearance |
 
-> **Best Practice:** Prefer handling the compact size class by showing combined info in the first column. This provides a seamless transition when the size class changes (e.g., entering/exiting Slide Over on iPad).
+> **Best Practice:** Prefer handling the compact size class by showing combined info in the first column. This provides a seamless transition when the size class changes (e.g., resizing an iPad window or opening iPhone Duo).
 
 ## Summary Checklist
 
 - [ ] ForEach uses stable identity (never `.indices` or `\.offset` for dynamic content); the same id rules apply to selection-aware `List`, `Picker`, and disclosure collections
-- [ ] SDK 27 reordering uses `reorderable()` + `reorderContainer`; apply `ReorderDifference` in source order
+- [ ] SDK 27 reordering uses `reorderable()` + `reorderContainer`; apply `ReorderDifference` in the order of `sources`
 - [ ] Swipe actions outside `List` sit inside `swipeActionsContainer()`
 - [ ] Identifiable IDs are truly unique across all items
 - [ ] id is stable across edits (not derived from a mutable property), created outside `body`, and cheap to hash
 - [ ] Constant number of views per ForEach element; rows are unary (single top-level view)
 - [ ] No inline filtering in ForEach (prefilter and cache instead)
 - [ ] No `AnyView` in list rows
-- [ ] `.enumerated()` uses the element's id (not `\.offset`); no `Array(...)` wrapper needed on Swift 6.1+
+- [ ] `.enumerated()` uses the element's id (not `\.offset`); no `Array(...)` wrapper needed when the deployment target is iOS 26 / macOS 26 or later
 - [ ] Use `.refreshable` for pull-to-refresh
 - [ ] Use `ContentUnavailableView` for empty states (iOS 17+)
 - [ ] Use `.scrollContentBackground(.hidden)` for custom list backgrounds

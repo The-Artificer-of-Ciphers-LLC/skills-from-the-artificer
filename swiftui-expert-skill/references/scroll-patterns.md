@@ -7,6 +7,7 @@
 - [Scroll Position Tracking](#scroll-position-tracking)
 - [Scroll Transitions and Effects](#scroll-transitions-and-effects)
 - [Scroll Target Behavior](#scroll-target-behavior)
+- [Behavior Changes in the 27 Releases](#behavior-changes-in-the-27-releases)
 - [Summary Checklist](#summary-checklist)
 
 ## Choose the Appropriate Scroll API
@@ -221,7 +222,7 @@ struct ContentView: View {
                         }
                     )
             }
-            .coordinateSpace(name: "scroll")
+            .coordinateSpace(name: "scroll")  // iOS 17+: .coordinateSpace(.named("scroll"))
             .onPreferenceChange(ScrollOffsetPreferenceKey.self) { offset in
                 let shouldShowHeader = offset >= -50
                 if shouldShowHeader != showHeader {
@@ -235,7 +236,7 @@ struct ContentView: View {
 }
 
 struct ScrollOffsetPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+    static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = nextValue()
     }
@@ -337,6 +338,17 @@ struct SnapScrollView: View {
     }
 }
 ```
+
+## Behavior Changes in the 27 Releases
+
+These apply to apps built with the 27 SDKs:
+
+- When people tap the status bar to scroll to the top, a bound `scrollPosition` updates. Before, it could keep a stale value.
+- `containerRelativeFrame(_:alignment:)` accounts for safe-area insets on the axis that does not scroll. Before, `containerRelativeFrame(.vertical)` inside a horizontal `ScrollView` extended under the navigation bar and home indicator. Remove any manual correction for that.
+
+On macOS 27, a `ScrollView` that scrolls on both axes starts at `.topLeading`, as documented, instead of `.center`. If you want the centered start, set `defaultScrollAnchor(_:)`.
+
+For minimizing the navigation bar on scroll, see [toolbar-patterns.md](toolbar-patterns.md#minimization-margins-and-status-bar).
 
 ## Summary Checklist
 

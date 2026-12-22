@@ -9,6 +9,7 @@ Transitions for view insertion/removal, custom transitions, and the Animatable p
 - [Custom Transitions](#custom-transitions)
 - [Identity and Transitions](#identity-and-transitions)
 - [The Animatable Protocol](#the-animatable-protocol)
+- [Quick Reference](#quick-reference)
 
 ---
 
@@ -82,9 +83,13 @@ if showDetail {
 |------------|--------|
 | `.opacity` | Fade in/out (default) |
 | `.scale` | Scale up/down |
-| `.slide` | Slide from leading edge |
+| `.slide` | In from the leading edge, out to the trailing edge |
 | `.move(edge:)` | Move from specific edge |
 | `.offset(x:y:)` | Move by offset amount |
+| `.push(from:)` | In from one edge with a fade, out to the opposite edge (iOS 16+) |
+| `.blurReplace` | Blur and scale (iOS 17+) |
+
+These apply to views that appear or disappear inside a view. For sheets and navigation destinations use `.navigationTransition(_:)` (iOS 18+): `.zoom(sourceID:in:)`, or `.crossFade` to fade a sheet in (iOS 27+, not on macOS).
 
 ### Combining Transitions
 
@@ -229,7 +234,8 @@ protocol Animatable {
 struct ShakeModifier: ViewModifier, Animatable {
     var shakeCount: Double
 
-    var animatableData: Double {
+    // ViewModifier is @MainActor, so Swift 6 needs `nonisolated` here.
+    nonisolated var animatableData: Double {
         get { shakeCount }
         set { shakeCount = newValue }
     }
@@ -250,10 +256,11 @@ Button("Shake") { shakeCount += 3 }
     .shake(count: shakeCount)
     .animation(.default, value: shakeCount)
 
-// BAD - missing animatableData (silent failure!)
+// BAD - no Animatable conformance (silent failure!)
 struct BadShakeModifier: ViewModifier {
     var shakeCount: Double
-    // Missing animatableData! Uses EmptyAnimatableData
+    // SwiftUI cannot interpolate shakeCount. Adding `Animatable` without
+    // `animatableData` also compiles and also does nothing.
 
     func body(content: Content) -> some View {
         content.offset(x: sin(shakeCount * .pi * 2) * 10)
@@ -264,7 +271,7 @@ struct BadShakeModifier: ViewModifier {
 
 ### Multiple Properties with AnimatablePair
 
-For deployment targets below iOS 26, use `AnimatablePair` to combine multiple animated properties. For iOS 26+ targets, prefer `@Animatable` or `AnimatableValues` — see [@Animatable Macro (iOS 26+)](animation-advanced.md#animatable-macro-ios-26) in `animation-advanced.md`.
+With Xcode 26 or later, prefer the `@Animatable` macro on any deployment target — see [@Animatable Macro (Xcode 26+)](animation-advanced.md#animatable-macro-xcode-26) in `animation-advanced.md`. When you write `animatableData` by hand, use `AnimatablePair` for deployment targets below iOS 26 and `AnimatableValues` for iOS 26+.
 
 ```swift
 // GOOD (below iOS 26) - AnimatablePair for two properties
@@ -272,7 +279,7 @@ struct ComplexModifier: ViewModifier, Animatable {
     var scale: CGFloat
     var rotation: Double
 
-    var animatableData: AnimatablePair<CGFloat, Double> {
+    nonisolated var animatableData: AnimatablePair<CGFloat, Double> {
         get { AnimatablePair(scale, rotation) }
         set {
             scale = newValue.first
@@ -293,7 +300,7 @@ struct ThreePropertyModifier: ViewModifier, Animatable {
     var y: CGFloat
     var rotation: Double
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, Double> {
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, Double> {
         get { AnimatablePair(AnimatablePair(x, y), rotation) }
         set {
             x = newValue.first.first
@@ -315,10 +322,10 @@ struct ThreePropertyModifier: ViewModifier, Animatable {
 ## Quick Reference
 
 ### Do
-- Place transitions outside conditional structures
+- Put `.transition` on the view inside the `if`
 - Use `withAnimation` or `.animation` outside the `if`
-- Implement `animatableData` explicitly for custom Animatable
-- Use `AnimatablePair` for multiple animated properties on deployment targets below iOS 26; for iOS 26+, use `@Animatable` or `AnimatableValues` (see `animation-advanced.md`)
+- Use `@Animatable` (Xcode 26+) or implement `animatableData` for custom Animatable types
+- In handwritten `animatableData`, use `AnimatablePair` below iOS 26 and `AnimatableValues` on iOS 26+ (see `animation-advanced.md`)
 - Use asymmetric transitions when insert/remove need different effects
 
 ### Don't

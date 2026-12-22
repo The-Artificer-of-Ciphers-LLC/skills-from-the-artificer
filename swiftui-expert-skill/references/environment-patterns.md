@@ -41,8 +41,16 @@ final class AppState {
     var isLoggedIn = false
 }
 
-RootView()
-    .environment(AppState())
+@main
+struct MyApp: App {
+    @State private var appState = AppState()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView().environment(appState)
+        }
+    }
+}
 
 struct AccountView: View {
     @Environment(AppState.self) private var appState
@@ -52,6 +60,8 @@ struct AccountView: View {
     }
 }
 ```
+
+Own the model in `@State`. An inline `.environment(AppState())` creates a new model each time that body runs.
 
 Observation tracks the model properties read during `body`, so unrelated properties do not invalidate the view. Use `@Bindable` locally when a control needs bindings to the injected model.
 
@@ -81,7 +91,7 @@ When reviewing existing manual `EnvironmentKey` / `FocusedValueKey` boilerplate,
 
 SwiftUI cannot reliably compare functions. A closure in a custom environment or focused-value key can therefore make every reader invalidate whenever the environment propagates. Wrapping the closure in a struct or storing it on a `View` does not fix comparison; the closure is still present.
 
-The compiler reports this for `@Entry` as "Storing a closure in '@Entry var ...' may invalidate dependents on every update".
+With Xcode 27, the `@Entry` macro warns about this as "Storing a closure in '@Entry var ...' may invalidate dependents on every update".
 
 Framework action values such as `\.dismiss`, `\.openURL`, and `\.refresh` are designed for this purpose and are not affected by this rule.
 
@@ -107,7 +117,7 @@ When injected handlers differ by context (form vs cart, independent implementati
 
 ## Keep Default Values Stable
 
-An `@Entry` default expression is evaluated when a reader falls back to it. The default is unstable when repeated evaluation produces a different value, such as a fresh class instance, `Date()`, `UUID()`, or a struct containing a newly allocated reference. Any unrelated environment write can then make fallback readers appear changed. For a class-typed default, the compiler reports "Storing a class type in '@Entry var ...' may invalidate dependents on every update".
+An `@Entry` default expression is evaluated when a reader falls back to it. The default is unstable when repeated evaluation produces a different value, such as a fresh class instance, `Date()`, `UUID()`, or a struct containing a newly allocated reference. Any unrelated environment write can then make fallback readers appear changed. For a class-typed default, `@Entry` in Xcode 27 warns "Storing a class type in '@Entry var ...' may invalidate dependents on every update".
 
 ```swift
 // AVOID: creates a different instance on each fallback read
@@ -140,7 +150,7 @@ A manual `EnvironmentKey` with `static let defaultValue` is a deliberate stabili
 
 Every environment write propagates through the subtree and makes environment readers check their values. Do not put per-frame or rapidly changing measurements such as scroll offsets, drag positions, geometry, timer ticks, or animation progress in custom environment keys.
 
-For visual scroll effects, prefer `scrollTransition` or `visualEffect(in:)`. When the value drives logic, consider an `@Observable` model that exposes a coarsened property such as `isWide` instead of raw width:
+For visual scroll effects, prefer `scrollTransition` or `visualEffect(_:)`. When the value drives logic, consider an `@Observable` model that exposes a coarsened property such as `isWide` instead of raw width:
 
 ```swift
 @MainActor

@@ -3,6 +3,7 @@
 ## Table of Contents
 
 - [Preview Macro](#preview-macro)
+- [Preview Arguments](#preview-arguments)
 - [Preview with Mock Data](#preview-with-mock-data)
 - [@Previewable Property Wrappers](#previewable-property-wrappers)
 - [Common Diagnostics](#common-diagnostics)
@@ -12,7 +13,7 @@
 
 ## Preview Macro
 
-The `#Preview` macro (Swift 5.9+, Xcode 15+) is the modern way to declare previews. The legacy `PreviewProvider` protocol still works; prefer `#Preview` for new code because it's less verbose and supports inline traits.
+The `#Preview` macro (Swift 5.9+, Xcode 15+) is the way to declare previews. `PreviewProvider` and its modifiers (`previewDevice`, `previewLayout`, `previewDisplayName`, and so on) are deprecated in the 27 SDKs. They still work, but the compiler warns when the deployment target is 27. Traits need iOS 17+ and macOS 14+; the plain form works back to iOS 13.
 
 ### Basic Usage
 
@@ -28,7 +29,7 @@ The `#Preview` macro (Swift 5.9+, Xcode 15+) is the modern way to declare previe
         .preferredColorScheme(.dark)
 }
 
-// Legacy: PreviewProvider — still valid, but verbose for new code
+// Deprecated in the 27 SDKs: PreviewProvider
 struct ContentView_Previews: PreviewProvider {
     static var previews: some View {
         ContentView()
@@ -89,6 +90,22 @@ Wrap previewed destinations in their navigation container so toolbar items, titl
 
 ---
 
+## Preview Arguments
+
+Xcode 27 adds `#Preview(arguments:)`. It creates one preview per argument, and the canvas can show them as a grid. The deployment target must be iOS 26 or macOS 27 or later (also tvOS, watchOS, and visionOS 26):
+
+```swift
+#Preview("Badge", traits: .sizeThatFitsLayout, arguments: [0, 5, 120]) { count in
+    BadgeView(count: count)
+}
+```
+
+For lower deployment targets, write one `#Preview` per state.
+
+The Xcode 27 canvas can also resize an iOS preview freely (Resizable Canvas mode) and show it in another localization. Use these before you write extra previews just for size or language.
+
+---
+
 ## Preview with Mock Data
 
 Previews must compile and render without external dependencies. Live services, network calls, and disk I/O make previews slow, flaky, or broken; use self-contained sample data instead.
@@ -98,7 +115,7 @@ Previews must compile and render without external dependencies. Live services, n
 Expose sample values as static properties on the model itself so any preview can reuse them without reconstructing values inline:
 
 ```swift
-struct Item: Identifiable {
+struct Item: Identifiable, Codable {
     let id: UUID
     var name: String
     var price: Double
@@ -215,7 +232,7 @@ struct MockDataFetcher: DataFetching {
 
 ## @Previewable Property Wrappers
 
-`@Previewable` (iOS 18+, Xcode 16+) lets you use `@State`, `@FocusState`, and other property wrappers directly inside a `#Preview` block, removing the need for a wrapper view to host interactive state.
+`@Previewable` (Xcode 16+, deployment target iOS 17 or macOS 14 or later) lets you use `@State`, `@FocusState`, and other property wrappers directly inside a `#Preview` block, removing the need for a wrapper view to host interactive state. Put the tagged declarations at the top level of the `#Preview` body.
 
 ### Interactive State
 
@@ -271,9 +288,9 @@ When seeding initial focus inside a preview, prefer `.defaultFocus` over writing
 }
 ```
 
-### Fallback for Pre-iOS 18 Targets
+### Fallback for Pre-iOS 17 Targets
 
-If the project's minimum deployment target is below iOS 18, `@Previewable` is unavailable. Fall back to a wrapper view:
+If the project's minimum deployment target is below iOS 17, `@Previewable` is unavailable. Fall back to a wrapper view:
 
 ```swift
 private struct SliderPreview: View {
@@ -295,18 +312,18 @@ private struct SliderPreview: View {
 | Symptom | Cause | Fix |
 |---|---|---|
 | `#Preview` body type mismatch | The closure returns a non-`View` type | Make sure the final expression is a `View` |
-| `@Previewable` only available in iOS 18+ | Using `@Previewable` with a lower deployment target | Use a wrapper view, or gate with `#available` |
+| `@Previewable` is only available in iOS 17+ | The deployment target is lower | Use a wrapper view, or put `@available(iOS 17, *)` on the `#Preview` |
 | Preview crashes with "missing environment" | An `@Environment(SomeType.self)` value is not injected | Add `.environment(SomeType.preview)` to the preview |
 | Preview hangs or renders blank | View depends on async data that never resolves | Inject a mock that returns immediately with sample data |
-| `@MainActor`-isolated model accessed from non-isolated context | A preview helper touches main-actor-only API off the main actor | Mark the helper or the preview body `@MainActor` |
+| `@MainActor`-isolated model accessed from non-isolated context | A preview helper touches main-actor-only API off the main actor | Mark the helper `@MainActor`. In Xcode 27, code inside `#Preview` itself runs on the main actor |
 
 ---
 
 ## Summary Checklist
 
-- [ ] Prefer `#Preview` for new previews; `PreviewProvider` is still valid for older code
+- [ ] Use `#Preview`; `PreviewProvider` is deprecated in the 27 SDKs
 - [ ] Provide a named preview for each meaningful state (default, empty, error, loading)
-- [ ] Use `@Previewable` for interactive previews when targeting iOS 18+; wrapper views otherwise
+- [ ] Use `@Previewable` for interactive previews when targeting iOS 17+; wrapper views otherwise
 - [ ] Expose static `.sample` / `.preview` data on models so previews don't reconstruct values inline
 - [ ] Inject mock services through a protocol when a view depends on async data
 - [ ] Never depend on live network or disk I/O in a preview

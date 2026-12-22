@@ -16,6 +16,7 @@ Guidance for user-facing text: `Text`, `Button`, `Label`, navigation/toolbar tit
 - [Reading the Current Locale](#reading-the-current-locale)
 - [String(localized:) Outside SwiftUI Views](#stringlocalized-outside-swiftui-views)
 - [Comments for Translators](#comments-for-translators)
+- [Summary Checklist](#summary-checklist)
 
 ## SwiftUI Localizes String Literals Automatically
 
@@ -53,11 +54,11 @@ Text("Save to Favorites", bundle: #bundle,
      comment: "Button to bookmark a recipe.")
 ```
 
-`#bundle` is the preferred form; `Bundle.module` and `Bundle(for:)` still work but are older patterns.
+`#bundle` (Xcode 26+) is the preferred form and back-deploys to iOS 15 and macOS 12; `Bundle.module` and `Bundle(for:)` still work but are older patterns.
 
 ## Localizing Variables and Custom Types
 
-A `String` variable passed to `Text` runs the `StringProtocol` overload and is **not** localized. Wrapping it in `LocalizedStringKey(_:)` doesn't help — Xcode can't extract a literal from a runtime value, so nothing lands in the catalog. To localize a value chosen from a known set, model it with a type that exposes `LocalizedStringResource`:
+A `String` variable passed to `Text` runs the `StringProtocol` overload and is **not** localized. Wrapping it in `LocalizedStringKey(_:)` does look the value up at run time, but Xcode can't extract a runtime value, so nothing lands in the catalog unless you add each key by hand. To localize a value chosen from a known set, model it with a type that exposes `LocalizedStringResource`:
 
 ```swift
 enum Category {
@@ -74,7 +75,7 @@ enum Category {
 Text(category.name)
 ```
 
-When a view or model exposes user-facing text, type the property as `LocalizedStringKey` or `LocalizedStringResource` rather than `String`. Every SwiftUI view that takes localized text accepts both, so deferring resolution costs nothing at the display site and preserves locale/bundle context.
+When a view or model exposes user-facing text, type the property as `LocalizedStringKey` or `LocalizedStringResource` rather than `String`. `Text`, `Button`, `Label`, `.navigationTitle`, and most other SwiftUI APIs that take localized text accept both (`LocalizedStringResource` needs iOS 16+), so deferring resolution costs nothing at the display site and preserves locale/bundle context.
 
 ## LocalizedStringResource for Non-View Types
 
@@ -170,6 +171,8 @@ let title = String(localized: "activity_summary", comment: "Dashboard header")
 ## Comments for Translators
 
 Add a `comment:` describing the UI element and its purpose, especially for ambiguous strings. For interpolated strings, describe each placeholder by position — translators don't see Swift variable names. Comments can live at the call site or in the String Catalog's per-string Comment field; keep one source of truth per string.
+
+In Xcode 27, a comment of `"do not translate"` marks the string as "Don't Translate" in the String Catalog and as `translate="no"` in exported XLIFF files. Use it for a name that must stay as is but still goes through a localized API.
 
 ```swift
 // AVOID: "Edit" could be a noun or a verb

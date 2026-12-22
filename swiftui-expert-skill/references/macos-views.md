@@ -7,10 +7,11 @@
 - [Quick Lookup Table](#quick-lookup-table)
 - [HSplitView & VSplitView (macOS-only)](#hsplitview--vsplitview-macos-only)
 - [Table](#table)
-- [PasteButton & CopyButton](#pastebutton--copybutton)
+- [PasteButton & Copying](#pastebutton--copying)
 - [File Operations](#file-operations)
 - [Drag, Drop & Pasteboard](#drag-drop--pasteboard)
 - [AppKit Interop](#appkit-interop)
+- [macOS 27 SDK Changes](#macos-27-sdk-changes)
 - [Best Practices](#best-practices)
 
 ---
@@ -25,7 +26,7 @@
 | `VSplitView` | macOS 10.15+ | Yes | Vertical resizable split layout with user-draggable dividers |
 | `Table` | macOS 12.0+ | No | Full multi-column layout with sorting; on iOS compact, columns collapse |
 | `PasteButton` | macOS 10.15+ | No | System button that reads clipboard; does NOT auto-validate on macOS |
-| `CopyButton` | macOS 15.0+ | Yes | System button that copies `Transferable` content to clipboard |
+| `copyable(_:)` | macOS 13.0+ (iOS 27.0+) | No | Supplies `Transferable` items for the system Copy command |
 
 ### File Operations
 
@@ -34,16 +35,16 @@
 | `fileImporter()` | macOS 11.0+ | No | Native NSOpenPanel with column/list/gallery view, sidebar, tags, QuickLook |
 | `fileExporter()` | macOS 11.0+ | No | Native NSSavePanel with format dropdown, tags field |
 | `fileMover()` | macOS 11.0+ | No | Native macOS move panel with Finder-like navigation |
-| `fileDialogMessage(_:)` | macOS 13.0+ | Yes | Custom message text in file dialogs |
-| `fileDialogConfirmationLabel(_:)` | macOS 13.0+ | Yes | Custom confirm button text in file dialogs |
-| `fileExporterFilenameLabel(_:)` | macOS 13.0+ | Yes | Custom filename field label in file exporter |
+| `fileDialogMessage(_:)` | macOS 14.0+ | No (iOS 17.0+) | Custom message text in file dialogs |
+| `fileDialogConfirmationLabel(_:)` | macOS 14.0+ | No (iOS 17.0+) | Custom confirm button text in file dialogs |
+| `fileExporterFilenameLabel(_:)` | macOS 14.0+ | No (iOS 17.0+) | Custom filename field label in file exporter |
 
 ### Drag, Drop & Pasteboard
 
 | API | Availability | macOS-Only? | Usage |
 |-----|-------------|:-----------:|-------|
-| `onDrag(_:)` / `draggable(_:)` | macOS 11.0+ | No | Drag image follows cursor; items draggable between apps |
-| `onDrop(of:delegate:)` / `dropDestination(for:action:)` | macOS 11.0+ | No | Accepts drops from any macOS app including Finder |
+| `onDrag(_:)` / `draggable(_:)` | macOS 10.15+ / 13.0+ | No | Drag image follows cursor; items draggable between apps |
+| `onDrop(of:delegate:)` / `dropDestination(for:isEnabled:action:)` | macOS 11.0+ / 26.0+ | No | Accepts drops from any macOS app including Finder |
 
 ### AppKit Interop
 
@@ -102,11 +103,11 @@ Table(people) { /* columns */ }
     .tableColumnHeaders(.hidden)
 ```
 
-Apply `.alternatingRowBackgrounds()` as a separate modifier instead of passing `alternatesRowBackgrounds:` to `.bordered` (soft-deprecated in SDK 27).
+`alternatingRowBackgrounds(_:)` and `tableColumnHeaders(_:)` need macOS 14.0+. Apply `.alternatingRowBackgrounds()` as a separate modifier instead of passing `alternatesRowBackgrounds:` to `.bordered` (soft-deprecated).
 
 ---
 
-## PasteButton & CopyButton
+## PasteButton & Copying
 
 ### PasteButton
 
@@ -119,7 +120,7 @@ struct ClipboardView: View {
     var body: some View {
         HStack {
             PasteButton(payloadType: String.self) { strings in
-                pastedText = strings[0]
+                pastedText = strings.first ?? ""
             }
             Divider()
             Text(pastedText)
@@ -129,9 +130,9 @@ struct ClipboardView: View {
 }
 ```
 
-### CopyButton (macOS 15.0+, macOS-only)
+### Copying
 
-System button that copies `Transferable` content to the clipboard.
+SwiftUI has no copy button. Use `copyable(_:)` so the Copy command (Cmd+C) works on a focused view or list selection, and `NSPasteboard` for a button of your own:
 
 ```swift
 struct CopyableContent: View {
@@ -140,11 +141,18 @@ struct CopyableContent: View {
     var body: some View {
         HStack {
             Text(shareableText)
-            CopyButton(item: shareableText)
+            Button("Copy", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(shareableText, forType: .string)
+            }
         }
+        .focusable()
+        .copyable([shareableText])
     }
 }
 ```
+
+`cuttable(for:action:)` and `pasteDestination(for:action:validator:)` cover the Cut and Paste commands. All three need macOS 13.0+ or iOS 27.0+.
 
 ---
 
@@ -168,11 +176,11 @@ On macOS, presents a native `NSOpenPanel` with column/list/gallery view, sidebar
 }
 ```
 
-> **Important:** Always call `startAccessingSecurityScopedResource()` on returned URLs, and `stopAccessingSecurityScopedResource()` when done. These are security-scoped bookmarks — access fails without this.
+> **Important:** Always call `startAccessingSecurityScopedResource()` on returned URLs, and `stopAccessingSecurityScopedResource()` when done. The URLs are security-scoped, so access can fail without this. To keep access after a relaunch, save a security-scoped bookmark.
 
 ### fileExporter
 
-On macOS, presents a native `NSSavePanel` with format dropdown and tags.
+On macOS, presents a native `NSSavePanel` with format dropdown and tags. The sample below works with a `FileDocument`, or on macOS 27.0+ with a `WritableDocument` (see `document-apps.md`). For a plain `Transferable` value, use `fileExporter(isPresented:item:contentTypes:defaultFilename:onCompletion:onCancellation:)` (macOS 14.0+).
 
 ```swift
 .fileExporter(
@@ -185,9 +193,9 @@ On macOS, presents a native `NSSavePanel` with format dropdown and tags.
 }
 ```
 
-### File dialog customization (macOS-only)
+### File dialog customization (macOS 14.0+)
 
-Customize text in file dialogs with these macOS-specific modifiers:
+Customize text in file dialogs with these modifiers:
 
 ```swift
 // Custom message and confirm button on file importer
@@ -240,15 +248,18 @@ struct DropZone: View {
                 Text(item.title)
             }
         }
-        .dropDestination(for: MyItem.self) { items, location in
+        .dropDestination(for: MyItem.self) { items, session in
             droppedItems.append(contentsOf: items)
-            return true
         }
         .frame(width: 300, height: 200)
         .border(.secondary)
     }
 }
 ```
+
+The drop closure above takes a `DropSession` and returns nothing; it needs macOS 26.0+ or iOS 26.0+. For older targets use `dropDestination(for:action:isTargeted:)`, whose closure takes a location and returns a `Bool`; it is soft-deprecated.
+
+With the 27.3 SDKs, `draggable(_:)` has an overload for items that are also `Identifiable` (available on iOS 27.3 and macOS 27.3). It stores the item's ID in the drag session, so a drop in the same app can read it with `draggedItemIDs(for:)`.
 
 ### Legacy approach (NSItemProvider)
 
@@ -273,17 +284,19 @@ Text("Drop files here")
 
 ### NSViewRepresentable (macOS-only)
 
-Wraps an AppKit `NSView` for use in SwiftUI. Implement `makeNSView(context:)` and `updateNSView(_:context:)`.
+Wraps an AppKit `NSView` for use in SwiftUI. Implement `makeNSView(context:)` and `updateNSView(_:context:)`. SwiftUI can call the update method often, so change the view only when the value differs:
 
 ```swift
-struct WebView: NSViewRepresentable {
-    let url: URL
-    func makeNSView(context: Context) -> WKWebView { WKWebView() }
-    func updateNSView(_ nsView: WKWebView, context: Context) {
-        nsView.load(URLRequest(url: url))
+struct LevelIndicator: NSViewRepresentable {
+    let level: Double
+    func makeNSView(context: Context) -> NSLevelIndicator { NSLevelIndicator() }
+    func updateNSView(_ nsView: NSLevelIndicator, context: Context) {
+        if nsView.doubleValue != level { nsView.doubleValue = level }
     }
 }
 ```
+
+For web content on macOS 26.0+, use the native `WebView` instead of wrapping `WKWebView` (see `webkit-integration.md`).
 
 ### NSViewRepresentable with Coordinator
 
@@ -299,7 +312,8 @@ struct SearchField: NSViewRepresentable {
         return field
     }
     func updateNSView(_ nsView: NSSearchField, context: Context) {
-        nsView.stringValue = text
+        context.coordinator.text = $text
+        if nsView.stringValue != text { nsView.stringValue = text }
     }
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
@@ -346,6 +360,18 @@ window.contentViewController = hostingController
 let hostingView = NSHostingView(rootView: MySwiftUIView())
 someNSView.addSubview(hostingView)
 ```
+
+---
+
+## macOS 27 SDK Changes
+
+These apply to apps built with the macOS 27 SDK. Check code that depends on the old behavior.
+
+- Bordered `Menu` and `Picker` buttons no longer use `NSPopUpButton`, and `Slider` no longer uses `NSSlider`. Code that searches the view hierarchy for those AppKit classes stops working.
+- `.pickerStyle(.tabs)` is for pickers that switch content; keep `.segmented` for choosing a value. A `TabView` in an inspector or sidebar uses the tabs style automatically.
+- `.textFieldStyle(.bordered)` with `.textInputBorderShape(_:)` replaces the soft-deprecated `.roundedBorder` and `.squareBorder` text field styles.
+- `TextField` respects font and color styling on the `Text` that you pass as its `prompt`.
+- `List` accepts drops that it ignored before: a `.dropDestination` on a list item now runs, and reorderable content accepts compatible drags from elsewhere.
 
 ---
 

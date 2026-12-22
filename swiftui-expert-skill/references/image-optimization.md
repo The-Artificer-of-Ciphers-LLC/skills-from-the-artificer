@@ -33,11 +33,11 @@ AsyncImage(url: imageURL) { phase in
 .frame(width: 200, height: 200)
 ```
 
-For custom placeholders, replace `ProgressView()` in the `.empty` case with your placeholder view. Add `.transition(.opacity)` to the success case and `.animation(.easeInOut, value: imageURL)` to the container for fade-in transitions.
+For custom placeholders, replace `ProgressView()` in the `.empty` case with your placeholder view. For a fade-in, pass a transaction with an animation: `AsyncImage(url: imageURL, transaction: Transaction(animation: .easeInOut)) { phase in ... }`, and add `.transition(.opacity)` to the success case.
 
 ## SDK 27 Caching and Request Control
 
-On aligned 27 runtimes, `AsyncImage(url:)` uses standard HTTP caching according to response headers, with no code change. The runtime behavior also benefits apps built with an older SDK. Do not add custom caching merely to obtain that default. If images still reload, first check the server's cache headers.
+On aligned 27 runtimes, `AsyncImage(url:)` uses standard HTTP caching according to response headers, with no code change. Apple ties this to the OS version, not to the SDK you build with. Do not add custom caching merely to obtain that default. If images still reload, first check the server's cache headers.
 
 SDK 27 adds three `AsyncImage(request:)` initializer shapes (remaining labels match the `URL` initializers):
 

@@ -6,7 +6,11 @@ This file covers *how to behave* when you encounter soft-deprecated SwiftUI APIs
 
 A soft-deprecated API is marked deprecated in the SDK headers but with a placeholder deprecation version (`100000.0`) that suppresses compiler warnings. It still compiles and works correctly — it just signals that the API shouldn't be used in new code. Examples include `NavigationView` (use `NavigationStack` / `NavigationSplitView`), `ActionSheet` / `Alert` (use the `.confirmationDialog` / `.alert` modifiers), `MagnificationGesture` (renamed `MagnifyGesture`), and `PresentationMode` (use `\.dismiss`).
 
-Because these still work, treat them as **informational**, not urgent.
+Apple's documentation pages show soft-deprecated APIs with the current release as the deprecation version, for example "iOS 13.0-27.3 Deprecated". That number moves with every SDK, so it is not a real cutoff.
+
+These APIs have a real deprecation version and do produce warnings once the deployment target reaches it: `animation(_:)` without a value (iOS 15), `NavigationLink` with `isActive:` or `tag:selection:` (iOS 16), `onChange(of:perform:)` (iOS 17), `Text` + `Text` (iOS 26), `imagePlaygroundPersonalizationPolicy(_:)` (iOS 26.4), and `PreviewProvider` with its `preview...` modifiers (27.0).
+
+Because soft-deprecated APIs still work, treat them as **informational**, not urgent.
 
 ## Scoping rule — read this first
 

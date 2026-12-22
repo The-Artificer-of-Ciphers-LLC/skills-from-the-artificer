@@ -1,8 +1,10 @@
 # Latest SwiftUI APIs Reference
 
-> Based on a comparison of Apple's documentation using the Sosumi MCP, we found the latest recommended APIs to use.
+> Checked against Apple's documentation and the release notes for Xcode 27.3 (iOS, iPadOS, macOS, tvOS, watchOS, and visionOS 27.3).
 
-> This file lists *what* the modern replacements are. For *how to behave* when you find a soft-deprecated API — when to migrate, when to leave it alone, and the scoping rule for unrelated edits — see `references/soft-deprecation.md`. To refresh this list after a new SDK release, run the maintenance skill at `.agents/skills/update-swiftui-apis/SKILL.md`.
+> This file lists *what* the modern replacements are. For *how to behave* when you find a soft-deprecated API — when to migrate, when to leave it alone, and the scoping rule for unrelated edits — see `references/soft-deprecation.md`.
+
+> "Back-deploys" means the API needs a newer Xcode to compile but no `#available` check for the older OS versions shown.
 
 ## Table of Contents
 - [Always Use (iOS 15+)](#always-use-ios-15)
@@ -12,6 +14,7 @@
 - [When Targeting iOS 26+](#when-targeting-ios-26)
 - [When Targeting iOS 27+](#when-targeting-ios-27)
 - [When Targeting iOS 27.1+](#when-targeting-ios-271)
+- [Quick Lookup Table](#quick-lookup-table)
 
 ---
 
@@ -27,6 +30,7 @@ These replacements have minimal API shape changes. Most are near-direct swaps; a
 - **`toolbar { ToolbarItem(...) }`** instead of `navigationBarItems(...)` (structural change)
 - **`ignoresSafeArea(_:edges:)`** instead of `edgesIgnoringSafeArea(_:)`
 - **`preferredColorScheme(_:)`** instead of `colorScheme(_:)`
+- **`tint(_:)`** instead of `accentColor(_:)`
 - **`foregroundStyle(_:)`** instead of `foregroundColor(_:)` (e.g., `.foregroundStyle(.primary)`)
 - **`clipShape(.rect(cornerRadius:))`** instead of `cornerRadius()`
 - **`background(alignment:content:)`** instead of `background(_:alignment:)`
@@ -34,11 +38,12 @@ These replacements have minimal API shape changes. Most are near-direct swaps; a
 - **`mask(alignment:_:)`** instead of `mask(_:)`
 - **`frame(width:height:alignment:)`** or `frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)` instead of parameterless `frame()`
 - **`textInputAutocapitalization(_:)`** instead of `autocapitalization(_:)` (note: `.never` replaces `.none`)
+- **`autocorrectionDisabled(_:)`** instead of `disableAutocorrection(_:)` (back-deploys to iOS 13+)
 - **`animation(_:value:)`** instead of `animation(_:)` (adds required `value:` parameter; back-deploys to iOS 13+)
 - **`dismiss` or `isPresented` environment values** instead of `PresentationMode` / `presentationMode`
 - **`DynamicTypeSize` / `dynamicTypeSize`** instead of `ContentSizeCategory` / `sizeCategory`
 - **Closure-based `NavigationLink` destinations** instead of eager `destination:` values
-- **Direct `Animatable` conformance** instead of `AnimatableModifier` (use `@Animatable` only when its newer availability fits)
+- **Direct `Animatable` conformance** instead of `AnimatableModifier` (the `@Animatable` macro back-deploys to iOS 13+)
 
 ### Lists and Forms
 
@@ -79,9 +84,10 @@ Section(footer: Text("Changes apply immediately.")) {
 
 - **Always use `.confirmationDialog(_:isPresented:actions:message:)`** instead of `actionSheet(...)`.
 - **Always use `.alert(_:isPresented:actions:message:)`** instead of `alert(isPresented:content:)`.
-- **Always use `.alert(_:isPresented:presenting:actions:message:)`** instead of `alert(item:content:)`. Pass the optional model as `presenting:`.
+- **Always use `.alert(_:item:actions:message:)`** instead of `alert(item:content:)`. It is new in Xcode 27 and back-deploys to iOS 15+. On older Xcode versions, use `.alert(_:isPresented:presenting:actions:message:)` and pass the optional model as `presenting:`. `confirmationDialog(_:item:titleVisibility:actions:message:)` works the same way. See [`sheet-navigation-patterns.md`](sheet-navigation-patterns.md#item-driven-alerts-and-confirmation-dialogs-sdk-27).
+- **Use `.alert(error:actions:message:)`** (Xcode 27, back-deploys to iOS 15+) to present an optional `LocalizedError`. Its `errorDescription` becomes the title.
 
-Both take a title `String`, `isPresented: Binding<Bool>`, an `actions` builder with `Button` items (supporting `role: .destructive` / `.cancel`), and an optional `message` builder:
+The `isPresented` forms take a title `String`, `isPresented: Binding<Bool>`, an `actions` builder with `Button` items (supporting `role: .destructive` / `.cancel`), and an optional `message` builder:
 
 ```swift
 .alert("Delete Item?", isPresented: $showAlert) {
@@ -119,9 +125,11 @@ extension EnvironmentValues {
 }
 ```
 
+Building with Xcode 27, `@Entry` warns about possible problems when the default value is a class instance or a closure.
+
 ### Previews
 
-**Always use the `#Preview` macro instead of `PreviewProvider`.** The plain macro back-deploys. Layout traits such as `.sizeThatFitsLayout` and `.fixedLayout(width:height:)` require iOS 17+. Choose the device in the Xcode canvas instead of `previewDevice(_:)`.
+**Always use the `#Preview` macro instead of `PreviewProvider`.** `PreviewProvider`, `previewDevice(_:)`, `previewLayout(_:)`, `previewDisplayName(_:)`, `previewInterfaceOrientation(_:)`, and `previewContext(_:)` are deprecated as of the 27.0 releases. The plain macro back-deploys. Layout traits such as `.sizeThatFitsLayout` and `.fixedLayout(width:height:)` require iOS 17+. Choose the device in the Xcode canvas instead of `previewDevice(_:)`.
 
 ```swift
 // Modern
@@ -144,7 +152,7 @@ struct CircleImage_Previews: PreviewProvider {
 }
 ```
 
-`@Previewable` for dynamic properties inside `#Preview` requires iOS 18+. See the iOS 18 section below.
+`@Previewable` for dynamic properties inside `#Preview` requires iOS 17+. See the iOS 17 section below.
 
 ### Styling
 
@@ -175,11 +183,6 @@ NavigationStack {
 }
 ```
 
-### Simple Renames
-
-- **`tint(_:)`** instead of `accentColor(_:)`
-- **`autocorrectionDisabled(_:)`** instead of `disableAutocorrection(_:)`
-
 ### Scroll Indicators and Search Suggestions
 
 - Replace `ScrollView(..., showsIndicators:)` with `ScrollView(...)` plus `scrollIndicators(_:axes:)`.
@@ -187,7 +190,7 @@ NavigationStack {
 
 ### Clipboard
 
-**Prefer `PasteButton` for user-initiated paste UI** to avoid paste prompts. It handles permissions automatically. Use `UIPasteboard` only when you need programmatic or non-`Transferable` clipboard access (triggers the paste permission prompt).
+**Prefer `PasteButton` (iOS 16+, macOS 10.15+, visionOS 1+) for user-initiated paste UI** to avoid paste prompts. It handles permissions automatically. Use `UIPasteboard` only when you need programmatic or non-`Transferable` clipboard access (triggers the paste permission prompt).
 
 ```swift
 PasteButton(payloadType: String.self) { strings in
@@ -216,7 +219,7 @@ The deprecated variant passes only the new value. The modern variants provide ei
 
 ### Sensory Feedback
 
-**Prefer `sensoryFeedback(_:trigger:)` and related overloads instead of `UIImpactFeedbackGenerator`, `UISelectionFeedbackGenerator`, and `UINotificationFeedbackGenerator` in SwiftUI views.**
+**Prefer `sensoryFeedback(_:trigger:)` and related overloads instead of `UIImpactFeedbackGenerator`, `UISelectionFeedbackGenerator`, and `UINotificationFeedbackGenerator` in SwiftUI views.** `sensoryFeedback` is available on visionOS only from 26.0.
 
 Attach haptics declaratively to the view that owns the state change, rather than imperatively firing UIKit generators inside button actions.
 
@@ -257,7 +260,7 @@ Image("hero")
 ```
 
 - **`visualEffect { content, geometry in ... }`** — position-based effects (parallax, offsets) without a `GeometryReader` wrapper.
-- **`onGeometryChange(for:of:action:)`** — react to geometry changes of a specific view; useful for driving state/effects. `GeometryReader` is still better when layout itself depends on geometry. Note the two-closure shape:
+- **`onGeometryChange(for:of:action:)`** (back-deploys to iOS 16+) — react to geometry changes of a specific view; useful for driving state/effects. `GeometryReader` is still better when layout itself depends on geometry. Note the two-closure shape:
   ```swift
   .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { newHeight in height = newHeight }
   ```
@@ -265,7 +268,7 @@ Image("hero")
 
 ### Title Display Mode
 
-**Prefer `toolbarTitleDisplayMode(_:)` over `navigationBarTitleDisplayMode(_:)`.** `ToolbarTitleDisplayMode` covers every `NavigationBarItem.TitleDisplayMode` case (`.automatic`, `.inline`, `.large`), adds `.inlineLarge`, and the modifier is also available on macOS 14+ and tvOS 17+, where `navigationBarTitleDisplayMode(_:)` is unavailable. `navigationBarTitleDisplayMode(_:)` is not deprecated as of the SDK 27 toolchain, so treat existing usages as informational and keep it only for deployment targets below iOS 17.
+**Prefer `toolbarTitleDisplayMode(_:)` over `navigationBarTitleDisplayMode(_:)`.** `ToolbarTitleDisplayMode` covers every `NavigationBarItem.TitleDisplayMode` case (`.automatic`, `.inline`, `.large`), adds `.inlineLarge`, and the modifier is also available on macOS 14+ and tvOS 17+, where `navigationBarTitleDisplayMode(_:)` is unavailable. `navigationBarTitleDisplayMode(_:)` is not deprecated in the 27.3 SDK, so treat existing usages as informational and keep it only for deployment targets below iOS 17.
 
 ```swift
 .navigationTitle("Inbox")
@@ -282,6 +285,17 @@ Resolve a color in the current environment before accessing Core Graphics:
 let cgColor = color.resolve(in: environment).cgColor
 ```
 
+### Dynamic Properties in Previews
+
+**Use `@Previewable` for dynamic properties in previews.** It requires Xcode 16+ and iOS 17+, macOS 14+, tvOS 17+, or watchOS 10+.
+
+```swift
+#Preview {
+    @Previewable @State var isOn = false
+    Toggle("Setting", isOn: $isOn)
+}
+```
+
 ---
 
 ## When Targeting iOS 18+
@@ -292,7 +306,7 @@ Use `toolbarVisibility(_:for:)` instead of `navigationBarHidden(_:)` or the olde
 
 Use `toolbarBackgroundVisibility(_:for:)` instead of the `toolbarBackground(_:for:)` overload whose first argument is `Visibility`.
 
-On iOS, prefer `.topBarLeading` / `.topBarTrailing` over `.navigationBarLeading` / `.navigationBarTrailing`.
+On iOS, prefer `.topBarLeading` / `.topBarTrailing` over `.navigationBarLeading` / `.navigationBarTrailing`. The new names back-deploy to iOS 14+.
 
 ### Tabs
 
@@ -314,19 +328,7 @@ On iOS 18.4+ / macOS 15.4+, use the typed customization accessors:
 - `customization[tab: id].sidebarVisibility`
 - `customization[section: id].resetTabOrder()`
 
-On iOS 27+, `defaultTabBarPlacement(_:)` chooses a sidebar or tab bar on platforms where a `.sidebarAdaptable` `TabView` cannot morph (such as iPhone), and `@Environment(\.isTabViewSidebarAvailable)` reports whether a tab sidebar is available inside the tab content. See [`sheet-navigation-patterns.md`](sheet-navigation-patterns.md#tab-bar-and-sidebar-ios-27).
-
-### Previews
-
-**Use `@Previewable` for dynamic properties in previews.**
-
-```swift
-// Modern (iOS 18+)
-#Preview {
-    @Previewable @State var isOn = false
-    Toggle("Setting", isOn: $isOn)
-}
-```
+On iOS 27+, `defaultTabBarPlacement(_:)` chooses a sidebar or tab bar on platforms where a `.sidebarAdaptable` `TabView` cannot switch between the two (iPhone, macOS, tvOS, and visionOS), and `@Environment(\.isTabViewSidebarAvailable)` reports whether a tab sidebar is available inside the tab content. See [`sheet-navigation-patterns.md`](sheet-navigation-patterns.md#tab-bar-and-sidebar-ios-27).
 
 ---
 
@@ -336,7 +338,7 @@ For Liquid Glass APIs (`glassEffect`, `GlassEffectContainer`, glass button style
 
 ### Scroll Edge Effects
 
-**Use `scrollEdgeEffectStyle(_:for:)` to configure scroll edge behavior.**
+**Use `scrollEdgeEffectStyle(_:for:)` to configure scroll edge behavior.** It is unavailable on visionOS.
 
 ```swift
 ScrollView {
@@ -369,7 +371,7 @@ TabView {
 .tabBarMinimizeBehavior(.onScrollDown)
 ```
 
-**Use `tabViewBottomAccessory` for persistent controls above the tab bar.** Read `tabViewBottomAccessoryPlacement` from the environment to adapt content when the accessory collapses into the tab bar area.
+**Use `tabViewBottomAccessory(content:)` for persistent controls above the tab bar.** It is iOS, iPadOS, and Mac Catalyst only; `tabViewBottomAccessory(isEnabled:content:)` needs 26.1. Read `tabViewBottomAccessoryPlacement` from the environment to adapt content when the accessory collapses into the tab bar area.
 
 ```swift
 TabView {
@@ -380,7 +382,7 @@ TabView {
 }
 ```
 
-**Use `Tab(role: .search)` for a dedicated search tab.** The tab separates from the rest and morphs into a search field when selected.
+**Use `Tab(role: .search)` for a dedicated search tab.** The role itself is iOS 18+. With the iOS 26 design, the tab separates from the rest and morphs into a search field when selected.
 
 ```swift
 TabView {
@@ -402,7 +404,7 @@ Use `searchToolbarBehavior(.minimize)` on iOS or visionOS 26+ to opt into a mini
 
 ### Animations
 
-**Use `@Animatable` macro instead of manual `animatableData` declarations.** The macro auto-synthesizes `animatableData` from all animatable properties. Use `@AnimatableIgnored` to exclude specific properties.
+**Use the `@Animatable` macro instead of manual `animatableData` declarations.** It needs Xcode 26+ but back-deploys to iOS 13+, so it needs no availability check. The macro auto-synthesizes `animatableData` from all animatable properties. Use `@AnimatableIgnored` to exclude specific properties.
 
 ```swift
 @Animatable
@@ -419,18 +421,18 @@ struct Wedge: Shape {
 
 ### Presentations
 
-**Use `navigationZoomTransition` to morph sheets out of their source view.** Toolbar items and buttons can serve as the transition source.
+**Use `.navigationTransition(.zoom(sourceID:in:))` with `matchedTransitionSource(id:in:)` to morph sheets out of their source view.** Both are iOS 18+. Applying `matchedTransitionSource` to toolbar content, as here, needs iOS 26+. The zoom transition is unavailable on macOS.
 
 ```swift
 .toolbar {
     ToolbarItem {
         Button("Add", systemImage: "plus") { showSheet = true }
-            .navigationTransitionSource(id: "addSheet", namespace: namespace)
     }
+    .matchedTransitionSource(id: "addSheet", in: namespace)
 }
 .sheet(isPresented: $showSheet) {
     AddItemView()
-        .navigationTransitionDestination(id: "addSheet", namespace: namespace)
+        .navigationTransition(.zoom(sourceID: "addSheet", in: namespace))
 }
 ```
 
@@ -438,7 +440,7 @@ struct Wedge: Shape {
 
 ### Controls
 
-**Use `controlSize(.extraLarge)` for extra-large prominent action buttons.**
+**Use `controlSize(.extraLarge)` for extra-large prominent action buttons.** The case has been available since iOS 17 and macOS 14.
 
 ```swift
 Button("Get Started") { }
@@ -446,23 +448,22 @@ Button("Get Started") { }
     .controlSize(.extraLarge)
 ```
 
-**Use `concentric` corner style for buttons that match their container's corners.**
+**Use the `.concentric` corner style for shapes that match their container's corners.** Give it a minimum so corners far from the container's corners stay rounded. In a custom container, set the shape with `containerShape(_:)`.
 
 ```swift
 Button("Confirm") { }
-    .clipShape(.rect(cornerRadius: 12, style: .concentric))
+    .clipShape(.rect(corners: .concentric(minimum: .fixed(12))))
 ```
 
-**Sliders now support tick marks and a neutral value.**
+**Sliders support tick marks and a neutral value.** Pass `neutralValue:` to the initializer. A slider with `step:` draws tick marks on its own; use `ticks:` without `step:` to place them yourself.
 
 ```swift
-Slider(value: $speed, in: 0.5...2.0, step: 0.25) {
+Slider(value: $speed, in: 0.5...2.0, neutralValue: 1.0) {
     Text("Speed")
 } ticks: {
-    SliderTick(value: 0.6)
-    SliderTick(value: 0.9)
+    SliderTick(0.6)
+    SliderTick(0.9)
 }
-.sliderNeutralValue(1.0)
 ```
 
 > Source: "Build a SwiftUI app with the new design" (WWDC25, session 323)
@@ -483,7 +484,7 @@ var body: some View {
 
 ### Web Content
 
-**Use `WebView` to display web content.** For richer interaction, create a `WebPage` observable model.
+**Use `WebView` to display web content.** It is in WebKit, so import both `SwiftUI` and `WebKit`. It is available on iOS, macOS, and visionOS. For richer interaction, create a `WebPage` observable model.
 
 ```swift
 // Simple URL display
@@ -494,7 +495,7 @@ WebView(url: URL(string: "https://example.com")!)
 
 WebView(page)
     .onAppear { page.load(URLRequest(url: myURL)) }
-    .navigationTitle(page.title ?? "")
+    .navigationTitle(page.title)
 ```
 
 > Source: "Meet WebKit for SwiftUI" (WWDC25, session 231)
@@ -505,16 +506,18 @@ WebView(page)
 
 ### Drag and Drop
 
-**Use `dragContainer` for multi-item drag operations.** Combine with `DragConfiguration` for custom drag behavior and `onDragSessionUpdated` to observe events.
+**Use `dragContainer` for multi-item drag operations.** `dragContainer`, `draggable(containerItemID:)`, `dragContainerSelection(_:)`, `dragConfiguration(_:)`, and `onDragSessionUpdated(_:)` need **iOS 27, macOS 26, or visionOS 27**. The payload closure receives the dragged item identifiers. By default a drag only copies, so opt in to move with `DragConfiguration(allowMove: true)`. `DragConfiguration(allowMove:allowDelete:)` is macOS only.
 
 ```swift
-PhotoGrid(photos: photos)
-    .dragContainer(for: Photo.self) { selection in
-        return selection.map { $0.transferable }
+PhotoGrid(photos: photos)  // each cell uses .draggable(containerItemID: photo.id)
+    .dragContainer(for: Photo.self) { ids in
+        photos.filter { ids.contains($0.id) }
     }
+    .dragContainerSelection(selectedIDs)
+    .dragConfiguration(DragConfiguration(allowMove: true))
     .onDragSessionUpdated { session in
-        if session.phase == .endedWithDelete {
-            deleteSelectedPhotos()
+        if session.phase == .ended(.move) {
+            removePhotos(session.draggedItemIDs(for: Photo.ID.self))
         }
     }
 ```
@@ -525,7 +528,7 @@ Migrate the older location/`isTargeted` `dropDestination` overload to `dropDesti
 
 ### Scene Bridging
 
-**UIKit and AppKit lifecycle apps can now request SwiftUI scenes.** This enables using SwiftUI-only scene types like `MenuBarExtra` and `ImmersiveSpace` from imperative lifecycle apps via `UIApplication.shared.activateSceneSession(for:errorHandler:)`.
+**UIKit and AppKit lifecycle apps can present SwiftUI scenes.** In UIKit (iOS 26+, visionOS 26+, tvOS 27+), conform a scene delegate to `UIHostingSceneDelegate`, declare the scenes in its static `rootScene`, and pass a `UISceneSessionActivationRequest(hostingDelegateClass:id:)` to `UIApplication.shared.activateSceneSession(for:errorHandler:)`. In AppKit (macOS 26+), use `NSHostingSceneRepresentation`. This opens SwiftUI-only scene types such as `MenuBarExtra` (macOS) and `ImmersiveSpace` (visionOS) to those apps.
 
 > Source: "What's new in SwiftUI" (WWDC25, session 256)
 
@@ -543,11 +546,24 @@ Use the focused topic references for detailed guidance:
 - [`sheet-navigation-patterns.md`](sheet-navigation-patterns.md)
 - [`toolbar-patterns.md`](toolbar-patterns.md)
 
-On iOS 27+, use `toolbarVisibility(_:for: .statusBar)` instead of `statusBarHidden(_:)`. `ToolbarPlacement.statusBar` is iOS-only; on visionOS, remove `statusBarHidden` because it has no effect. The newer `dropDestination(for:isEnabled:action:)` overload is also available on visionOS 26+ (as well as iOS/macOS 26+).
+On iOS 27+, use `toolbarVisibility(_:for: .statusBar)` instead of `statusBarHidden(_:)`. `ToolbarPlacement.statusBar` is iOS-only, so there is no visionOS replacement. `toolbarColorScheme(_:for: .statusBar)` sets the preferred status bar color scheme.
+
+### New in the 27 SDK
+
+- `.textFieldStyle(.bordered)` with `textInputBorderShape(_:)` replaces the `.roundedBorder` and `.squareBorder` text field styles.
+- `Tab(role: .prominent)` puts one tab in a separate, trailing position. Without it, a `.search` tab may get that treatment.
+- `.pickerStyle(.tabs)` is for pickers that switch between views. VoiceOver reads the options as tabs. Unavailable on watchOS.
+- `presentationPlacement(_:)` puts a sheet at the center, leading, or trailing edge. `.navigationTransition(.crossFade)` fades a sheet in (not on macOS).
+- `ignoresSafeArea(_:edges:alignment:)` aligns a fixed-size view in the expanded bounds.
+- `GeometryProxy.concentricCornerRadii` and `concentricCornerRadii(in:)` return corner radii that are concentric with the container shape.
+- Gesture initializers and `onTapGesture(count:coordinateSpace:inputKinds:perform:)` take `GestureInputKinds`, such as `.pencil` or `.pointer`.
+- `ContentBuilder` replaces the type-specific builders in new code. It is an alias of `ViewBuilder` and back-deploys to iOS 13+.
+- Menu items hide symbol images by default in the iPadOS 27 menu bar and in macOS 27 menus. Add `.labelStyle(.titleAndIcon)` to a `Label` whose icon must stay visible.
+- A `TabView` built with the iOS 27 SDK might crash when its selection is a hidden or unavailable tab. Update the selection before you hide a tab.
 
 ### Additional SDK 27 soft-deprecated families
 
-Use `Menu` / `MenuStyle` instead of `MenuButton`, `MenuButtonStyle`, and the legacy menu-button styles (`PullDownMenuButtonStyle`, `BorderlessPullDownMenuButtonStyle`, `BorderlessButtonMenuButtonStyle`, `DefaultMenuButtonStyle`, `BorderedButtonMenuStyle`, and `BorderlessButtonMenuStyle`). Use `.pickerStyle(.menu)` instead of `PopUpButtonPickerStyle`.
+Use `Menu` / `MenuStyle` instead of `MenuButton`, `MenuButtonStyle`, and the legacy menu-button styles (`PullDownMenuButtonStyle`, `BorderlessPullDownMenuButtonStyle`, `BorderlessButtonMenuButtonStyle`, and `DefaultMenuButtonStyle`). Instead of `BorderedButtonMenuStyle` and `BorderlessButtonMenuStyle`, use `.menuStyle(.button)` with `.buttonStyle(.bordered)` or `.buttonStyle(.borderless)`. Use `.pickerStyle(.menu)` instead of `PopUpButtonPickerStyle`.
 
 Other lookup entries from the SDK include:
 
@@ -556,15 +572,16 @@ Other lookup entries from the SDK include:
 - `GroupBox(label:content:)` → `GroupBox(content:label:)`
 - `Picker(selection:label:content:)` → `Picker(selection:content:label:)`
 - `Color(_:)` platform and `CGColor` initializers → `Color(uiColor:)`, `Color(nsColor:)`, and `Color(cgColor:)`; `Color.cgColor` → `resolve(in:).cgColor`
-- `onLongPressGesture` overloads with `pressing:` → `onLongPressGesture(minimumDuration:maximumDuration:perform:onPressingChanged:)` or its shorter counterpart
+- `onLongPressGesture` overloads with `pressing:` → `onLongPressGesture(minimumDuration:maximumDistance:perform:onPressingChanged:)` or, on tvOS, the form without `maximumDistance:`
 - `Font.system(_:design:)` and legacy `Font.system(size:weight:design:)` forms → `system(_:design:weight:)` and the current size/weight/design overloads
 - `Slider` initializers with `onEditingChanged:` before `label:` → `Slider(value:in:label:onEditingChanged:)` and its `step:` and `minimumValueLabel:maximumValueLabel:` counterparts
 - `Stepper` initializers with `onEditingChanged:` before `label:` → `Stepper(value:step:label:onEditingChanged:)`, `Stepper(value:in:step:label:onEditingChanged:)`, and `Stepper(label:onIncrement:onDecrement:onEditingChanged:)`
 - `SecureField` initializers with `onCommit:` → `SecureField(_:text:)` plus `onSubmit(of:_:)`
-- `Section.collapsible(_:)` → a standard `Section` initializer (collapsibility is no longer enabled by that modifier)
-- string-type paste/drop APIs (`PasteButton`, `onPasteCommand`, `onInsert`, and `DropInfo.hasItemsConforming`) → UTType-based APIs
+- `Section.collapsible(_:)` (macOS) → a `Section` initializer without `isExpanded:` when the section must not collapse
+- string-type paste/drop APIs (`PasteButton`, `onPasteCommand`, `onDrop`, `onInsert`, `DropInfo.hasItemsConforming`, and `DropInfo.itemProviders`) → UTType-based APIs; `PasteButton` with `validator:` → `PasteButton(payloadType:onPaste:)`
+- `fileExporter` overloads for `FileDocument` → `fileExporter(isPresented:document:contentType:defaultFilename:onCompletion:onCancellation:)` with a `WritableDocument`
 
-Platform-specific entries include `CarouselTabViewStyle` → `VerticalTabViewStyle` and `listRowPlatterColor(_:)` → `listItemTint(_:)` on watchOS, `ControlActiveState` → `appearsActive` on macOS, and `SurroundingsEffect.systemDark` → `.dark` on visionOS.
+Platform-specific entries include `CarouselTabViewStyle` → `VerticalPageTabViewStyle` (`.tabViewStyle(.verticalPage)`) and `listRowPlatterColor(_:)` → `listItemTint(_:)` on watchOS, `ControlActiveState` → `appearsActive` on macOS, and `SurroundingsEffect.systemDark` → `.dark` on visionOS.
 
 Search this file's lookup table when migrating an API that the 27 SDK marks soft-deprecated. Do not introduce unrelated migrations during feature work; follow [`soft-deprecation.md`](soft-deprecation.md).
 
@@ -575,9 +592,10 @@ Search this file's lookup table when migrating an API that the 27 SDK marks soft
 - `ArrangementView`, `.split` / `.overlay`, and arrangement axis constraints provide adaptive two-region layout and tuning modifiers such as `splitArrangementLayoutRatio`. See [`layout-best-practices.md`](layout-best-practices.md).
 - `ReservedRegion` and `GeometryProxy.reservedRegions(kind:options:layoutDirectionBehavior:)` expose division and occlusion geometry for custom layouts. See [`layout-best-practices.md`](layout-best-practices.md).
 - `ToolbarContent.axisBehavior(_:)`, `toolbarVerticalEdge`, `toolbarVerticalCompressionBehavior(_:)`, and `toolbarVerticalBehavior(_:)` support adaptive vertical bars. See [`toolbar-patterns.md`](toolbar-patterns.md).
+- `contentMargins(for: .container, edges:)` insets a view by the margins of its container, and `GeometryProxy.contentMargins(for:edges:)` reads them. See [`layout-best-practices.md`](layout-best-practices.md).
 - `onHingeChange` and the optional `DeviceHingeContext.hinge` support live effects and interactions, not layout decisions. For iPhone Duo-specific use, see [`iphone-duo.md`](iphone-duo.md).
 
-These APIs are from the beta iOS 27.1 SDK. Gate runtime use with `#available(iOS 27.1, *)`, provide an earlier-system fallback, and recheck semantics against the shipping SDK.
+These APIs shipped in Xcode 27.1 and exist on all Apple platforms at version 27.1. Gate runtime use with `#available(iOS 27.1, *)` and provide an earlier-system fallback.
 
 ---
 
@@ -599,10 +617,10 @@ These APIs are from the beta iOS 27.1 SDK. Gate runtime use with `#available(iOS
 | `frame()` (no arguments) | `frame(width:height:alignment:)` or the min/ideal/max overload | iOS 15+ |
 | `actionSheet(...)` | `confirmationDialog(...)` | iOS 15+ |
 | `alert(isPresented:content:)` | `alert(_:isPresented:actions:message:)` | iOS 15+ |
-| `alert(item:content:)` | `alert(_:isPresented:presenting:actions:message:)` | iOS 15+ |
-| `PreviewProvider` | `#Preview` | Back-deploys (Xcode 15+) |
-| `previewLayout(_:)` | `#Preview` traits such as `.sizeThatFitsLayout` or `.fixedLayout(width:height:)` | iOS 17+ |
-| `previewDevice(_:)` | Device picker in the Xcode preview canvas | Xcode 15+ |
+| `alert(item:content:)` | `alert(_:item:actions:message:)` | iOS 15+ (Xcode 27+); `alert(_:isPresented:presenting:actions:message:)` on older Xcode |
+| `PreviewProvider` | `#Preview` | Back-deploys (Xcode 15+); old API deprecated in 27.0 |
+| `previewLayout(_:)` | `#Preview` traits such as `.sizeThatFitsLayout` or `.fixedLayout(width:height:)` | iOS 17+; old API deprecated in 27.0 |
+| `previewDevice(_:)` | Device picker in the Xcode preview canvas | Xcode 15+; old API deprecated in 27.0 |
 | `autocapitalization(_:)` | `textInputAutocapitalization(_:)` | iOS 15+ |
 | `accessibility(label:)` etc. | `accessibilityLabel()` etc. | iOS 15+ |
 | `TextField` `onCommit`/`onEditingChanged` | `onSubmit` + `focused` | iOS 15+ |
@@ -613,8 +631,11 @@ These APIs are from the beta iOS 27.1 SDK. Gate runtime use with `#available(iOS
 | Manual `EnvironmentKey` | `@Entry` macro | Back-deploys (Xcode 16+) |
 | `NavigationView` | `NavigationStack` / `NavigationSplitView` | iOS 16+ |
 | `navigationViewStyle(_:)` | `NavigationStack` / `NavigationSplitView` | iOS 16+ |
-| `accentColor(_:)` | `tint(_:)` | iOS 16+ |
-| `disableAutocorrection(_:)` | `autocorrectionDisabled(_:)` | iOS 16+ |
+| `accentColor(_:)` | `tint(_:)` or the asset catalog's accent color | iOS 15+ |
+| `disableAutocorrection(_:)` | `autocorrectionDisabled(_:)` | Back-deploys (iOS 13+) |
+| `navigationBarLeading` / `navigationBarTrailing` placements | `topBarLeading` / `topBarTrailing` | Back-deploys (iOS 14+) |
+| `Text` + `Text` | String interpolation: `Text("Hello \(name)")` | `+` deprecated in 26.0 |
+| `.textFieldStyle(.roundedBorder)` / `.squareBorder` | `.textFieldStyle(.bordered)` with `textInputBorderShape(_:)` | iOS 27+; retain old API in earlier fallback |
 | `UIPasteboard.general` | `PasteButton` | iOS 16+ |
 | `onChange(of:perform:)` | `onChange(of:) { }` or `onChange(of:) { old, new in }` | iOS 17+ |
 | `UIImpactFeedbackGenerator` / `UISelectionFeedbackGenerator` / `UINotificationFeedbackGenerator` | `sensoryFeedback(_:trigger:)` | iOS 17+ |
@@ -625,20 +646,21 @@ These APIs are from the beta iOS 27.1 SDK. Gate runtime use with `#available(iOS
 | `ObservableObject` | `@Observable` | iOS 17+ |
 | `focusable(_:onFocusChange:)` | `focusable(_:)` | macOS 12+ / tvOS 15+ / watchOS 8+ / iOS 17+ |
 | `tabItem(_:)` | `Tab` API | iOS 18+ |
-| Manual 1:1 `animatableData` synthesis | `@Animatable` macro; keep manual logic for clamping/normalization | iOS 26+ |
+| Manual 1:1 `animatableData` synthesis | `@Animatable` macro; keep manual logic for clamping/normalization | Back-deploys (iOS 13+, Xcode 26+) |
 | `presentationBackground(_:)` on sheets | Default Liquid Glass sheet material | iOS 26+ |
 | Custom toolbar background hacks | `scrollEdgeEffectStyle(_:for:)` | iOS 26+ |
-| `CarouselTabViewStyle` (watchOS) | `VerticalTabViewStyle` | SDK 27 soft-deprecated |
+| `CarouselTabViewStyle` (watchOS) | `VerticalPageTabViewStyle` / `.verticalPage` | watchOS 10+ |
 | `ControlActiveState` / `controlActiveState` (macOS) | `appearsActive` | SDK 27 soft-deprecated |
 | `AnimatableModifier` | Conform the modifier to `Animatable` directly | SDK 27 soft-deprecated |
 | `FileDocument`, `ReferenceFileDocument`, and legacy `DocumentGroup` initializers | `Document` (`ReadableDocument` / `WritableDocument`) and closure-based `DocumentGroup` | SDK 27 soft-deprecated; replacement requires aligned 27 releases |
-| `TabView(selection:content:)` legacy builder | `TabContentBuilder`-based `TabView` initializers | SDK 27 soft-deprecated |
+| `TabView(selection:content:)` legacy builder | `TabView` initializers whose content is `Tab` values | SDK 27 soft-deprecated |
 | `listRowPlatterColor(_:)` (watchOS) | `listItemTint(_:)` | SDK 27 soft-deprecated |
 | `toolbarBackground(_:for:)` visibility overload | `toolbarBackgroundVisibility(_:for:)` | iOS 18+ / macOS 15+ |
 | `toolbar(_:for:)` visibility overload | `toolbarVisibility(_:for:)` | iOS 18+ / macOS 15+ |
 | `searchable(..., suggestions:)` builder overloads | `searchable(...)` plus `searchSuggestions { ... }` | iOS 16+ / macOS 13+ |
 | `ScrollView(..., showsIndicators:)` | `ScrollView(...)` plus `scrollIndicators(_:axes:)` | iOS 16+ / macOS 13+ |
 | Eager `NavigationLink(destination:)` initializers | Closure destination or value-based navigation | SDK 27 soft-deprecated |
+| `NavigationLink` with `isActive:` or `tag:selection:` | `NavigationLink(value:)` with `navigationDestination(for:)` | Deprecated in iOS 16 |
 | String type identifiers in paste/drop APIs | `UTType`-based overloads | SDK 27 soft-deprecated |
 | Coordinate-space overloads taking `CoordinateSpace` | `CoordinateSpaceProtocol` overloads | iOS 17+ / macOS 14+ |
 | Style initializers with `tint:` | Apply `View.tint(_:)` | SDK 27 soft-deprecated |

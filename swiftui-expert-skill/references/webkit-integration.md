@@ -1,6 +1,6 @@
 # WebKit Integration in SwiftUI
 
-> `WebView` and `WebPage` require iOS 26, macOS 26, or visionOS 26 and are **unavailable on watchOS and tvOS**. A few members require the aligned 27 releases; those are called out inline. Both types are `@MainActor`.
+> `WebView` and `WebPage` require iOS 26, macOS 26, or visionOS 26 and are **unavailable on watchOS and tvOS**. A few members require the 27 releases; those are called out inline. Both types are `@MainActor`. A `WebPage` can drive only one `WebView` at a time.
 
 ## Table of Contents
 
@@ -13,7 +13,7 @@
 - [Calling JavaScript](#calling-javascript)
 - [Find Navigator](#find-navigator)
 - [View Modifiers](#view-modifiers)
-- [Exporting PDF and Images](#exporting-pdf-and-images)
+- [Exporting Page Content](#exporting-page-content)
 - [Custom URL Schemes](#custom-url-schemes)
 
 ---
@@ -45,7 +45,7 @@ struct BrowserView: View {
                 .navigationTitle(page.title)
         }
         .onAppear {
-            _ = page.load(URL(string: "https://www.apple.com"))
+            page.load(URL(string: "https://www.apple.com"))
         }
     }
 }
@@ -77,22 +77,22 @@ Set `page.customUserAgent` on the page itself, not the configuration.
 
 ## Loading Content
 
-Every `load` overload returns an `AsyncSequence` of `WebPage.NavigationEvent` values, so you can iterate it to follow that specific navigation — or bind it to `_` when you don't care.
+Every `load` overload returns an `AsyncSequence` of `WebPage.NavigationEvent` values, so you can iterate it to follow that specific navigation. The result is discardable, so ignore it when you don't care. If the `Task` that iterates the sequence is cancelled, the page stops loading.
 
 ```swift
-_ = page.load(URLRequest(url: url))
-_ = page.load(html: "<h1>Hello</h1>", baseURL: URL(string: "https://example.com")!)
-_ = page.load(data, mimeType: "text/html", characterEncoding: .utf8, baseURL: baseURL)
-_ = page.load(simulatedRequest: request, responseHTML: html)
-_ = page.reload(fromOrigin: false)
+page.load(URLRequest(url: url))
+page.load(html: "<h1>Hello</h1>", baseURL: URL(string: "https://example.com")!)
+page.load(data, mimeType: "text/html", characterEncoding: .utf8, baseURL: baseURL)
+page.load(simulatedRequest: request, responseHTML: html)
+page.reload(fromOrigin: false)
 page.stopLoading()
 ```
 
-`baseURL` resolves relative links and determines the origin for HTML and `Data` loads. Back-forward navigation loads an item from the list:
+`baseURL` resolves relative links. For `load(html:baseURL:)` it defaults to `about:blank`. Back-forward navigation loads an item from the list:
 
 ```swift
 if let backItem = page.backForwardList.backItem {
-    _ = page.load(backItem)
+    page.load(backItem)
 }
 ```
 
@@ -111,6 +111,8 @@ if let backItem = page.backForwardList.backItem {
     }
 }
 ```
+
+A thrown error ends the `navigations` sequence. To keep observing after a failure, read `page.navigations` again and start a new loop.
 
 For simple loading indicators, prefer the observable `page.isLoading` and `page.estimatedProgress` over consuming the event stream.
 
@@ -139,7 +141,7 @@ struct LinkPolicy: WebPage.NavigationDeciding {
 let page = WebPage(navigationDecider: LinkPolicy())
 ```
 
-`decideAuthenticationChallengeDisposition(for:)` handles `URLAuthenticationChallenge`, and `willSubmit(formInfo:)` (iOS/macOS/visionOS 27+) observes form submissions. A separate `dialogPresenter:` parameter takes a `WebPage.DialogPresenting` type for JavaScript alerts, confirms, and prompts.
+`decideAuthenticationChallengeDisposition(for:)` handles `URLAuthenticationChallenge`, and `willSubmit(formInfo:)` (iOS/macOS/visionOS 27+) runs before a form is submitted; it can read the values but cannot change or stop the submission, which waits for the method to return. On visionOS 27, `WebPage.ImmersiveEnvironment` represents an immersive environment that a website provides, and `allowsImmersiveEnvironments` on the configuration controls the feature. A separate `dialogPresenter:` parameter takes a `WebPage.DialogPresenting` type for JavaScript alerts, confirms, and prompts.
 
 ## Calling JavaScript
 
@@ -153,7 +155,7 @@ let result = try await page.callJavaScript(
 let description = result as? String
 ```
 
-`callJavaScript(_:arguments:in:contentWorld:)` takes a **function body**, so use `return` to produce a value. `arguments` is a `[String: Any]` dictionary whose keys become in-scope variables — pass values that way instead of interpolating strings. `in:` targets a `WebPage.FrameInfo`; `contentWorld:` takes a `WKContentWorld` (`.page`, `.defaultClient`, or a custom world) to isolate your script's globals from the page's own.
+`callJavaScript(_:arguments:in:contentWorld:)` takes a **function body**, so use `return` to produce a value. `arguments` is a `[String: Any]` dictionary whose keys become in-scope variables — pass values that way instead of interpolating strings. `in:` targets a `WebPage.FrameInfo`; `contentWorld:` takes a `WKContentWorld` (`.page`, `.defaultClient`, or a custom world) to isolate your script's globals from the page's own. A body with no `return` gives `nil`; an explicit JavaScript `null` gives `NSNull`.
 
 ## Find Navigator
 
@@ -194,7 +196,7 @@ WebView(page)
     }
 ```
 
-## Exporting PDF and Images
+## Exporting Page Content
 
 `WebPage` conforms to `Transferable`, so it can be dragged or shared directly. For explicit exports, call `exported(as:)` with a `WebPage.ExportedContentConfiguration`:
 
@@ -205,7 +207,14 @@ let png = try await page.exported(as: .image(region: .rect(bounds), snapshotWidt
 
 `Region` is either `.contents` or `.rect(_:)`, and both factories accept `allowTransparentBackground`. Both calls return `Data`.
 
-`WebPage` has no web-archive API. Web archives remain a `WKWebView` API (`createWebArchiveData(completionHandler:)`), so reach for `WKWebView` in a representable only when you specifically need `.webarchive` output.
+Without a configuration, pass a content type to the `Transferable` method of the same name. This also covers web archives:
+
+```swift
+let pdf = try await page.exported(as: .pdf)
+let archive = try await page.exported(as: .webArchive)
+```
+
+Wait for the navigation to finish before you export.
 
 ## Custom URL Schemes
 
@@ -239,4 +248,4 @@ if let scheme = URLScheme("myapp") {
 let page = WebPage(configuration: configuration)
 ```
 
-`URLScheme(_:)` is failable — the system rejects reserved schemes such as `http` and `https`. Cancellation is expressed by terminating the returned sequence, so honor `Task` cancellation inside it rather than implementing a separate stop callback.
+`URLScheme(_:)` is failable: it returns `nil` for an invalid scheme or one that WebKit already handles, such as `https`. When WebKit no longer needs the resource it cancels the task that iterates your sequence, so honor `Task` cancellation inside it rather than implementing a separate stop callback.

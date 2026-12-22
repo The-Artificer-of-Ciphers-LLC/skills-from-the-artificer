@@ -27,7 +27,7 @@ Base `Chart`, custom axes, scales, and most marks require iOS 16 or later.
 - `BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RectangleMark`, and `RuleMark` are available on iOS 16+
 - `SectorMark`, built-in selection, and scrollable chart axes require iOS 17+
 - Data-driven plot types such as `BarPlot` and `LinePlot` require iOS 18+
-- Chart3D and Z-axis APIs exist on iOS 26+; this reference is primarily about 2D `Chart`, with a dedicated Chart3D section below
+- `Chart3D` and Z-axis APIs need iOS 26, macOS 26, or visionOS 26, and do not exist on tvOS or watchOS; this reference is primarily about 2D `Chart`, with a dedicated Chart3D section below
 
 ```swift
 if #available(iOS 17, *) {
@@ -36,6 +36,8 @@ if #available(iOS 17, *) {
     // Base Chart, axes, scales, and core marks
 }
 ```
+
+With Xcode 27 and a deployment target below the 27 releases, a `Chart` closure with about ten or more `if`/`else if` or `switch` branches can fail to type-check in reasonable time. Move the branches into a function marked `@ChartContentBuilder` that returns `some ChartContent`.
 
 ## Core APIs
 
@@ -240,12 +242,13 @@ if #available(iOS 26, *) {
 
 Camera and pose configuration:
 
-- **Projection**: `.chart3DCameraProjection(.orthographic)` (default, precise measurements) or `.perspective` (depth effect)
-- **Pose presets**: `.chart3DPose(.default)`, `.front`, `.back`, `.left`, `.right`
-- **Custom pose**: `.chart3DPose(azimuth: .degrees(45), inclination: .degrees(30))`
-- On visionOS, Chart3D supports natural 3D interaction gestures for rotation and exploration
+- **Projection**: `.chart3DCameraProjection(_:)` with `.automatic`, `.orthographic` (precise comparison), or `.perspective` (depth effect). iOS and macOS only; exclude it on visionOS with `#if !os(visionOS)`
+- **Pose presets**: `.chart3DPose(.default)`, `.front`, `.back`, `.left`, `.right`, `.top`, `.bottom`
+- **Custom pose**: `.chart3DPose(Chart3DPose(azimuth: .degrees(45), inclination: .degrees(30)))`
+- **Pose binding**: pass a `Binding<Chart3DPose>` instead, so people can rotate the chart and your code can read or reset the pose
+- **Rendering style**: `.chart3DRenderingStyle(_:)` is visionOS only
 
-**Always** gate `Chart3D` with `#available(iOS 26, *)` — it is not available on earlier OS versions.
+**Always** gate `Chart3D` with `#available(iOS 26, *)` when the deployment target is lower — it is not available on earlier OS versions.
 
 ## Axis Tweaks
 
@@ -462,8 +465,8 @@ Use `proxy.plotFrame` (iOS 17+) or `proxy.plotAreaFrame` (iOS 16) to get the plo
 
 - `value(atX:as:)`, `value(atY:as:)`, and `value(at:as:)` for converting gesture coordinates into chart values
 - `position(forX:)`, `position(forY:)`, and `position(for:)` for placing custom overlays or indicators
-- `selectXValue(at:)`, `selectYValue(at:)`, `selectXRange(from:to:)`, and `selectYRange(from:to:)` for driving built-in selection from custom gestures
-- `plotFrame` (iOS 17+) or `plotAreaFrame` (iOS 16) with `plotSize` for converting between gesture coordinates and the plot area
+- `selectXValue(at:)`, `selectYValue(at:)`, `selectAngleValue(at:)`, `selectXRange(from:to:)`, and `selectYRange(from:to:)` for driving built-in selection from custom gestures
+- `plotFrame` and `plotSize` (iOS 17+), or `plotAreaFrame` and `plotAreaSize` (iOS 16, deprecated in 17), for converting between gesture coordinates and the plot area
 
 `select*` ChartProxy selection methods and `chartGesture` are available on iOS 17+.
 
@@ -500,7 +503,7 @@ Chart(sales) { item in
 }
 ```
 
-**Avoid** applying `.foregroundStyle(.red)` per mark for categorical data — this suppresses the automatic legend and breaks accessibility.
+**Avoid** applying `.foregroundStyle(.red)` per mark for categorical data — this suppresses the automatic legend, and nothing then says which series is which.
 
 ### Custom Color Scales
 

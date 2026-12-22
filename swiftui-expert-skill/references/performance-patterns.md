@@ -10,18 +10,18 @@
 
 ### 1. Avoid Redundant State Updates
 
-SwiftUI doesn't compare values before triggering updates:
+An `ObservableObject` notifies its views on every `@Published` assignment, even when the new value equals the old one. `@Observable` skips equal assignments only when the property's type is `Equatable` (see [Make @Observable Property Types Equatable](state-management.md#make-observable-property-types-equatable)). Guard frequent writes:
 
 ```swift
-// BAD - triggers update even if value unchanged
-.onReceive(publisher) { value in
-    self.currentValue = value  // Always triggers body re-evaluation
+// BAD - notifies observers even if the value is unchanged
+func receive(_ value: Reading) {
+    model.currentValue = value  // @Published, or a non-Equatable @Observable property
 }
 
-// GOOD - only update when different
-.onReceive(publisher) { value in
-    if self.currentValue != value {
-        self.currentValue = value
+// GOOD - only write when different
+func receive(_ value: Reading) {
+    if model.currentValue.id != value.id {
+        model.currentValue = value
     }
 }
 ```
@@ -31,7 +31,7 @@ SwiftUI doesn't compare values before triggering updates:
 Hot paths are frequently executed code (scroll handlers, animations, gestures):
 
 ```swift
-// BAD - updates state on every scroll position change
+// BAD - writes state on every scroll position change
 .onPreferenceChange(ScrollOffsetKey.self) { offset in
     shouldShowTitle = offset.y <= -32  // Fires constantly during scroll!
 }
@@ -44,6 +44,8 @@ Hot paths are frequently executed code (scroll handlers, animations, gestures):
     }
 }
 ```
+
+On iOS 18+ and macOS 15+, `onScrollGeometryChange(for:of:action:)` does this without a preference key: return the Boolean from the transform, and the action runs only when it changes.
 
 ### 3. Pass Only What Views Need
 
@@ -58,7 +60,7 @@ FontSizeSlider(fontSize: config.fontSize)
 ThemeSelector(config: config)  // Notified of ALL config changes
 ```
 
-With `ObservableObject`, any `@Published` change triggers all observers. With `@Observable`, views update only when accessed properties change, but passing entire objects still creates broader dependencies than necessary.
+With `ObservableObject`, any `@Published` change notifies every view that observes the object. With `@Observable`, views update only when accessed properties change, but passing entire objects still creates broader dependencies than necessary.
 
 ### 4. Use Equatable Views
 
@@ -68,7 +70,8 @@ For views with expensive bodies, conform to `Equatable`:
 struct ExpensiveView: View, Equatable {
     let data: SomeData
 
-    static func == (lhs: Self, rhs: Self) -> Bool {
+    // View is @MainActor, so Swift 6 needs `nonisolated` here.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.data.id == rhs.data.id  // Custom equality check
     }
 
@@ -86,23 +89,24 @@ ExpensiveView(data: data)
 
 ### 5. POD Views for Fast Diffing
 
-**POD (Plain Old Data) views use `memcmp` for fastest diffing.** A view is POD if it only contains simple value types and no property wrappers.
+**A view that holds only trivial values (POD, Plain Old Data) is the cheapest kind for SwiftUI to compare.** Trivial means `Int`, `Double`, `Bool`, simple enums, and structs of those. `String`, arrays, class references, closures, and property wrappers are not trivial. Apple does not document how SwiftUI compares views, so treat this as a detail to measure, not a rule.
 
 ```swift
-// POD view - fastest diffing
+// POD view - trivial stored properties only
 struct FastView: View {
-    let title: String
     let count: Int
+    let isActive: Bool
     
     var body: some View {
-        Text("\(title): \(count)")
+        Text(count, format: .number)
+            .opacity(isActive ? 1 : 0.5)
     }
 }
 
-// Non-POD view - uses reflection or custom equality
+// Non-POD view
 struct SlowerView: View {
-    let title: String
-    @State private var isExpanded = false  // Property wrapper makes it non-POD
+    let title: String                      // String is not trivial
+    @State private var isExpanded = false  // Neither is state storage
     
     var body: some View {
         Text(title)
@@ -133,7 +137,7 @@ private struct ExpensiveViewInternal: View {
 }
 ```
 
-**Why**: The POD parent uses fast `memcmp` comparison. Only when `value` changes does the internal view get diffed.
+**Why**: SwiftUI compares the small parent first. The internal view is compared only when `value` changes.
 
 ### 6. Lazy Loading
 
@@ -194,7 +198,7 @@ struct DebugView: View {
     
     var body: some View {
         #if DEBUG
-        let _ = Self._logChanges()  // Xcode 15.1+: logs to com.apple.SwiftUI subsystem
+        let _ = Self._logChanges()  // iOS 17+: logs to the com.apple.SwiftUI subsystem
         #endif
         
         VStack {
@@ -207,6 +211,8 @@ struct DebugView: View {
 
 - `Self._printChanges()`: Prints which properties changed to standard output.
 - `Self._logChanges()` (iOS 17+): Logs to the `com.apple.SwiftUI` subsystem with category "Changed Body Properties", using `os_log` for structured output.
+
+These methods start with an underscore: they are debugging aids, not supported API. Keep them out of release builds.
 
 Both print `@self` when the view value itself changed and `@identity` when the view's persistent data was recycled.
 
@@ -323,7 +329,7 @@ Closures that may run off the main thread:
 - Heavy work in `body` (formatting, sorting, image decoding)
 - Layout thrash from deep stacks or preference chains
 
-**When performance issues arise**, suggest the user profile with Instruments (SwiftUI template) to identify specific bottlenecks.
+**When performance issues arise**, suggest the user profile with Instruments (SwiftUI template, which needs iOS 26, macOS 26, or later on the target) to identify specific bottlenecks.
 
 ## Anti-Patterns
 
@@ -359,18 +365,18 @@ var body: some View {
     List(items.sorted { $0.name < $1.name }) { item in Text(item.name) }
 }
 
-// GOOD - compute once, update via onChange or a computed property in the model
+// GOOD - sort when the input changes, here or in the model
 @State private var sortedItems: [Item] = []
 
 var body: some View {
     List(sortedItems) { item in Text(item.name) }
-        .onChange(of: items) { _, newItems in
+        .onChange(of: items, initial: true) { _, newItems in  // `initial` fills the first render
             sortedItems = newItems.sorted { $0.name < $1.name }
         }
 }
 ```
 
-Move sorting, filtering, and formatting into models or computed properties. The `body` should be a pure structural representation of state.
+Move sorting and filtering into the model as cached values. A computed property on the view does not help: it runs again on every body call. The `body` should be a pure structural representation of state.
 
 ### 3. Unnecessary State
 
@@ -387,7 +393,7 @@ var itemCount: Int { items.count }  // Computed property
 
 ## Summary Checklist
 
-- [ ] State updates check for value changes before assigning
+- [ ] Frequent writes to `@Published` or non-`Equatable` observable properties check for changes first
 - [ ] Hot paths minimize state updates
 - [ ] Pass only needed values to views (avoid large config objects)
 - [ ] Large lists use `LazyVStack`/`LazyHStack`

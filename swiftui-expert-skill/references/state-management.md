@@ -15,6 +15,7 @@
 - [@Bindable (iOS 17+)](#bindable-ios-17)
 - [Passed Value Inputs](#passed-value-inputs)
 - [Isolate Side-Effect-Only Dependencies](#isolate-side-effect-only-dependencies)
+- [Environment](#environment)
 - [Decision Flowchart](#decision-flowchart)
 - [State Privacy Rules](#state-privacy-rules)
 - [Avoid Nested ObservableObject](#avoid-nested-observableobject)
@@ -45,9 +46,9 @@ Always mark `@State` properties as `private`. Use for internal view state that t
 @State private var selectedTab = 0
 ```
 
-**Why Private?** Marking state as `private` makes it clear what's created by the view versus what's passed in. It also prevents accidentally passing initial values that will be ignored (see "Don't Pass Values as @State" below).
+**Why Private?** Marking state as `private` makes it clear what's created by the view versus what's passed in. It also prevents accidentally passing initial values that will be ignored (see [Don't Store Parent-Owned Inputs as @State](#dont-store-parent-owned-inputs-as-state)).
 
-`private` also affects cost: from iOS 17 and macOS 14, the `@State` macro defers an initial-value expression only when the getter is `private` or `fileprivate`. With wider access, `@State var store = Store()` builds a new `Store` on every view initialization and discards it. When reviewing existing non-private `@State`, recommend `private` but leave the change to the user unless asked, because it can break callers.
+Cost: with Xcode 26 or earlier, `@State private var store = Store()` builds a new `Store` on every view initialization and discards it. Built with Xcode 27 or later, the `@State` macro evaluates the initial value once, and this back-deploys to iOS 17 and the aligned releases. If the project also builds with an older Xcode, keep initial values cheap or create the object in `.task`. When reviewing existing non-private `@State`, recommend `private` but leave the change to the user unless asked, because it can break callers.
 
 ### iOS 17+ with @Observable (Preferred)
 
@@ -79,7 +80,7 @@ struct MyView: View {
 
 ## SDK 27 `@State` Macro
 
-SDK 27 migrates `@State` from a property wrapper to a macro. When an initializer intentionally seeds view-owned state, drop the declaration's initial value and assign it once in `init`:
+Xcode 27 and later use a macro for `@State` instead of the property wrapper. Apple's technote TN3211 lists the source incompatibilities. When an initializer intentionally seeds view-owned state, drop the declaration's initial value and assign it in `init`, after all other stored properties:
 
 ```swift
 struct CounterView: View {
@@ -93,12 +94,15 @@ struct CounterView: View {
 }
 ```
 
-Do not fix “used before being initialized” by reordering assignments. Assigning in `init` to state that already has a declaration default remains incorrect: SwiftUI preserves the declaration's state storage, and later parent arguments do not replace child-owned state.
+The error “variable 'self.count' used before being initialized” (or “'self' used in property access '_count' before 'super.init' call”) means that `init` assigned state before the other stored properties. Initialize every non-`@State` property first, then assign the state.
+
+If the declaration also has an initial value, reordering does not help. The declaration's value wins and SwiftUI discards the value assigned in `init`; some of these cases no longer compile. Remove the initial value from the declaration. In both cases, later parent arguments do not replace child-owned state.
 
 Other source-compatibility failures:
 
 - “Invalid redeclaration of synthesized property”: another property wrapper composed with `@State` is colliding with macro-generated storage. Remove the redundant wrapper or restructure the composition.
-- Missing private memberwise initializer: SDK 27 may not synthesize it for a view containing `@State`. Define the initializer explicitly instead of delegating to the missing memberwise initializer.
+- Missing private memberwise initializer: a view that declares `@State` no longer gets the synthesized private memberwise initializer, so `self.init(...)` in an extension fails. Assign the members directly, or define the initializer explicitly.
+- Generic inference failure (rare): write the state's full type, including its generic arguments.
 
 Keep `@State` private. Use an initializer seed only for intentional one-time ownership; use a plain value or `@Binding` when later parent updates must propagate.
 
@@ -178,19 +182,21 @@ The `@Observable` macro generates a setter that **skips invalidation when the ne
 
 ```swift
 // AVOID: not Equatable — every assignment invalidates, even no-op writes
-enum DeliveryStatus { case placed, preparing, shipped, delivered }
+struct DeliveryStatus { var stage: Int; var eta: Date }
 
 // PREFER: Equatable lets the generated setter short-circuit redundant writes
-enum DeliveryStatus: Equatable { case placed, preparing, shipped, delivered }
+struct DeliveryStatus: Equatable { var stage: Int; var eta: Date }
 ```
 
-This applies to collection properties too: an `Array`/`Set`/`Dictionary` is only `Equatable` when its element type is, so a non-`Equatable` element defeats the short-circuit for the whole collection. (The check is emitted into the generated setter as user code, so it applies on every OS that supports `@Observable` when built with current Xcode.)
+An enum without associated values is `Equatable` automatically. Structs, and enums with associated values, need the conformance written out. Class references that are not `Equatable` compare by identity. The check covers assignment only: a change made in place, such as `model.items.append(x)`, always notifies.
+
+This applies to collection properties too: an `Array`/`Set`/`Dictionary` is only `Equatable` when its element type is, so a non-`Equatable` element defeats the short-circuit for the whole collection. (The macro writes the check into your own code, so it applies on every OS that supports `@Observable` when built with a current Xcode.)
 
 This is distinct from `Equatable` *views* (see `references/performance-patterns.md`): that conformance lets SwiftUI skip a view's body; this one lets the model skip notifying observers in the first place.
 
 ## @Observable Dependency Granularity
 
-Observation tracks reads at the **property** level, not the field level — so reading any part of a compound property establishes a dependency on the whole thing. Three common traps and their fixes:
+Observation tracks reads at the **property** level, not the field level — so reading any part of a compound property establishes a dependency on the whole thing. Common traps and their fixes:
 
 - **A computed property establishes dependencies transitively.** `var currentUser: User? { users.first { $0.id == currentID } }` reads `users` in its body, so any view reading `currentUser` depends on the entire `users` array. Renaming the access doesn't change what observation tracks.
 - **A struct-typed stored property drags the whole struct.** A view reading `session.user.name` depends on `session.user`; editing any other field of `user` invalidates it.
@@ -254,7 +260,7 @@ struct SelectionBadge: View {
 }
 ```
 
-Debug builds can mask this with extra graph passes, so it often fails only in Release. It bites hardest in `UIViewRepresentable`/`NSViewRepresentable`, where the missing re-evaluation means `updateUIView(_:context:)` never runs (e.g. a presented controller that won't dismiss when its bound item is reset).
+Test this in a Release build too; an extra parent update can hide it in one build and not in another. It bites hardest in `UIViewRepresentable`/`NSViewRepresentable`, where the missing re-evaluation means `updateUIView(_:context:)` never runs (e.g. a presented controller that won't dismiss when its bound item is reset).
 
 ### Prefer KeyPath Bindings Over Closure Bindings
 
@@ -523,5 +529,5 @@ SwiftUI can't track changes through nested `ObservableObject` properties. Workar
 11. Isolate side-effect-only dependencies when they would invalidate an expensive parent
 12. Follow `references/environment-patterns.md` for custom environment and focused values
 13. **Prefer KeyPath/subscript bindings over closure bindings**; use a computed property, not a marker-enum subscript, for argumentless projections
-14. **Declare a binding you react to as `@Binding`, not a plain `Binding`-typed property** — a plain property isn't tracked, so external changes won't re-evaluate the view (often a Release-only failure)
+14. **Declare a binding you react to as `@Binding`, not a plain `Binding`-typed property** — a plain property isn't tracked, so external changes won't re-evaluate the view
 15. Do not pass a parent `@Observable` plus an index into a row; pass the element or the fields the row reads

@@ -28,6 +28,7 @@ local process-inspection tools may still expose process arguments.
 
 ## Contents
 
+- [Privacy and consent](#privacy-and-consent)
 - [Typical flows](#typical-flows)
 - [Discovery helpers](#discovery-helpers)
 - [Picking a template](#picking-a-template)
@@ -124,6 +125,11 @@ Decision flow:
 | Host Mac (macOS app, `--all-processes`, etc.)| `SwiftUI` (default)  |
 | iOS / iPadOS / watchOS / tvOS Simulator      | `Time Profiler`      |
 
+The SwiftUI instrument needs iOS 26, macOS 26, or the aligned releases on the
+target. For an older OS, use `Time Profiler`. Xcode 27.3 removed the older `View
+Body` and `View Properties` instruments, so don't pass them to `--instrument`.
+Instruments in Xcode 27 also requires iOS 17, watchOS 10, or tvOS 17 on the device.
+
 Always confirm the target kind with `--list-devices` before starting a
 recording: entries under `simulators` mean you must switch to Time
 Profiler; entries under `devices` (both connected devices and the host
@@ -133,13 +139,15 @@ the user to connect/unlock/trust the device before recording.
 For ad-hoc hang hunting on any target, `Time Profiler` or
 `Animation Hitches` alone may be enough.
 
-The `Time Profiler` template's Hangs threshold defaults to 250 ms, so lower it to
-capture the lighter tiers in `references/trace-analysis.md`. `record_trace.py`
-doesn't forward recording options, so call `xctrace` directly:
+Hang reporting starts at 250 ms by default. To capture shorter delays, lower the
+threshold with recording options (Xcode 27+). `record_trace.py` doesn't forward
+them, so call `xctrace` directly:
 
 ```bash
-xcrun xctrace record --template "Time Profiler" --show-recording-options \
-  | sed 's/"hangsThreshold" : 250/"hangsThreshold" : 33/' > options.json
+# 1. Print the template's options as JSON.
+xcrun xctrace record --template "Time Profiler" --show-recording-options > options.json
+# 2. Lower the Hangs threshold in options.json. Read the key name from the file.
+# 3. Record with the edited options.
 xcrun xctrace record --no-prompt --template "Time Profiler" \
   --recording-options options.json --device "<UDID>" --time-limit 60s \
   --output ~/Desktop/hangs.trace --launch -- com.example.MyApp
@@ -179,8 +187,11 @@ If the user wanted a specific scope, combine with `--list-logs` /
 - **`Cannot find process matching name`** — `--attach` matches the name
   Instruments shows for the process, which can differ from the scheme or
   executable name. An app whose executable is `MyApp` but whose display name
-  is `Trails` attaches as `--attach Trails`. If a simulator app's PID reports
-  `Cannot find process for provided pid`, try that name instead.
+  is `Trails` attaches as `--attach Trails`.
+- **`Cannot find process for provided pid`** — before Xcode 27.3, `--attach` with a
+  PID failed when `--device` was a UDID. Update Xcode, or attach by name.
+- **A simulator recording never starts** — fixed in the Xcode 27 release. Update
+  Xcode.
 - **Signing / trust on device** — iOS requires a development build
   signed with the user's team. If xctrace returns a signing error, point
   the user to trust the developer profile on the device.

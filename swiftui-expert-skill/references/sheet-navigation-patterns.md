@@ -117,6 +117,12 @@ struct ArticlesView: View {
 
 **Why**: A single `@State` property and one `.sheet(item:)` modifier replaces N boolean properties and N sheet modifiers, improving readability and preventing only-one-sheet-at-a-time conflicts.
 
+### Placement, Transition, and Control Environment (SDK 27)
+
+- `presentationPlacement(_:)` (all platforms 27+) places a sheet at `.center`, `.leading`, or `.trailing`. Apply it to the sheet's content. Other presentations ignore it.
+- `.navigationTransition(.crossFade)` (iOS, tvOS, watchOS, visionOS 27+; not macOS) on the sheet's content makes it fade in instead of sliding up.
+- In apps built with the 27 SDKs, sheets and popovers no longer inherit `controlSize`, `buttonSizing`, `buttonRepeatBehavior`, `menuIndicatorVisibility`, or the button border shape. Set them again inside the presented content if it needs them.
+
 ## Item-Driven Alerts and Confirmation Dialogs (SDK 27)
 
 SDK 27 adds `alert(_:item:actions:message:)` and `confirmationDialog(_:item:titleVisibility:actions:message:)`. The optional binding alone drives presentation, the unwrapped value is passed to the action and message closures, and dismissal resets the binding to `nil`. The item does not need to conform to `Identifiable`.
@@ -138,6 +144,8 @@ var body: some View {
         }
 }
 ```
+
+`alert(error:actions:)` and `alert(error:actions:message:)` do the same for an optional `LocalizedError` and use its `errorDescription` as the title.
 
 Prefer the item overload for an action tied to an optional value instead of synchronizing a separate Boolean or pairing `isPresented` with `presenting:`. Do not use the older `Alert`-returning `alert(item:)`. These overloads require the SDK 27 toolchain but back-deploy to iOS 15, macOS 12, tvOS 15, watchOS 8, and visionOS 1; no runtime availability gate is needed at those deployment targets.
 
@@ -178,11 +186,11 @@ The `.title` item kind requires iOS 18+, macOS 15+, or visionOS 2+, even though 
 
 When a progress indicator or another custom view should remain visible in `.principal`, omit `.toolbar(removing: .title)`. Keep a meaningful `.navigationTitle`; on iOS, the custom principal content takes precedence over its visible title. Verify the result on supported OS versions.
 
-Custom `ToolbarItem` placements `.largeTitle` and `.largeSubtitle` remain visible with `.toolbar(removing: .title)` in the reported verification. The `.large` navigation-title display mode and the `.largeTitle` toolbar-item placement are different APIs: hiding the system's large navigation title does not imply hiding custom content placed at `.largeTitle`. If that custom content should be hidden, conditionally omit its toolbar item. Verify placement behavior on supported OS versions.
+Custom `ToolbarItem` placements `.largeTitle` and `.largeSubtitle` (iOS 26+) can remain visible with `.toolbar(removing: .title)`. The `.large` navigation-title display mode and the `.largeTitle` toolbar-item placement are different APIs: hiding the system's large navigation title does not imply hiding custom content placed at `.largeTitle`. If that custom content should be hidden, conditionally omit its toolbar item. Verify placement behavior on supported OS versions.
 
 When verifying this behavior, push another screen and long-press its standard back button. Check the standard back-button text and that the previous screen has a meaningful title in the history menu, and that any custom `.principal` content remains visible where intended.
 
-References: Apple's [toolbar(removing:)](https://developer.apple.com/documentation/swiftui/view/toolbar(removing:)) and [ToolbarDefaultItemKind.title](https://developer.apple.com/documentation/swiftui/toolbardefaultitemkind/title). The back-history rule comes from [ios-kenko PR #10964](https://github.com/oishi-kenko/ios-kenko/pull/10964). For custom title content, see Apple's [principal placement](https://developer.apple.com/documentation/swiftui/toolbaritemplacement/principal).
+References: Apple's [toolbar(removing:)](https://developer.apple.com/documentation/swiftui/view/toolbar(removing:)) and [ToolbarDefaultItemKind.title](https://developer.apple.com/documentation/swiftui/toolbardefaultitemkind/title). For custom title content, see Apple's [principal placement](https://developer.apple.com/documentation/swiftui/toolbaritemplacement/principal).
 
 ### Type-Safe Navigation with NavigationStack
 
@@ -244,7 +252,7 @@ enum DetailRoute: Hashable {
 
 ### Two-Column Layout
 
-Use `NavigationSplitView` for sidebar-driven navigation. Available on iOS 16+, macOS 13+, tvOS 16+, watchOS 9+.
+Use `NavigationSplitView` for sidebar-driven navigation. Available on iOS 16+, macOS 13+, tvOS 16+, watchOS 9+, visionOS 1+.
 
 ```swift
 struct ContentView: View {
@@ -299,17 +307,18 @@ struct ContentView: View {
 - **Column visibility**: `NavigationSplitView(columnVisibility: $visibility)` with `NavigationSplitViewVisibility` (`.detailOnly`, `.doubleColumn`, `.all`)
 - **Column widths**: `.navigationSplitViewColumnWidth(min:ideal:max:)` on each column
 - **Compact column**: `NavigationSplitView(preferredCompactColumn: $column)` to control which column shows on narrow devices
-- **Style**: `.navigationSplitViewStyle(.balanced)` or `.prominentDetail` (default)
+- **Style**: `.navigationSplitViewStyle(.automatic)` (default), `.balanced`, or `.prominentDetail`. `.prominentDetail` keeps the detail's size when leading columns show or hide
 
 ### Platform Behavior
 
 | Platform | Behavior |
 |----------|----------|
-| **macOS** | Columns always visible side-by-side; sidebar has translucent material; variable-width column resizing by dragging |
+| **macOS** | Columns side by side; people can hide the sidebar, but the content column always stays visible; columns resize by dragging |
 | **iPadOS (regular)** | Sidebar can overlay or push detail; supports column visibility toggle via toolbar button |
-| **iOS / iPadOS (compact)** | Collapses into a single `NavigationStack`; sidebar items show disclosure chevrons; back button navigates between columns |
+| **iOS / iPadOS (compact)** | Collapses into a single `NavigationStack`; `NavigationLink` rows show disclosure chevrons; back button navigates between columns |
 | **iOS / iPadOS (regular)** | Can show columns tiled or as overlays, depending on available size and context |
 | **watchOS / tvOS** | Collapses into a single stack |
+| **iPhone Duo inner display** | Regular width: shows multiple columns, and adjusts column widths and margins around the fold |
 
 Do not infer split-view behavior from the device family. Respond to the space SwiftUI offers: an iPhone can provide a regular-width context, including the inner display of iPhone Duo, where `NavigationSplitView` can show multiple columns. The same scene can later become compact and collapse, so keep selection and navigation state consistent through the transition.
 
@@ -317,16 +326,15 @@ Do not infer split-view behavior from the device family. Respond to the space Sw
 
 When rows push further screens (settings, mailboxes, folders), `NavigationSplitView` shows the next level beside the list on large displays and collapses on compact width; see [the screen-structure rule](iphone-duo.md#choose-the-technique-by-screen-structure).
 
-- Keep the sidebar visible with `columnVisibility` `.all` plus `toolbar(removing: .sidebarToggle)` when hiding the list would strand the user.
-- Use `navigationSplitViewColumnWidth(min:ideal:)` if sidebar cards or buttons wrap at the default width. Avoid `max:`: in a fold-aligned pose the system can widen the sidebar to the fold, and a maximum caps it short.
+- Keep the sidebar visible with `columnVisibility` `.all` plus `toolbar(removing: .sidebarToggle)` on the sidebar column's content when hiding the list would strand the user.
+- Use `navigationSplitViewColumnWidth(min:ideal:)` if sidebar cards or buttons wrap at the default width. Test `max:` with the device partly folded, because the system adjusts column widths to the fold.
 - Consider choosing the default detail by importance, not position. When pushed pages are secondary, a regular-width-only overview page selected from a summary row atop the sidebar (as in Settings) can beat auto-selecting the first row.
-- The split view can reset selection to `nil` on expand: re-fill it on regular width, and clear regular-only selections on collapse so compact width returns to the list.
+- Check the selection after each collapse and expand. If it is `nil` at regular width, fill it again; clear regular-only selections on collapse so compact width returns to the list.
 - Use a `NavigationStack` in the detail column for deeper pushes.
-- In Xcode 27.1, a selectable `List` rendered `Link` and `Button` rows in the primary color rather than the tint.
 
 ### Tab Bar and Sidebar (iOS 27+)
 
-On iPadOS, a `TabView` with `.tabViewStyle(.sidebarAdaptable)` morphs between a tab bar and a sidebar. On iPhone the bar cannot morph, so only one representation is shown. On iOS 27 an iPhone app can opt into the sidebar representation with `defaultTabBarPlacement(_:)`; on iPadOS the modifier has no effect and `defaultAdaptableTabBarPlacement(_:)` applies instead.
+On iPadOS, a `TabView` with `.tabViewStyle(.sidebarAdaptable)` morphs between a tab bar and a sidebar. On iPhone, macOS, tvOS, and visionOS it cannot morph, so only one representation is shown. On iOS 27 an iPhone app can opt into the sidebar representation with `defaultTabBarPlacement(_:)`; on iPadOS the modifier has no effect and `defaultAdaptableTabBarPlacement(_:)` applies instead.
 
 ```swift
 @available(iOS 27.0, *)
@@ -342,7 +350,11 @@ struct RootTabs: View {
 }
 ```
 
-The system decides between tab bar and sidebar from the space available, and people cannot toggle it. Read `@Environment(\.isTabViewSidebarAvailable)` inside the tab content to learn whether a sidebar is (or can become) visible; it returns `false` outside a sidebar-capable `TabView`'s content. Use it rather than inspecting size classes for this question. When no sidebar is available, make sure content that lives behind nested tabs or sections stays reachable some other way. Keep a plain `TabView` fallback for earlier systems.
+`defaultTabBarPlacement(_:)` is a preference, and people cannot switch the representation on these platforms. Read `@Environment(\.isTabViewSidebarAvailable)` inside the tab content to learn whether a sidebar is (or can become) visible; it returns `false` outside a sidebar-capable `TabView`'s content. Use it rather than inspecting size classes for this question. When no sidebar is available, make sure content that lives behind nested tabs or sections stays reachable some other way. Keep a plain `TabView` fallback for earlier systems.
+
+`Tab(role: .prominent)` (all platforms 27+) puts one tab in a separate, trailing position with more visual weight. Use it for one tab at most. Without a prominent tab, the `.search` tab may get that treatment.
+
+In apps built with the iOS 27 SDK, `TabView` enforces that its selection is a visible tab and might crash when it is not. Move the selection before you hide or disable the selected tab.
 
 ## Inspector
 
@@ -350,7 +362,7 @@ The system decides between tab bar and sidebar from the space available, and peo
 
 A trailing-edge panel for supplementary information.
 
-On wider size classes (macOS, iPad landscape), it appears as a **trailing column**. On compact size classes (iPhone), it **adapts to a sheet** automatically.
+On wider size classes (macOS, iPad landscape), it appears as a **trailing column**. On compact size classes (most iPhones), it **adapts to a sheet** automatically.
 
 ### Basic Inspector
 
@@ -456,6 +468,7 @@ For older `alert` and `confirmationDialog` API patterns, see `latest-apis.md`. P
 - [ ] Use `NavigationSplitView` for sidebar-driven multi-column layouts
 - [ ] `sidebarAdaptable` tab sidebars on iPhone use `defaultTabBarPlacement(_:)` behind `#available(iOS 27.0, *)`, with nested-tab content reachable when no sidebar is shown
 - [ ] Use `Inspector` for trailing-edge supplementary panels
+- [ ] `TabView` selection never points at a hidden or unavailable tab
 - [ ] Set column widths with `navigationSplitViewColumnWidth(min:ideal:max:)` or `inspectorColumnWidth(min:ideal:max:)`
 - [ ] Use appropriate presentation modifiers (sheet, fullScreenCover, popover)
 - [ ] Alerts and confirmation dialogs use modern API with actions; prefer the SDK 27 `item:` overload for an optional value

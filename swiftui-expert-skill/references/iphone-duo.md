@@ -1,6 +1,6 @@
 # iPhone Duo SwiftUI Guidance
 
-> iPhone Duo support in Xcode 27.1 and the iOS 27.1 SDK is beta. Confirm behavior against the shipping SDK.
+> The iPhone Duo APIs shipped with Xcode 27.1 and iOS 27.1. An app built with Xcode 26 or earlier does not extend under the status bar and camera. Vertical bars need a build with Xcode 27.1 or later.
 
 ## Displays and Continuity
 
@@ -17,16 +17,16 @@ Classify the screen by structure before choosing a fold technique; starting from
 1. **Rows push further screens** (settings, mailboxes, folders, even a short list): `NavigationSplitView` needs no Duo-specific code; it collapses on compact width and scales to iPad and resizable windows. See [sheet-navigation-patterns.md](sheet-navigation-patterns.md#large-displays).
 2. **Cards or a feed in one `ScrollView`** (dashboards, collection grids): [reflow into two columns](layout-best-practices.md#two-column-reflow-for-card-screens) with the gutter over a vertical fold; don't split at a horizontal fold.
 3. **Two peer regions without navigation** (media and controls, visual and copy): `ArrangementView` with `.split`, outside any scroll view.
-4. **Content plus a supplementary queue or panel**: consider keeping the compact pattern, a persistent bar that pushes the full view (like the Music mini player). If you use `.inspector`, attach it around the `NavigationStack`, not on a pushed screen; in Xcode 27.1 that broke pushes and put full-bleed content under the inspector column.
+4. **Content plus a supplementary queue or panel**: consider keeping the compact pattern, a persistent bar that pushes the full view (like the Music mini player). If you use `.inspector`, attach it around the `NavigationStack` rather than on a pushed screen, and test pushes with the inspector open. The system keeps bars in an inspector horizontal.
 5. **Custom edge-to-edge chrome only**: read `reservedRegions` directly.
 
-In a portrait-only iPhone app, regular width effectively means the inner display, which ignores supported orientations and can still be landscape.
+Do not assume that a portrait-only app never sees a landscape proposal. Test it on both displays.
 
 ## Fold and Camera Regions
 
-The outer camera always shapes the outer-display area; standard safe areas and bars account for it. On the inner display, an active fold is represented as a `.division` reserved region because it separates the available area. The active FaceTime camera is an `.occlusion` region because it covers a smaller frame. Inner regions can change activity as the device pose and camera use change.
+The outer camera is always active as an `.occlusion` region on the outer display; standard safe areas and bars account for it. On the inner display, an active fold is represented as a `.division` reserved region because it separates the available area. The active FaceTime camera is an `.occlusion` region because it covers a smaller frame. Inner regions can change activity as the device pose and camera use change.
 
-System components (`NavigationStack`, `NavigationSplitView`, `TabView`, sheets, alerts, menus, `List`, `ScrollView`) already adapt around the fold and system UI. Do not displace continuously scrolling articles, feeds, documents, or lists merely because a fold exists. Pick the technique with the list above, then see [`ArrangementView`](layout-best-practices.md#two-region-arrangements-ios-271) and [reserved regions](layout-best-practices.md#reserved-regions-ios-271).
+System components (`NavigationStack`, `NavigationSplitView`, `TabView`, sheets, alerts, menus, `List`, `ScrollView`) already adapt around the camera and system UI, and split views, sheets, alerts, and menus also move clear of the fold. `List` and `ScrollView` do not split their content around a fold, so a row can cross it. Do not displace continuously scrolling articles, feeds, documents, or lists merely because a fold exists. Pick the technique with the list above, then see [`ArrangementView`](layout-best-practices.md#two-region-arrangements-ios-271) and [reserved regions](layout-best-practices.md#reserved-regions-ios-271).
 
 ## Duo Displacement Heuristics
 
@@ -46,7 +46,7 @@ struct HingeReactiveArtwork: View {
     var body: some View {
         Artwork()
             .scaleEffect(1 + foldEffect * 0.04)
-            .onHingeChange { _, context in
+            .onHingeChange { _, context in  // called first with the initial context
                 if let hinge = context.hinge,
                    hinge.status == .partiallyOpen {
                     foldEffect = min(max(hinge.angle.degrees / 180, 0), 1)
@@ -62,11 +62,11 @@ Select this view behind `#available(iOS 27.1, *)`; the fallback omits the option
 
 ## Scene Accessories
 
-Scene accessories can pair supplementary content with the main scene on another display, but the system controls their availability and it can change at runtime. Keep enablement state synchronized with `onAvailabilityChange`, disable unavailable controls, and handle failed scene requests rather than inferring availability from pose. For camera accessories, register the accessory with the relevant camera view, but defer capture session, camera selection, preview, and rotation behavior to AVFoundation guidance.
+Scene accessories can pair supplementary content with the main scene on another display, but the system controls their availability and it can change at runtime. Keep enablement state synchronized with `onAvailabilityChange`, disable unavailable controls, and handle failed scene requests rather than inferring availability from pose. Attach accessories with `sceneAccessory(content:)` (iOS 27+). `CameraCaptureAccessory` (iOS 27.1+) shows content on the outer display while the device is open and a camera capture session is active. For camera accessories, register the accessory with the relevant camera view, but defer capture session, camera selection, preview, and rotation behavior to AVFoundation guidance.
 
 ## Verifying Layouts
 
-Before claiming a fold or landscape layout works, check whether your environment can pose the iPhone Duo simulator. `simctl` cannot fold or rotate it, but the [RocketSim](https://www.rocketsim.app) CLI can: `rocketsim duo pose closed|book|open` sets the pose and `rocketsim duo hinge` reads the hinge state. If no such tool is available, consider suggesting that the developer install RocketSim, or ask them to confirm folded and landscape poses. Xcode Previews are another way to iterate on layout.
+Before claiming a fold or landscape layout works, check it in each pose. Device Hub in Xcode shows the iPhone Duo simulator in its poses. With Xcode 27.3, the preview canvas has an iPhone Duo category in its device picker, the `RenderPreview` MCP tool can select the "Inner Display Partially Open" preview variant, and UI tests can set the hinge angle with `XCUIDevice` and `XCUIHinge` from XCUIAutomation. If none of these is available to you, ask the developer to confirm the folded and landscape poses.
 
 Resizing is continuous, so also check the extremes, not just named poses: narrowest, widest, shortest, tallest, and roughly square. Look for clipped content, overlapping controls, and text that sprawls at wide sizes. If the root is a `TabView`, see [Tab Bar and Sidebar](sheet-navigation-patterns.md#tab-bar-and-sidebar-ios-27) for the iPhone sidebar presentation.
 
@@ -74,5 +74,6 @@ Resizing is continuous, so also check the extremes, not just named poses: narrow
 
 - [Get ready for iPhone Duo](https://developer.apple.com/iphone-duo/)
 - [Preparing your app for iPhone Duo](https://developer.apple.com/documentation/technologyoverviews/preparing-your-app-for-iphone-duo)
+- [Adjusting bar behavior on iPhone Duo](https://developer.apple.com/documentation/technologyoverviews/adjusting-bar-behavior-on-iphone-duo)
 - [Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)
 - Apple Tech Talks 111461–111466, especially [Prepare your app](https://developer.apple.com/videos/play/tech-talks/111461/), [Raise the bar](https://developer.apple.com/videos/play/tech-talks/111462/), [Strike a pose](https://developer.apple.com/videos/play/tech-talks/111463/), and [Leverage multiple displays and scenes](https://developer.apple.com/videos/play/tech-talks/111464/)
