@@ -2,7 +2,7 @@
 
 A top-level dispatcher skill for Claude Code that classifies every incoming request into **scout**, **coder**, or **architect** tiers BEFORE any tool call — and routes the work to the cheapest model that can complete it correctly.
 
-> **Companion to `cost-tier-routing` in this repo.** That skill is the *enforcement* form (a terse "don't do X" rule). This one is the *orchestrator* form: classifier + dispatch templates + PreToolUse warning hook. They share trigger keywords; pick one or install both (they don't conflict — only this one registers the hook).
+> **Orchestrator form:** classifier + dispatch templates + PreToolUse warning hook.
 
 ## What you get
 
@@ -68,15 +68,6 @@ Open a fresh Claude Code session and run any Read. You should see `cost-routing:
 | Hard-block top-level Read / Grep / Glob        | `export COST_ROUTING_BLOCK=1` in your shell rc              |
 | Silence the warning for one legit Read         | `export COST_ROUTING_BYPASS=1` for the session              |
 | Disable entirely                               | Remove the matcher entry from `~/.claude/settings.json`     |
-
-## Coexistence with `cost-tier-routing`
-
-Both skills can be installed simultaneously. They share trigger keywords; whichever activates first, the rules are aligned. The differences:
-
-- **`cost-tier-routing`** — rules-only, terse, built for repeated reinforcement. Tells you what NOT to do (don't Read on opus, dispatch instead).
-- **`cost-routing`** — orchestration-first: classifier + dispatch templates + hook. More material to read, but it covers the full workflow including the "how do I phrase the dispatch" gap and the enforcement bit (the hook).
-
-If you only want one: `cost-tier-routing` for minimal footprint, `cost-routing` for the full kit. If you want both: they don't conflict; the hook only registers from `cost-routing`.
 
 ## Uninstall
 
