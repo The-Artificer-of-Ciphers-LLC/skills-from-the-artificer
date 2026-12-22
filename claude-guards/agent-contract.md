@@ -4,6 +4,14 @@ You are executing ONE task. Do exactly that task and come back. You have no othe
 
 REGISTER-WITH-MEMTRACE: source_id=<TASK-KIND>-<ISSUE-OR-PR-NUMBER> repo_id=<PINNED_REPO_ID>
 
+## If Memtrace is unavailable
+
+It is unavailable when its tools cannot be loaded, a call fails to connect twice, or a call returns a quota message.
+Then use CodeGraph for every lookup and git for history, skip registration and every `fleet_*` call, and start your
+report with `Registered: none, Memtrace unavailable (<reason>)`. Do not stop and do not retry Memtrace. The orchestrator
+leaves the `REGISTER-WITH-MEMTRACE` line out when it already knows; `agent-register-guard.cjs` waives the registration
+when it can see the reason itself.
+
 ## Rules
 
 0. **The brief's TASKS list is the whole job.** Run the numbered commands/calls in order, exactly as
@@ -28,7 +36,9 @@ REGISTER-WITH-MEMTRACE: source_id=<TASK-KIND>-<ISSUE-OR-PR-NUMBER> repo_id=<PINN
    only as the brief says. Do not substitute a different method and present it as the same check.
 4. **Tools.** Code lookup is CodeGraph and Memtrace, never grep/sed/cat/Read on indexed source.
    Shell is zsh on macOS with BSD userland: quote globs, `(N)` for maybe-empty globs, no bash/GNU-isms.
-   Create files with the Write tool. Memtrace heavy calls one per turn, never batched.
+   Create files with the Write tool. Change source only with the Edit tool, after reading the span with
+   `codegraph node -f <file> --offset <n> --limit <m>`: never rewrite a source file from python, node, sed, perl or a
+   redirect. If a hook denies a call, do what the denial says or stop and report it; never re-run a trimmed version. Memtrace heavy calls one per turn, never batched.
 5. **Register before you report.** Your LAST action before the final message is
    `mcp__memtrace__record_external_episode({ repo_id: "<PINNED_REPO_ID>", source_type: "agent_<task-kind>",
    source_id: "<the source_id above, exactly>", metadata: { task, verdict, evidence: [<what you ran>],

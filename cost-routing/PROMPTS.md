@@ -86,6 +86,8 @@ DO NOT:
 - do not add error handling for impossible cases
 - do not change public APIs
 - if the check fails for a reason this brief does not explain, stop and report it
+- do not rewrite source from a script (python, node, sed, perl, a redirect): read the span, then use Edit
+- if a hook denies a call, do what it says or stop and report it; do not re-run a trimmed version
 
 REPORT: every change made, the check's result, what you assumed, what you did not test
 ```

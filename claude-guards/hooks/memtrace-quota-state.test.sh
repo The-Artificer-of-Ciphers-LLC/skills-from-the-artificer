@@ -70,4 +70,41 @@ expect "clearBlocked -> not blocked" false "$(js 'console.log(q.isBlocked())')"
 expect "expired state -> probeDue false" false "$(echo '{"blocked":true,"until":1,"probeAfter":0}' >"$MEMTRACE_QUOTA_STATE"; js 'console.log(q.probeDue())')"
 expect "corrupt state fails open" false "$(echo 'garbage' >"$MEMTRACE_QUOTA_STATE"; js 'console.log(q.isBlocked())')"
 
+# availability() (issue #41): marker -> transcript -> MCP configuration -> unknown = available
+js 'q.clearBlocked()'
+export MEMTRACE_CLAUDE_JSON="$WORK/claude.json"; unset GSD_MEMTRACE_AVAILABLE
+av() { js "const a=q.availability({transcripts:[${1:-}],dirs:['$WORK/repo']});console.log(a.available+':'+a.reason+':'+a.source)"; }
+expect "no config file -> unknown -> available" "true:null:default" "$(av)"
+echo '{"mcpServers":{"other":{}}}' >"$MEMTRACE_CLAUDE_JSON"
+expect "configured nowhere -> not-installed" "false:not-installed:config" "$(av)"
+echo "{\"projects\":{\"$WORK/repo\":{\"mcpServers\":{\"memtrace\":{}}}}}" >"$MEMTRACE_CLAUDE_JSON"
+expect "local scope counts as configured" "true:null:default" "$(av)"
+echo '{"mcpServers":{}}' >"$MEMTRACE_CLAUDE_JSON"; mkdir -p "$WORK/repo"; echo '{"mcpServers":{"memtrace":{}}}' >"$WORK/repo/.mcp.json"
+expect "project .mcp.json counts as configured" "true:null:default" "$(av)"
+rm "$WORK/repo/.mcp.json"
+expect "GSD_MEMTRACE_AVAILABLE=1 overrides" "true:null:env" "$(GSD_MEMTRACE_AVAILABLE=1 av)"
+row() { # row <tool> <text> <is_error> [age ms]
+  node -e 'const [f,n,t,e,a]=process.argv.slice(1);const id="i"+Math.random();require("fs").appendFileSync(f,[
+    {type:"assistant",message:{content:[{type:"tool_use",id,name:n,input:{query:"select:mcp__memtrace__get_impact"}}]}},
+    {type:"user",timestamp:new Date(Date.now()-Number(a||0)).toISOString(),message:{content:[{type:"tool_result",tool_use_id:id,is_error:e==="1",content:[{type:"text",text:t}]}]}}
+  ].map(x=>JSON.stringify(x)).join("\n")+"\n")' "$WORK/t.jsonl" "$@"
+}
+T="'$WORK/t.jsonl'"
+row mcp__memtrace__find_code '{"symbols":[]}' 0
+expect "a working call beats a config that cannot see the server" "true:null:transcript" "$(av "$T")"
+row ToolSearch 'No matching deferred tools found' 0
+expect "ToolSearch finds no Memtrace tool -> absent" "false:absent:transcript" "$(av "$T")"
+row mcp__memtrace__get_impact 'MCP error -32001: Request timed out' 1
+expect "timeout -> unreachable" "false:unreachable:transcript" "$(av "$T")"
+row mcp__memtrace__get_impact '{"refused_because":"wait_budget_spent","retryable":true,"message":"graph lane busy"}' 0
+expect "graph lane busy is not an outage (keeps the last verdict)" "false:unreachable:transcript" "$(av "$T")"
+row mcp__memtrace__find_code '{"results":[1]}' 0
+expect "the last word wins: it answered again" "true:null:transcript" "$(av "$T")"
+row mcp__memtrace__find_code 'Error: missing required parameter repo_id' 1
+expect "a bad-arguments error is not an outage" "true:null:transcript" "$(av "$T")"
+rm "$WORK/t.jsonl"; row mcp__memtrace__get_impact 'MCP error -32000: Connection closed' 1 600000
+echo '{"mcpServers":{"memtrace":{}}}' >"$MEMTRACE_CLAUDE_JSON"
+expect "a 10-minute-old connection error has expired" "true:null:default" "$(av "$T")"
+expect "short success that mentions unreachable code is not a block" null "$(js 'console.log(q.blockReasonOf("{\"dead\":[],\"note\":\"request timed out branch\"}"))')"
+
 echo; echo "$((N-F))/$N passed"; [ "$F" -eq 0 ]

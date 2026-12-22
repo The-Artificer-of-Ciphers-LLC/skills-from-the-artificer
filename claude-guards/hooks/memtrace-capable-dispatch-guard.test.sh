@@ -26,6 +26,10 @@ mkdir -p "$CORE/.claude/worktrees"
 git -C "$CORE" worktree add -q "$WT" -b fixture-wt || exit 1
 export MEMTRACE_DISPATCH_GUARD_ROOT="$CORE"
 export MEMTRACE_QUOTA_STATE="$TMP/quota.json"  # absent = not blocked
+# Never read the real ~/.claude.json: a machine without Memtrace would (rightly) change the answers.
+export MEMTRACE_CLAUDE_JSON="$TMP/claude.json"
+echo '{"mcpServers":{"memtrace":{"command":"memtrace"}}}' >"$MEMTRACE_CLAUDE_JSON"
+unset GSD_MEMTRACE_AVAILABLE
 
 decision() { # decision <stdin-text>
   printf '%s' "$1" | node "$GUARD" 2>/dev/null | python3 -c 'import json,sys
@@ -73,6 +77,27 @@ if printf '%s' "$(payload haiku-scout $CORE)" | node "$GUARD" 2>/dev/null | grep
 node -e 'require("fs").writeFileSync(process.env.MEMTRACE_QUOTA_STATE, JSON.stringify({blocked:true,ts:Date.now(),until:Date.now()-1000}))'
 expect "expired block state -> deny" deny "$(payload sonnet-coder $CORE)"
 rm -f "$MEMTRACE_QUOTA_STATE"
+
+# Issue #41: Memtrace can be unusable with no quota marker at all. Each way must let the CodeGraph-only
+# agents through instead of demanding Memtrace tools nobody has.
+echo '{"mcpServers":{"codegraph":{"command":"codegraph"}}}' >"$MEMTRACE_CLAUDE_JSON"
+expect "Memtrace not installed -> allow" allow "$(payload sonnet-coder $CORE)"
+echo '{"mcpServers":{"memtrace":{"command":"memtrace"}}}' >"$MEMTRACE_CLAUDE_JSON"
+tr() { # tr <result text> <is_error>
+  node -e 'const [f,t,e]=process.argv.slice(1);require("fs").writeFileSync(f,[
+    {type:"assistant",message:{content:[{type:"tool_use",id:"m1",name:"mcp__memtrace__find_code",input:{}}]}},
+    {type:"user",timestamp:new Date().toISOString(),message:{content:[{type:"tool_result",tool_use_id:"m1",is_error:e==="1",content:[{type:"text",text:t}]}]}}
+  ].map(x=>JSON.stringify(x)).join("\n")+"\n")' "$TMP/t.jsonl" "$1" "$2"
+}
+tpayload() { printf '{"tool_name":"Agent","tool_input":{"subagent_type":"haiku-scout"},"cwd":"%s","transcript_path":"%s"}' "$CORE" "$TMP/t.jsonl"; }
+tr 'Error: No such tool available: mcp__memtrace__find_code' 1
+expect "configured but not connected (no such tool) -> allow" allow "$(tpayload)"
+tr 'MCP error -32000: Connection closed' 1
+expect "server error -> allow" allow "$(tpayload)"
+tr '{"error":"quota_exceeded","message":"Monthly query limit reached (1)","quota":{"blocked":true}}' 0
+expect "quota payload that arrived as a success, no marker -> allow" allow "$(tpayload)"
+tr '{"symbols":[]}' 0
+expect "Memtrace answered normally -> deny as before" deny "$(tpayload)"
 
 echo
 echo "memtrace-capable-dispatch-guard suite: $((N-F))/$N passed"

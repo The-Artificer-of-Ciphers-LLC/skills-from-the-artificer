@@ -112,8 +112,45 @@ then a hundred tool calls go by with nothing re-presenting it. A hook fires at t
 write.
 </artifact_contract>
 
+<memtrace_unavailable>
+**When Memtrace is unavailable, CodeGraph takes over. For which tool to use, this section outranks every
+"Memtrace is REQUIRED" and "use Memtrace first" in this command; every other rule and gate stays.** Falling back is
+the documented path, not a violation, and never a reason to stop, wait, or ask.
+
+**Memtrace is unavailable when any one of these is true.** Decide it once, at the start of the run:
+1. No `mcp__memtrace__*` tool can be loaded (one `ToolSearch` finds none), or a call returns `Unknown tool` /
+   `No such tool available`: it is not installed, or its server is not connected.
+2. A call fails to connect, times out, says the connection closed, or asks for sign-in, and one retry does the same.
+3. A call answers with a quota message, even inside a normal-looking result ("monthly quota", "daily limit",
+   `throttleMode`), or `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`.
+
+A **missing** quota file says nothing either way: it only means no quota error was recorded. An empty result, a
+stale index, or `graph lane busy` is **not** unavailability: work the ladder or wait as this command says. If
+Memtrace drops out part way, switch at that point and keep what you already have. After a cooldown's `until`
+passes, go back to Memtrace for the calls that need it.
+
+**Then use this instead, and carry on with the step:**
+
+| The step asks for | Use |
+|---|---|
+| `find_code`, `find_symbol`, `get_symbol_context`, `get_codebase_briefing` | `codegraph explore "<question>"`, `codegraph query <symbol>` |
+| `get_source_window` | `codegraph node -f <file> --offset <n> --limit <m>` |
+| `get_impact`, `preflight_check`, `detect_changes` | `codegraph impact <symbol>`, `codegraph callers <symbol>`, `codegraph affected <files>` |
+| `find_dead_code`, `find_cross_module_issues`, `find_code_review_issues` | `codegraph callers` on each changed symbol, plus `/code-review` on the diff |
+| `get_evolution`, `get_timeline`, `get_changes_since`, `get_cochange_context` | `git log --follow -p -- <file>`, `git log -L <start>,<end>:<file>`, `git blame`, `git log --name-only` |
+| `recall_decision`, `governing_rules`, `why_is_this_here`, `verify_intent` | `docs/adr/`, `CONTEXT.md`, `CONTRIBUTING.md`, and the issue and PR that introduced the code |
+| `get_api_topology`, `find_api_calls`, `find_api_endpoints` | `codegraph explore`, per repo |
+| `index_directory`, `watch_directory`, `list_indexed_repositories`, `repo_id` pinning, `/memtrace-skills:*` | Skip. Check `codegraph status` once; run `codegraph init` only if the repo has no index |
+| `fleet_*`, `record_external_episode`, `Registered: <id>` | Skip. Leave the `REGISTER-WITH-MEMTRACE` line out of agent briefs, and check an agent's report by re-running its key command |
+
+**Same bar.** Grep over source is still not evidence, and a missing check is still reported. Write
+`[MEMTRACE UNAVAILABLE - FALLBACK TO CODEGRAPH]`, the reason, and the CodeGraph or git command you ran wherever an
+artifact asks for Memtrace evidence. Label git and ADR findings as what they are. If the repo has neither tool,
+say so once and use the Read tool.
+</memtrace_unavailable>
+
 <memtrace_first>
-**Tool split (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. `~/.claude/state/memtrace-quota.json` exists ONLY while the quota is exhausted: a missing file means Memtrace is available (do not report it as an anomaly). If it exists and says `blocked` with a future `until`, never call Memtrace; use CodeGraph until that time.
+**Tool split (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If Memtrace is not installed, not connected, failing or out of quota, `<memtrace_unavailable>` applies: CodeGraph takes over.
 
 **Shell and lookup discipline (guard-enforced; every violation costs a denied call and a retry).**
 This is a Mac: the Bash tool runs **zsh 5.9 with BSD userland**, not bash/GNU. Write zsh the first time.
@@ -230,14 +267,14 @@ errors. If all four rungs genuinely fail, stop the Defect lane and ask the maint
 replace `get_impact` / `get_cochange_context` / `get_evolution` for the Blast radius, Coupled and
 Introduced-by sections.
 
-**Environment fallback.** If the Memtrace MCP tools are not available at all (calls fail with `Unknown tool`), the run enters **Fallback Mode** instead of stalling:
+**Fallback Mode.** When `<memtrace_unavailable>` applies, the run continues on CodeGraph instead of stalling:
 
-1. **No pinning.** Skip `repo_id` pinning; rely on the current worktree's context and CodeGraph. Leave `memtrace_repo_id` null in `00-run.json` and put the reason in `memtrace_binding_note`.
-2. **Evidence.** CodeGraph (`codegraph_explore`) is the primary evidence source.
-3. **Artifacts.** In the diagnosis artifact's "Memtrace calls made" section, write `[MEMTRACE UNAVAILABLE - FALLBACK TO CODEGRAPH]` followed by the CodeGraph queries used.
-4. **Same bar.** Fallback Mode lowers no standard: never apply `confirmed-bug` on a bare grep; require structural evidence from CodeGraph. This is a different case from an `unavailable` result on a single Cortex tool (see below), which still means that check did not run.
+1. **No pinning, no freshness gate, no Cortex seed check.** Leave `memtrace_repo_id` null in `00-run.json` and put the reason in `memtrace_binding_note`.
+2. **Evidence.** CodeGraph is the primary evidence source; git supplies the "Introduced by" and "Coupled" sections.
+3. **Artifacts.** In "Memtrace calls made", write `[MEMTRACE UNAVAILABLE - FALLBACK TO CODEGRAPH]` followed by the CodeGraph queries used.
+4. **Same bar.** Never apply `confirmed-bug` on a bare grep; structural evidence from CodeGraph is enough here. The "stop the Defect lane and ask" rule above is for a Memtrace that answers but cannot see the branch, not for this. An `unavailable` from a single Cortex tool is different again: that one check did not run (see below).
 
-**For the heavy-hit lookups above, Memtrace is the first stop — before Read/Grep/Glob/find.** A
+**For the heavy-hit lookups above, while Memtrace is available, it is the first stop — before Read/Grep/Glob/find.** A
 Memtrace call returns exact `file:start_line:end_line` in one round-trip and gives you the
 graph (callers, blast radius, history) that grep cannot. Fall back to Read/Grep only for
 config/prose files, file-inventory questions, paths outside every indexed repo, or reading
@@ -499,6 +536,9 @@ self-approval of your own work.
 </label_vocab>
 
 <agent_contract>
+**While Memtrace is unavailable** (`<memtrace_unavailable>`) leave out the `REGISTER-WITH-MEMTRACE` line, every
+`fleet_*` call and the episode check below; the rest of the contract stands.
+
 **Every subagent this command spawns runs under the agent contract.** Paste
 `/Users/trekkie/projects/skills-from-the-artificer/claude-guards/agent-contract.md` VERBATIM at the top
 of the brief (fill the `REGISTER-WITH-MEMTRACE: source_id=<kind>-<N> repo_id=<pinned>` line; nothing else
@@ -1098,7 +1138,8 @@ the script is missing or errors, HALT and surface it; never fall back to an unqu
 For a batch, spawn one diagnosis agent per defect, **at most 3 at once** (the Memtrace graph lane is
 single-flight per store; seven concurrent agents produced `graph lane busy` refusals and an agent that
 stopped with no diagnosis). Start the next agent as one finishes. Every brief MUST carry these
-verbatim, because a fresh agent knows none of it:
+verbatim, because a fresh agent knows none of it (while Memtrace is unavailable, replace the Memtrace items with
+the table from `<memtrace_unavailable>`):
 - the shell rules from `<memtrace_first>` "Shell and lookup discipline" (zsh on a Mac; quote globs;
   `(N)`; no heredoc/`python3 -` file generation; `Write`/`Edit` for files; CodeGraph CLI for code);
 - the lane rules: Memtrace heavy calls one per turn, never batched; on `graph lane busy` wait ~30s
@@ -1267,7 +1308,7 @@ Lens A (monolith) vs Lens B (environment plugin) → <recommendation + why>
   `<artifact_contract>` denies an *outward write* until its file exists. A denial is never a
   request for human input — write the file and continue. **`90-summary.md` disarms the run**; leave
   it unwritten and the repo stays gated.
-- **Graph-first, always** (CodeGraph for lookups and reads, Memtrace for heavy hits, CodeGraph only during a Memtrace quota cooldown). Diagnose with the graph; grep is the documented fallback, not the
+- **Graph-first, always** (CodeGraph for lookups and reads, Memtrace for heavy hits, CodeGraph for all of it while Memtrace is unavailable). Diagnose with the graph; grep is the documented fallback, not the
   default. Zero results → reindex/confirm scope, don't grep-guess a `confirmed-bug`. The
   **"Memtrace calls made"** section of each diagnosis is where that shows.
 - **Disposition-always.** Every in-scope issue ends in a recorded on-tracker state (comment +

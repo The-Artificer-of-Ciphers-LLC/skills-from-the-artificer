@@ -49,7 +49,7 @@ Check this list first. It wins over the table below.
 
 Synthesis across reports, the next step, and anything said to the user stay in the main conversation.
 
-**Tool split where both are installed (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`, never call Memtrace; use CodeGraph until that time.
+**Tool split where both are installed (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. **When Memtrace is unavailable, CodeGraph takes its place.** That means not installed, not connected, failing twice, or out of quota (a quota message in a result, or `~/.claude/state/memtrace-quota.json` with a future `until`; a missing file proves nothing). Take history from git and decisions from the repo's own docs, say so, and keep going.
 
 If a whole session is bounded coding, tell the user once that starting it on Sonnet costs less than Opus directing Sonnet. Do not suggest switching mid-session: the new model re-reads the conversation without the cache.
 
