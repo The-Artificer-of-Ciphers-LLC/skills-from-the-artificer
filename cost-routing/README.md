@@ -1,15 +1,15 @@
 # cost-routing
 
-A top-level dispatcher skill for Claude Code that classifies every incoming request into **scout**, **coder**, or **architect** tiers BEFORE any tool call — and routes the work to the cheapest model that can complete it correctly.
+A dispatcher skill for Claude Code that classifies a request into **scout**, **coder**, or **architect** tiers before the first tool call, and routes the work to the model that is strongest for its cost. Tuned for Opus 5.6, Sonnet 5.6 and Haiku 5.5; the evidence behind the rules is in [`docs/research/claude-5-6-model-routing.md`](../docs/research/claude-5-6-model-routing.md).
 
-> **Companion to `cost-tier-routing` in this repo.** That skill is the *enforcement* form (a terse "don't do X" rule). This one is the *orchestrator* form: classifier + dispatch templates + PreToolUse warning hook. They share trigger keywords; pick one or install both (they don't conflict — only this one registers the hook).
+> **Orchestrator form:** classifier + dispatch templates + PreToolUse reminder hook.
 
 ## What you get
 
-- **Classifier** (SKILL.md): a four-step decision tree that triggers on every Read / Grep / Glob / Edit / Write / "where is" / "list files" / "refactor" / "test for" request.
-- **Dispatch templates** (PROMPTS.md): canonical briefs for haiku-scout, sonnet-coder, and architect dispatches. Fill in the bracketed fields and go.
-- **Worked examples** (EXAMPLES.md): 15 request → tier mappings, including the boundary cases that get misclassified (multi-file search, ambiguous bug, "small" edit that hides a design question).
-- **PreToolUse hook** (`hooks/pre-tool-use-cost-check.sh`): warns when Read / Grep / Glob fires in the main context. Soft warn by default; upgrade to hard deny with `COST_ROUTING_BLOCK=1`.
+- **Classifier** (SKILL.md): a six-question decision list, the retry-and-escalate rule, and when to skip dispatching.
+- **Dispatch templates** (PROMPTS.md): briefs for scout, coder, architect and diagnosis dispatches. Fill in the bracketed fields and go.
+- **Worked examples** (EXAMPLES.md): request → tier mappings, including the boundary cases that get misclassified (multi-file search, ambiguous bug, "small" edit that hides a design question, a coder that came back wrong).
+- **PreToolUse hook** (`hooks/pre-tool-use-cost-check.sh`): after three lookups for one prompt in the main conversation, asks Claude once whether the rest belongs with a scout. Ignores subagents. `COST_ROUTING_BLOCK=1` turns it into a deny.
 
 ## Install
 
@@ -20,10 +20,10 @@ Three steps. Do all three.
 ```bash
 mkdir -p ~/.claude/skills/cost-routing
 cp -r cost-routing/* ~/.claude/skills/cost-routing/
-chmod +x ~/.claude/skills/cost-routing/hooks/pre-tool-use-cost-check.sh
+chmod +x ~/.claude/skills/cost-routing/hooks/*.sh
 ```
 
-The skill now appears in your active skill list and will route on the trigger keywords in its description.
+The `haiku-scout`, `haiku-importer` and `sonnet-coder` agents come from `cost-tier-routing/agents/`. They are optional here: without them the templates use `general-purpose` with an explicit `model:`.
 
 ### 2. Register the PreToolUse hook in `~/.claude/settings.json`
 
@@ -34,7 +34,7 @@ Merge this entry into your existing `hooks.PreToolUse` array. **Do not overwrite
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Read|Grep|Glob",
+        "matcher": "Read|Grep|Glob|Bash",
         "hooks": [
           {
             "type": "command",
@@ -47,36 +47,32 @@ Merge this entry into your existing `hooks.PreToolUse` array. **Do not overwrite
 }
 ```
 
-If a matcher with exactly `"Read|Grep|Glob"` already exists in your settings, append the new `command` object to its existing `hooks` array instead of creating a duplicate matcher entry.
+**Upgrading from an earlier version?** Your entry says `"Read|Grep|Glob"`. Change it to `"Read|Grep|Glob|Bash"`. Current Claude Code on macOS and Linux has no `Grep` or `Glob` tool by default and searches through Bash, so the old matcher misses every search. The hook ignores Bash commands that are not lookups.
 
 ### 3. Verify
 
-Open a fresh Claude Code session and run any Read. You should see `cost-routing: Read invoked in main context...` on stderr. The call still proceeds — the hook is advisory by default.
+```bash
+bash ~/.claude/skills/cost-routing/hooks/pre-tool-use-cost-check.test.sh
+```
+
+The reminder goes into Claude's context, not your terminal, so you will not see a line on screen when it fires.
 
 ## Routing table
 
 | Tier          | Model  | Owns                                       |
 | ------------- | ------ | ------------------------------------------ |
-| **scout**     | haiku  | Read-only lookup, search, location         |
-| **coder**     | sonnet | Bounded code changes at known locations    |
-| **architect** | opus   | Ambiguous spec, tradeoff analysis, design  |
+| **scout**     | haiku  | Repo-wide search, bulk reading, named commands, data transforms, edits with an exact rule and a check |
+| **coder**     | sonnet | Settled changes that span files or need an edit-and-test loop |
+| **architect** | opus   | Unknown causes, design, visual and spatial work, code review |
 
 ## Tuning the hook
 
 | Goal                                           | How                                                         |
 | ---------------------------------------------- | ----------------------------------------------------------- |
-| Hard-block top-level Read / Grep / Glob        | `export COST_ROUTING_BLOCK=1` in your shell rc              |
-| Silence the warning for one legit Read         | `export COST_ROUTING_BYPASS=1` for the session              |
+| Change how many lookups are free per prompt    | `export COST_ROUTING_FREE_LOOKUPS=5` (default 3)            |
+| Deny every lookup in the main conversation     | `export COST_ROUTING_BLOCK=1`. This also stops the read before an edit |
+| Silence the hook                               | `export COST_ROUTING_BYPASS=1` for the session              |
 | Disable entirely                               | Remove the matcher entry from `~/.claude/settings.json`     |
-
-## Coexistence with `cost-tier-routing`
-
-Both skills can be installed simultaneously. They share trigger keywords; whichever activates first, the rules are aligned. The differences:
-
-- **`cost-tier-routing`** — rules-only, terse, built for repeated reinforcement. Tells you what NOT to do (don't Read on opus, dispatch instead).
-- **`cost-routing`** — orchestration-first: classifier + dispatch templates + hook. More material to read, but it covers the full workflow including the "how do I phrase the dispatch" gap and the enforcement bit (the hook).
-
-If you only want one: `cost-tier-routing` for minimal footprint, `cost-routing` for the full kit. If you want both: they don't conflict; the hook only registers from `cost-routing`.
 
 ## Uninstall
 
@@ -84,7 +80,7 @@ If you only want one: `cost-tier-routing` for minimal footprint, `cost-routing` 
 rm -rf ~/.claude/skills/cost-routing
 ```
 
-Then remove the hook entry from `~/.claude/settings.json` — delete just the `command` object whose path ends in `cost-routing/hooks/pre-tool-use-cost-check.sh`. Leave any other hooks under the same `Read|Grep|Glob` matcher intact.
+Then remove the hook entry from `~/.claude/settings.json` — delete just the `command` object whose path ends in `cost-routing/hooks/pre-tool-use-cost-check.sh`. Leave any other hooks under the same matcher intact.
 
 ## License
 

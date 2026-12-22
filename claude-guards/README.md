@@ -86,7 +86,7 @@ stops denying is worse than no hook:
 ```bash
 cd ~/.claude/hooks
 ./memtrace-first-guard.test.sh      # 199 cases
-./tier-guard.test.sh                #  54 cases (also covers agent-dispatch-guard)
+./tier-guard.test.sh                #  67 cases (also covers agent-dispatch-guard)
 ./measure-dont-infer-guard.test.sh  #  66 cases
 ```
 
@@ -117,6 +117,33 @@ State file `~/.claude/state/memtrace-quota.json` (override `MEMTRACE_QUOTA_STATE
 
 Tests: `memtrace-quota-state.test.sh`, `memtrace-quota-gate.test.sh`,
 `guard-denial-breaker.test.sh`.
+
+## tier-guard.cjs
+
+Runs on `Write`, `Edit` and `MultiEdit` in an Opus main conversation, and only on code files.
+Small edits stay on Opus, because at half the price a Sonnet handoff costs more than it
+saves. Larger settled changes go to `sonnet-coder`.
+
+| Call on a code file | Result |
+|---|---|
+| Edit up to 25 lines **and** 2,000 characters, first five in a prompt | Allow |
+| A sixth small edit in the same prompt | Deny: batch the rest into one dispatch |
+| Edit over either size limit | Deny |
+| `Write` | Deny: a whole file is always code generation |
+| Anything inside a subagent, or on Sonnet, Haiku or Fable | Allow |
+| Model cannot be determined | Same limits as Opus |
+
+| Environment variable | Default | Effect |
+|---|---|---|
+| `GSD_TIER_GUARD=off` | | Disable the guard. |
+| `GSD_TIER_GUARD_MAX_LINES` | 25 | Lines allowed per edit. |
+| `GSD_TIER_GUARD_MAX_CHARS` | 2000 | Characters allowed per edit. |
+| `GSD_TIER_GUARD_FREE_EDITS` | 5 | Small edits allowed per prompt (per session where the runtime sends no `prompt_id`). |
+| `GSD_TIER_GUARD_UNKNOWN` | enforce | `warn` or `off` when the model cannot be determined. |
+
+Until December 2026 the limits were 3 lines, 240 characters and five edits per session. The
+reasoning for the new ones is in
+[`docs/research/claude-5-6-model-routing.md`](../docs/research/claude-5-6-model-routing.md#when-a-handoff-pays).
 
 ## agent-dispatch-guard.cjs
 
