@@ -4,7 +4,7 @@
 
 Turns the blocking steps of a workflow directive into **preconditions**: each step writes a file,
 and the next action is denied until that file exists. Ships a config-driven PreToolUse hook, two
-example contracts, and a 69-case behavioral test suite.
+example contracts, and an 81-case behavioral test suite. Runs in Claude Code, Codex and Antigravity.
 
 Full rationale, contract schema, and design guidance: [`SKILL.md`](SKILL.md).
 
@@ -16,7 +16,7 @@ artifact-gates/
 ├── hooks/artifact-gate.cjs       the engine (Node, no dependencies)
 ├── contracts/minimal.json        starter: one family, design → tests → review
 ├── contracts/full-example.json   three families, incl. contents-checked merge policy
-└── test/gate-test.sh             58 behavioral cases against the real hook
+└── test/gate-test.sh             81 behavioral cases against the real hook
 ```
 
 ## Install
@@ -26,7 +26,8 @@ Three steps. The skill alone is inert — the hook is what enforces anything.
 ### 1. Install the skill
 
 ```bash
-npx skills add The-Artificer-of-Ciphers-LLC/skills-from-the-artificer -g --skill artifact-gates
+npx skills add The-Artificer-of-Ciphers-LLC/skills-from-the-artificer -g --skill artifact-gates \
+  -a claude-code -a codex -a antigravity
 ```
 
 Or manually:
@@ -43,7 +44,9 @@ mkdir -p ~/.claude/hooks
 cp hooks/artifact-gate.cjs ~/.claude/hooks/
 ```
 
-### 3. Register it in `settings.json`
+### 3. Register it
+
+#### Claude Code: `settings.json`
 
 Both matchers are required — one gates file edits, the other gates commands. Use
 `~/.claude/settings.json` for all projects, or `<repo>/.claude/settings.json` for one.
@@ -70,6 +73,42 @@ Both matchers are required — one gates file edits, the other gates commands. U
 > because a hook that silently does nothing is the one failure this whole tool exists to prevent.
 
 Restart Claude Code.
+
+#### Codex: `~/.codex/hooks.json`, or `.codex/hooks.json` in one repo
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(apply_patch|Bash)$",
+        "hooks": [{ "type": "command", "command": "node \"$HOME/.claude/hooks/artifact-gate.cjs\"" }]
+      }
+    ]
+  }
+}
+```
+
+Then open `/hooks` in Codex and trust it. Codex skips a new or edited hook until you do. Edits arrive as patches, and
+one patch can touch several files; the gate checks each of them.
+
+#### Antigravity: `~/.gemini/config/hooks.json`, or `.agents/hooks.json` in one repo
+
+```json
+{
+  "artifact-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|run_command",
+        "hooks": [{ "command": "node \"$HOME/.claude/hooks/artifact-gate.cjs\"" }]
+      }
+    ]
+  }
+}
+```
+
+The Codex and Antigravity formats are tested here with the payloads in each tool's documentation, not in a live
+session. Trigger a gate once on purpose before you rely on it.
 
 ### 4. Adopt it in a repo
 
@@ -100,7 +139,7 @@ Run the suite against the shipped engine — it uses a throwaway git repo and to
 bash test/gate-test.sh
 ```
 
-Expect `PASS=58 FAIL=0`. Then confirm the hook is actually wired into *your* session by arming a
+Expect `PASS=81 FAIL=0`. Then confirm the hook is actually wired into *your* session by arming a
 family and trying a gated edit — a hook registered with a wrong path fails open silently, and it
 looks exactly like a hook that is working and has nothing to complain about.
 

@@ -40,6 +40,17 @@
  *   The contract file itself is always exempt, so you can always fix it.
  * - Armed family, missing artifact                -> DENY. This is the job.
  *
+ * ## Which tools it runs in
+ *
+ * Claude Code, Codex and Antigravity describe the same action differently, so the
+ * payload is normalised first and the answer goes back in the caller's own shape:
+ *
+ *   Claude Code   tool_name Edit|Write|NotebookEdit + tool_input.file_path; Bash
+ *   Codex         tool_name apply_patch, with the patch text in tool_input.command
+ *                 (one patch can touch several files); Bash
+ *   Antigravity   toolCall.name edit_file|write_file + args.Path; run_command +
+ *                 args.CommandLine. Denies with {"decision":"deny","reason":...}
+ *
  * Human escape: `ARTIFACT_GATE_OVERRIDE=1` as a command prefix or an env var.
  * Logged to `.artifact-gate-override.log` at the repo root.
  */
@@ -50,7 +61,7 @@ const { execFileSync } = require('node:child_process');
 
 const CONFIG_NAME = '.artifact-gate.json';
 const OVERRIDE = 'ARTIFACT_GATE_OVERRIDE';
-const DEFAULT_EXEMPT = ['^\\.claude/'];
+const DEFAULT_EXEMPT = ['^\\.(claude|codex|agents|gemini)/'];
 
 // ── harness I/O ─────────────────────────────────────────────────────────────
 function readStdin() {
@@ -60,14 +71,39 @@ function readStdin() {
 let payload = {};
 try { payload = JSON.parse(readStdin() || '{}'); } catch { payload = {}; }
 
-const toolName = String(payload.tool_name || '');
-const input = payload.tool_input || {};
-const cwd = String(payload.cwd || process.cwd());
-const command = String(input.command || '');
+const call = payload.toolCall && typeof payload.toolCall === 'object' ? payload.toolCall : null;
+const antigravity = !!call;
+const toolName = String((antigravity ? call.name : payload.tool_name) || '');
+const input = (antigravity ? call.args : payload.tool_input) || {};
+const cwd = String(payload.cwd || (Array.isArray(payload.workspacePaths) && payload.workspacePaths[0]) || process.cwd());
 
-function allow() { process.exit(0); }
+const isEdit = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch', 'edit_file', 'write_file'].includes(toolName);
+const isBash = toolName === 'Bash' || toolName === 'run_command';
+// A patch is file content, not a command: it must never satisfy a command regex or the override.
+const command = isBash ? String((antigravity ? input.CommandLine : input.command) || '') : '';
+
+/** Every file this action writes. Only a Codex patch can name more than one. */
+function editTargets() {
+  if (!isEdit) return [];
+  if (toolName === 'apply_patch') {
+    return [...String(input.command || input.input || '').matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$/gm)]
+      .map((m) => path.resolve(cwd, m[1]));
+  }
+  const p = String(input.file_path || input.notebook_path || input.Path || '');
+  return p ? [p] : [];
+}
+const targets = editTargets();
+
+function allow() {
+  if (antigravity) process.stdout.write('{}');
+  process.exit(0);
+}
 
 function deny(reason) {
+  if (antigravity) {
+    process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
+    process.exit(0);
+  }
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -84,8 +120,6 @@ function git(args) {
   } catch { return ''; }
 }
 
-const isEdit = toolName === 'Edit' || toolName === 'Write' || toolName === 'NotebookEdit';
-const isBash = toolName === 'Bash';
 if (!isEdit && !isBash) allow();
 
 // ── human escape, logged ────────────────────────────────────────────────────
@@ -95,7 +129,7 @@ if (new RegExp(`${OVERRIDE}=1`).test(command) || process.env[OVERRIDE] === '1') 
     if (root) {
       fs.appendFileSync(
         path.join(root, '.artifact-gate-override.log'),
-        `${new Date().toISOString()}  ${toolName} ${(command || input.file_path || '').slice(0, 200)}\n`,
+        `${new Date().toISOString()}  ${toolName} ${(command || targets.join(' ')).slice(0, 200)}\n`,
       );
     }
   } catch { /* logging is best-effort */ }
@@ -167,11 +201,10 @@ function globToRe(glob) {
 
 // ── config ──────────────────────────────────────────────────────────────────
 const rawConfig = readJson(configPath);
-const targetPath = String(input.file_path || '');
-const rel = repoRelative(targetPath);
+const rels = targets.map(repoRelative).filter(Boolean);
 
 // The contract file must stay editable or a typo in it is unrecoverable.
-if (isEdit && rel === CONFIG_NAME) allow();
+if (isEdit && rels.length && rels.every((r) => r === CONFIG_NAME)) allow();
 
 if (!rawConfig || !Array.isArray(rawConfig.families)) {
   deny(
@@ -284,10 +317,11 @@ for (const fam of rawConfig.families) {
 
     // -- does this gate apply to the action in hand? -------------------------
     if (gate.on === 'edit') {
-      if (!isEdit || !rel || isExempt(rel)) continue;
+      if (!isEdit) continue;
       const pats = gate.paths || [];
-      if (!pats.some((p) => globToRe(p).test(rel))) continue;
-      vars.path = rel;
+      const hit = rels.find((r) => !isExempt(r) && pats.some((p) => globToRe(p).test(r)));
+      if (!hit) continue;
+      vars.path = hit;
     } else if (gate.on === 'bash') {
       if (!isBash) continue;
       if (!gate.match || !new RegExp(gate.match).test(command)) continue;
