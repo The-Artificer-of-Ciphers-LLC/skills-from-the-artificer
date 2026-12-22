@@ -47,6 +47,10 @@ regardless of whether the agent remembers reading them.
    `gsd-pgrep-waiter-guard.sh`, `gsd-bench-pin-guard.sh`, and `gsd-test-single-flight-guard.sh` each
    close one verified instance of this.
 
+One script is housekeeping, not a guard: `gsd-test-merged-cleanup.cjs` (SessionStart and Stop) deletes the test runs,
+worktree and local branch of a PR once it is merged. It deletes, so read "Cleaning up after a merge" in `README.md` and do
+its dry run before registering it.
+
 ## Read this before installing
 
 **None of this is generic.** Every script assumes gsd-core's specific toolchain: a remote dockerized

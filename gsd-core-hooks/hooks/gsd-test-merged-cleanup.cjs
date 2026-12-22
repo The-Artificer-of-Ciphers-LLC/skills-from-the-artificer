@@ -19,8 +19,9 @@
  * Duties of `sweep`, in order, each isolated so one failure never stops the rest:
  *   1. merged-run cleanup (runs, index records, dumps of merged PRs)
  *   2. mergedWorktrees: remove .claude/worktrees/* of merged PRs, only when HEAD
- *      is the merged head or its ancestor, the tree is clean (node_modules aside)
- *      and no process has its cwd inside
+ *      is the merged head or its ancestor, the tree is clean (node_modules aside),
+ *      it is not locked, it was added before the merge and no process has its cwd
+ *      inside
  *   3. ghRunLogs: delete ~/.cache/gh run-log-*.zip older than 7 days
  *   4. oldFailureDumps: delete wrapper-failures/*.log older than 7 days that no
  *      run-index record names
@@ -31,6 +32,11 @@
  * no index record (made before this hook existed) are never touched. A record
  * newer than the last merge is kept, so a reused branch name cannot lose a new
  * PR's runs.
+ *
+ * Scope: only a gsd-core checkout. GSD_CLEANUP_REPO_ROOT names one outright;
+ * otherwise it is the main checkout behind the current directory, or behind this
+ * file when it is installed in <gsd-core>/.claude/hooks/, and only if one of its
+ * remotes is gsd-core. With no such checkout `sweep` deletes and writes nothing.
  *
  * Usage: gsd-test-merged-cleanup.cjs [trigger|sweep] [--force] [--dry-run]
  */
@@ -115,8 +121,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const OID_RE = /^[0-9a-f]{40}$/;
 const GC_AUTO_THRESHOLD = 6700;
 
+// Same test as the sibling guards: is one of the remotes [owner]/gsd-core?
+const GSD_CORE_REMOTE_RE = /[:/]gsd-core(\.git)?\/?\s/i;
+
+// The main checkout that `dir` belongs to (also from inside a linked worktree), or null.
+function mainCheckout(dir) {
+  const r = git(dir, ['rev-parse', '--git-common-dir']);
+  if (!r.ok) return null;
+  const common = path.resolve(dir, r.out.trim());
+  return path.basename(common) === '.git' ? path.dirname(common) : null;
+}
+
+// The gsd-core checkout to clean, or null when there is none: then nothing is touched.
 function repoRootDir() {
-  return process.env.GSD_CLEANUP_REPO_ROOT || '/Users/trekkie/projects/gsd-core';
+  if (process.env.GSD_CLEANUP_REPO_ROOT) return process.env.GSD_CLEANUP_REPO_ROOT;
+  for (const dir of [process.cwd(), __dirname]) {
+    const root = mainCheckout(dir);
+    if (root && GSD_CORE_REMOTE_RE.test(git(root, ['remote', '-v']).out)) return root;
+  }
+  return null;
 }
 
 function ghRepoName() {
@@ -147,6 +170,7 @@ function parseWorktrees(porcelain) {
       else if (line.startsWith('HEAD ')) wt.head = line.slice('HEAD '.length);
       else if (line.startsWith('branch refs/heads/')) wt.branch = line.slice('branch refs/heads/'.length);
       else if (line === 'detached') wt.detached = true;
+      else if (line === 'locked' || line.startsWith('locked ')) wt.locked = true;
     }
     if (wt.path) out.push(wt);
   }
@@ -160,8 +184,15 @@ function processCwds() {
   return r.stdout.split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
 }
 
+// When the worktree was added (git writes this file once, then), or 0 when unknown.
+function worktreeAddedAt(wtPath) {
+  const r = git(wtPath, ['rev-parse', '--git-dir']);
+  try { return fs.statSync(path.join(path.resolve(wtPath, r.out.trim()), 'commondir')).mtimeMs; } catch { return 0; }
+}
+
 function mergedWorktrees(repoRoot = repoRootDir(), { dryRun = false } = {}) {
   const res = { considered: 0, removed: 0, kept: 0 };
+  if (!repoRoot) return res;
   const listed = git(repoRoot, ['worktree', 'list', '--porcelain']);
   if (!listed.ok) throw new Error(`worktree list failed: ${listed.err}`);
   let realRoot;
@@ -177,15 +208,20 @@ function mergedWorktrees(repoRoot = repoRootDir(), { dryRun = false } = {}) {
   for (const w of wts) {
     res.considered++;
     const keep = (why) => { res.kept++; log(`keep worktree ${w.path} branch=${w.branch}: ${why}`); };
+    // git refuses to remove a locked worktree, but only after its node_modules link is gone.
+    if (w.locked) { keep('locked'); continue; }
     let prs;
     try { prs = mergedPrs(ghRepoName(), w.branch); } catch (e) { keep(e.message); continue; }
     if (prs.length === 0) { keep('no merged PR'); continue; }
     const head = git(w.path, ['rev-parse', 'HEAD']);
     if (!head.ok) { keep(`rev-parse failed: ${head.err}`); continue; }
     const headSha = head.out.trim();
+    const addedAt = worktreeAddedAt(w.path);
     let proven = null;
     let unknown = null;
     for (const pr of prs) {
+      // Same rule as the run records: a branch name used again after the merge is new work.
+      if (addedAt > pr.t) { unknown = `added after #${pr.number} merged`; continue; }
       if (!OID_RE.test(pr.oid)) continue;
       if (headSha === pr.oid) { proven = pr; break; }
       if (!git(repoRoot, ['cat-file', '-e', `${pr.oid}^{commit}`]).ok) {
@@ -281,6 +317,7 @@ function oldFailureDumps({ dryRun = false, dir = stateDir(), now = Date.now() } 
 }
 
 function gitGcAuto(repoRoot = repoRootDir(), threshold = GC_AUTO_THRESHOLD, { dryRun = false } = {}) {
+  if (!repoRoot) return { count: 0, ran: false };
   const c = git(repoRoot, ['count-objects', '-v']);
   if (!c.ok) throw new Error(`count-objects failed: ${c.err}`);
   const m = /^count:\s*(\d+)\s*$/m.exec(c.out);
@@ -326,6 +363,8 @@ function releaseLock(lockPath) {
 }
 
 function sweep({ force = false, dryRun = false, dir = stateDir() } = {}) {
+  const repoRoot = repoRootDir();
+  if (!repoRoot) return { skipped: 'no gsd-core checkout' };
   fs.mkdirSync(dir, { recursive: true });
   const lockPath = path.join(dir, 'merged-cleanup.lock');
   if (!acquireLock(lockPath)) {
@@ -388,7 +427,6 @@ function sweep({ force = false, dryRun = false, dir = stateDir() } = {}) {
         return { error: String(e && e.message) };
       }
     };
-    const repoRoot = repoRootDir();
     const worktrees = step('mergedWorktrees', () => mergedWorktrees(repoRoot, { dryRun }));
     const runLogs = step('ghRunLogs', () => ghRunLogs({ dryRun }));
     const failureDumps = step('oldFailureDumps', () => oldFailureDumps({ dryRun, dir }));
