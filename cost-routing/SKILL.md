@@ -1,60 +1,73 @@
 ---
 name: cost-routing
-description: Top-level dispatcher that classifies every incoming request into scout / coder / architect tiers BEFORE any tool call. Routes Read, Grep, Glob, file-search, symbol-lookup, "where is X", and "list files matching Y" to haiku-scout. Routes known-location Edit, Write, multi-file refactor, test authoring, and bounded code changes to sonnet-coder. Reserves the main opus context for ambiguous design questions, ADRs, and tradeoff analysis. Use whenever a request lands in the main context and might involve file IO, code search, code edits, or design reasoning — which is almost every turn.
+description: Classifies a request into scout / coder / architect tiers before the first tool call and dispatches it to the model that is strongest for its cost. Haiku scouts take repo-wide searches and listings, bulk reading, data transforms and rule-based repo-wide edits. Sonnet coders take known-location edits, multi-file refactors, test authoring and bug fixes with a known cause. Opus takes unknown root causes, design questions, ADRs, tradeoffs, visual or spatial work and code review. Use when a request lands in the main conversation and involves searching, reading several files, changing code, diagnosing a failure, or design.
 ---
 
 # Cost Routing
 
-The main context runs on opus. Every Read, Grep, Glob, and Edit invoked at this tier bills at opus rates. Most operations don't need opus reasoning — they need a model that can run a command and report a result. This skill is the dispatch gate that stops opus from doing work haiku or sonnet would complete just as correctly for a fraction of the cost.
+Decide who does the work before starting it. Per token, Sonnet 5.6 costs half of Opus 5.6, and Haiku 5.5 costs a fortieth (an eighth once its prompt passes 100K tokens). Haiku is where the saving is. Sonnet gets coding because it implements well, not because it is cheap, and Opus gets the problems where a wrong first attempt costs more than the model.
 
 ## The three tiers
 
-| Tier          | Model  | Owns                                       | Example requests                                                                                       |
-| ------------- | ------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| **scout**     | haiku  | Read-only lookup, search, location         | "Where is `Foo` defined?", "List files matching `*.test.ts`", "Count LOC in `src/`", "Read X and report Y" |
-| **coder**     | sonnet | Bounded code changes at known locations    | "Add a test for `parseDate`", "Refactor `auth.ts` to use the new client", "Rename `A` → `B` repo-wide"  |
-| **architect** | opus   | Ambiguous spec, tradeoff analysis, design  | "Should we use Redux or Zustand?", "Draft an ADR for the auth rewrite", "Why is this architecture failing?" |
+| Tier          | Model  | Owns                                                                 | Example requests |
+| ------------- | ------ | -------------------------------------------------------------------- | ---------------- |
+| **scout**     | haiku  | Repo-wide search, bulk reading, named commands, data transforms, edits with an exact rule and a check | "List every caller of `Foo` and what it passes", "Run the full test suite and list failures", "Convert this CSV", "Rename `A` → `B` repo-wide" |
+| **coder**     | sonnet | Settled changes that span files or need an edit-and-test loop        | "Add a test for `parseDate`", "Refactor `auth.ts` to use the new client", "Fix the off-by-one at `page.ts:42`" |
+| **architect** | opus   | Unknown causes, design, visual and spatial work, code review         | "Why are customers double-charged?", "Redux or Zustand?", "Build this screen from the mockup", "Review this auth diff" |
 
-## The dispatch decision (run this first, every turn)
+Scout work goes to the `haiku-scout` agent, or to `haiku-importer` when it changes files. Coder work goes to `sonnet-coder`. All dispatches run at `medium` effort unless a rule below says otherwise.
 
-Before reaching for any tool, run this classifier against the incoming request:
+## The dispatch decision
 
-1. **Is the work entirely read / search / location?** → **scout**. Dispatch `haiku-scout`. Never call Read / Grep / Glob in the main context.
-2. **Is the change scope AND the design already decided?** → **coder**. Dispatch `sonnet-coder` with a precise brief.
-3. **Is the user asking "should we", "why", "what are the tradeoffs", "design X"?** → **architect**. Stay in-context (you ARE opus) or dispatch with `model: "opus"`.
-4. **Mixed?** → split. Scout first to gather facts, then re-classify the next step. Never bundle scout work into an architect dispatch.
+Run this against the request before the first tool call:
 
-**Tool split (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`, never call Memtrace; use CodeGraph until that time.
+1. **Is it small?** One search, read or command that brings back less than about 200 lines, or an edit of a few lines in an open file → do it here.
+2. **Is it all lookup, a data transform, or an edit with an exact rule and a command that proves it?** → **scout**.
+3. **Is something failing and nobody knows why?** → **architect**, following the trail itself. Only bulky side jobs (long logs, a noisy test run) go to a scout. Once the cause is known, a fix of a few lines stays here and a larger one is coder work.
+4. **Is the change and the design settled?** → **coder**, with a precise brief.
+5. **Is it "should we", "what are the tradeoffs", "design X", work from a picture, or a code review?** → **architect**. If a detail only the user can settle is missing, ask them instead. Once a design or layout is decided, the remaining code is coder work.
+6. **Mixed?** Scout first to gather facts, then classify the next step. The exception is one dependent chain where each step decides the next: keep it in the strongest tier it needs, start to finish.
 
-If the answer to #1 is yes and you find yourself reaching for Read / Grep / Glob in the main context anyway — STOP. That is the violation this skill exists to prevent.
+**Architect work stays in the main conversation when that runs on Opus or Fable.** On a Sonnet or Haiku session, dispatch it with `model: "opus"`. On a Sonnet session, coder work can stay in the main conversation too.
+
+**Tool split where both are installed (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`, never call Memtrace; use CodeGraph until that time.
 
 ## Dispatch templates
 
-See [PROMPTS.md](PROMPTS.md) for the canonical brief for each tier. Use them verbatim — every field is load-bearing.
+See [PROMPTS.md](PROMPTS.md) for the brief for each tier, and for the diagnosis brief. Fill in every field that applies.
 
 ## Worked examples
 
-See [EXAMPLES.md](EXAMPLES.md) for ~15 classifications across the boundary cases (multi-file search, bug fixes with unknown root cause, "small" edits that hide design questions).
+See [EXAMPLES.md](EXAMPLES.md) for classifications across the boundary cases (multi-file search, bug fixes with unknown root cause, "small" edits that hide design questions).
+
+## When a result comes back wrong
+
+- **The check never ran:** run that one command yourself. Dispatch again only if it fails.
+- **A step was skipped:** same tier once more at `effort: high`, naming what was missed.
+- **The approach was wrong, or the second attempt failed:** one tier up, with what was tried and the failing output.
+- **The report says `ESCALATE:`:** re-classify it. A judgment call goes to architect, not to coder.
+- **Opus found a different cause:** the fix is new work and can go to a coder. If the cause was right all along, Opus makes the fix.
+- **Never** a third attempt at the same problem on one tier, and never `xhigh` or `max` on Sonnet or Haiku to rescue a hard task. Opus at `medium` beats Sonnet at `xhigh` on Anthropic's coding benchmark.
 
 ## Enforcement
 
-The companion PreToolUse hook (`hooks/pre-tool-use-cost-check.sh`) warns when Read / Grep / Glob fires in the main context. Register it in `~/.claude/settings.json` (see EXAMPLES.md § Installing the hook).
+The PreToolUse hook (`hooks/pre-tool-use-cost-check.sh`) counts lookups in the main conversation: `Read`, `Grep`, `Glob`, and `Bash` commands that start with a search or file-print command. Register it in `~/.claude/settings.json` (see EXAMPLES.md § Installing the hook).
 
-- Default mode: **warn** (writes to stderr, the call proceeds).
-- `COST_ROUTING_BLOCK=1` upgrades the warning to a hard `deny` — useful for sessions where you want zero tolerance.
-- `COST_ROUTING_BYPASS=1` silences the hook for legitimate one-shot inspection (a single Read of a file the user pasted a path to).
+- Default: **remind**. After three lookups for one prompt it asks Claude once whether the rest belongs with a scout. The calls proceed.
+- `COST_ROUTING_BLOCK=1` denies every lookup in the main conversation, including the read that must come before an edit.
+- `COST_ROUTING_BYPASS=1` silences it.
 
-The hook cannot perfectly distinguish "top level opus" from "inside a subagent" — Claude Code does not currently expose that bit to hooks. It warns on every Read / Grep / Glob; you teach yourself to recognize the warning as "I'm probably in opus, should I have dispatched?"
+It ignores calls made inside subagents, so scouts and coders are never slowed or blocked, and it stays quiet when the main conversation runs on Haiku.
 
-## When NOT to dispatch
+## On a Claude subscription
 
-- The entire task is one unattended CLI command (`gh pr view`, `docker ps`). Use `Bash` directly — wrapping a one-shot command in an agent is pure overhead.
-- The user pasted a single file path and asked for a single fact. Read it directly; dispatch overhead exceeds the saved tokens.
-- The work is genuinely ambiguous design that needs opus reasoning. Don't dispatch yourself to yourself.
+The order is the same: usage counts against session and weekly limits that all models share. Anthropic does not publish how much each model draws, so use the price ratios for direction and `/usage` to measure. If only the Opus limit is reached, scout and coder work can continue. A session or weekly limit stops every model.
 
 ## Common failure modes
 
-- **Tier creep** — classifying a multi-file *search* as "design work" because it touches many files. Multi-file search is still scout.
-- **Dispatch without `model:`** — calling `Agent` with `subagent_type: "general-purpose"` and no `model:` parameter inherits the parent tier (opus → opus). Always pin the model.
-- **Skipping the classifier** — jumping to Read on instinct. The classifier IS the skill; running it costs two seconds and saves the budget every time.
-- **Bundling tiers** — handing scout work to a coder dispatch ("find the file, then edit it"). The coder agent will burn sonnet tokens doing scout work. Split: scout reports the path; coder edits at that path.
+- **Tier creep** — classifying a multi-file *search* as design work because it touches many files. Multi-file search is still scout.
+- **Paying for a handoff that saves nothing** — sending a three-line edit in an open file to a coder. The coder has to read the file again.
+- **Coding before diagnosing** — sending "fix checkout" to a coder with no known cause. It will fix a symptom.
+- **Dispatch without `model:`** — `general-purpose`, `Explore` and `Plan` inherit the main conversation's model. Name a pinned agent or pass `model:`.
+- **One enormous scout** — reading over 100K tokens costs five times as much per token and is easier to get wrong. Split big reading jobs; one `rg` over the whole repo needs no split.
+- **Bundling tiers** — a coder brief that starts with a hunt through the repo. Find the location first (one search here, or a scout), then brief the coder with the path.

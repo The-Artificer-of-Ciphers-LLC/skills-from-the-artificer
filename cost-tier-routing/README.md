@@ -1,21 +1,25 @@
 # cost-tier-routing
 
-A Claude Code skill + three companion subagents that route work to the cheapest model that can do it correctly. Stop paying opus prices to grep a directory.
+A Claude Code skill + three companion subagents that route work to the model that is strongest for its cost. Stop paying Opus prices to grep a directory, and stop paying Sonnet to guess at a bug Opus would find. Tuned for Opus 5.6, Sonnet 5.6 and Haiku 5.5.
 
 ## The idea
 
-Opus tokens cost roughly **5x** sonnet and **25x** haiku. Most "do work" in a coding session is actually mechanical: locate a file, count lines, convert a CSV, write a known edit. Doing those on opus is lighting money on fire.
+Per token, Opus 5.6 costs **2x** Sonnet 5.6 and **40x** Haiku 5.5 (8x once a Haiku prompt passes 100K tokens). Much of a coding session is mechanical: locate a file, count lines, convert a CSV, rename a symbol. That is where Haiku pays for itself. Sonnet gets the implementation work because it is good at it, and Opus keeps diagnosis, design, visual work and security review.
+
+The sources, the measurements and what is still unproven are in [`docs/research/claude-5-6-model-routing.md`](../docs/research/claude-5-6-model-routing.md).
 
 This package gives you:
 
 | Piece | Role | Model |
 |---|---|---|
 | `cost-tier-routing` skill | Teaches the orchestrator *when* to delegate | n/a (skill) |
-| `haiku-scout` agent | File search, grep/glob, bounded reads | `haiku` (pinned) |
-| `haiku-importer` agent | CSV/JSON/YAML transforms, bulk file IO | `haiku` (pinned) |
-| `sonnet-coder` agent | Implement a decided design, run tests | `sonnet` (pinned) |
+| `haiku-scout` agent | File search, bounded reads, named test and log commands | `haiku`, `medium` effort |
+| `haiku-importer` agent | CSV/JSON/YAML transforms, bulk file IO, rule-based repo-wide edits | `haiku`, `medium` effort |
+| `sonnet-coder` agent | Implement a decided design, run tests | `sonnet`, `medium` effort |
 
-The model is pinned in each agent's frontmatter, so once an agent is dispatched it physically cannot escalate itself to a more expensive tier. Cheap workers refuse reasoning work via a one-line `ESCALATE:` response rather than fake their way through it.
+Model and effort are pinned in each agent's frontmatter, so a dispatch gets the right tier without the main conversation having to remember it. A `model:` or `effort:` passed on the call still wins over the pin. Cheap workers refuse reasoning work via a one-line `ESCALATE:` response rather than fake their way through it.
+
+The two Haiku agents also set `omitClaudeMd: true`, so they start without your `CLAUDE.md` files. That keeps their prompts small and keeps the routing rules below from reaching the agents they are about. If a scout needs a project rule ("ignore `vendor/`"), put it in the brief. `sonnet-coder` still loads `CLAUDE.md`, because it needs your conventions.
 
 ## Install
 
@@ -39,52 +43,53 @@ cp SKILL.md ~/.claude/skills/cost-tier-routing/
 cp agents/*.md ~/.claude/agents/
 ```
 
-**Restart Claude Code.** The agent registry is loaded at session start, so newly-installed agents won't be available until you start a fresh session.
+Current Claude Code picks up changes in `~/.claude/agents/` within a few seconds. If an agent is not found, restart the session.
 
-## ⚠️ Required: CLAUDE.md entry
+**Versions.** Use Claude Code 2.1.354 or later for the 5.6 models. The aliases `opus`, `sonnet` and `haiku` resolve to Opus 5.6, Sonnet 5.6 and Haiku 5.5 on the Anthropic API and on Claude subscriptions. On Bedrock, Google Cloud and Foundry, `haiku` is still Haiku 4.5, which costs more, has a smaller context window and has no effort levels; put the full model ID in the agent files there if your provider offers Haiku 5.5.
 
-**The skill description alone is not sufficient to trigger routing.** Testing confirmed that Claude Code will perform Grep/Bash directly on opus even with the skill installed, unless routing is also declared as a standing instruction in the project's `CLAUDE.md`.
+## Recommended: CLAUDE.md entry
 
-Add the following to the top of `CLAUDE.md` in every project where you want cost-tier-routing enforced:
+A skill runs when Claude decides it applies. For work Claude can do directly, it often just does it. On earlier models, testing showed searches running on Opus with the skill installed and no `CLAUDE.md` entry; this has not been re-measured on the 5.6 models. A standing instruction makes routing reliable.
+
+The shortest version:
 
 ```markdown
 ## Cost discipline
-Before any Grep, Glob, bulk Read, data transform, or routine code edit, consult the cost-tier-routing skill and dispatch to the appropriate subagent (haiku-scout, haiku-importer, or sonnet-coder). Do not perform these actions directly in the main context.
+In the main conversation, before a search that takes several tries, reading several files, a data transform, or a code change that spans files, use the cost-tier-routing skill and dispatch to haiku-scout, haiku-importer or sonnet-coder. Do short lookups and few-line edits directly.
 ```
 
-The block above is the minimal version. A more comprehensive, proven snippet — with self-check questions, concrete violation examples, and a companion agent-tier-discipline rule — is in [`CLAUDE-snippet.md`](./CLAUDE-snippet.md). Use the comprehensive version unless you have a specific reason to trim.
-
-### Why is this required?
-
-The skill system works by Claude deciding to consult a skill based on its description. For tasks Claude can handle directly (grep, bash), it will often just do so rather than pausing to check whether a skill applies. Declaring cost discipline in `CLAUDE.md` makes it a standing rule that fires before every tool call, not an optional self-check.
+[`CLAUDE-snippet.md`](./CLAUDE-snippet.md) has the full version, which adds the escalation rule and the rule about naming a model on every dispatch. **If you pasted the older "NON-NEGOTIABLE" block, replace it**; that file says why.
 
 ## Verify install
 
 In a new Claude Code session in a project with the CLAUDE.md entry, run:
 
 ```
-find all files in the project that import FinanceKit
+find all files in the project that import FinanceKit and list what each one uses it for
 ```
 
 You should see:
 1. `Skill(cost-tier-routing)` — the skill is consulted
 2. An `Agent` call with `subagent_type: "haiku-scout"` — the work is dispatched
 
-If you see a direct `Bash` or `Grep` call instead, check that the `CLAUDE.md` entry is present and restart the session.
+If you see a direct `Bash` or `Grep` call instead, check that the `CLAUDE.md` entry is present. A single quick search done directly is within the rules. Run `/tasks` while an agent works to see which model it is on.
 
 ## When it routes
 
 | Action | Routes to |
 |---|---|
-| `Read` more than 1–2 files in a row | `haiku-scout` |
-| `Grep` / `Glob` across the repo | `haiku-scout` |
-| "Where is X?" / "List all Y" / "Count Z" | `haiku-scout` |
+| A repo-wide search or listing that takes several tries or returns a lot | `haiku-scout` |
+| Reading more than about 200 lines to pull out facts | `haiku-scout` |
+| Running a test suite, build or log command with long output | `haiku-scout` |
 | Convert / parse / split / merge data files | `haiku-importer` |
-| Write code at a known location with a known design | `sonnet-coder` |
-| Refactor with clear constraints, run tests | `sonnet-coder` |
+| Repo-wide rename or codemod with an exact rule and a check | `haiku-importer` |
+| A settled change that spans files or needs an edit-and-test loop | `sonnet-coder` |
+| Tests, bounded refactors, bugs with a known cause | `sonnet-coder` |
+| Failures with an unknown cause | Opus |
+| Architecture, tradeoffs, visual and spatial work, code review | Opus |
 
-Stays on opus:
-- Architectural decisions, tradeoff analysis
+Stays in the main conversation, whatever model it runs on:
+- Short lookups and few-line edits in an open file
 - Synthesis across multiple subagent reports
 - User-facing explanations and recommendations
 
@@ -98,13 +103,15 @@ Each haiku agent will refuse work that requires reasoning with a one-line respon
 ESCALATE: this requires a reasoning model (sonnet/opus), not haiku-scout.
 ```
 
-When the orchestrator sees that line, it knows to handle the task itself rather than re-dispatching. This is the safety net against haiku confidently producing wrong design decisions.
+When the orchestrator sees that line, it moves the task to the model that fits it instead of sending it back. A result that fails its check follows the same path: one more try at `high` effort if a step was skipped, one model up if the approach was wrong.
 
 ## Why a skill *and* agents?
 
-A skill alone can only *guide* the orchestrator; it can't force a model downgrade. The `model:` field in agent frontmatter is the only physically-enforcing mechanism in Claude Code — once an agent is dispatched, that subagent runs on the pinned model regardless of what the orchestrator wanted.
+A skill can only *guide* the orchestrator. The `model:` and `effort:` fields in agent frontmatter set what a dispatch runs on unless the call overrides them, and without a pin a subagent inherits the main conversation's model. So the skill says when to delegate, the agents carry the settings, and the `CLAUDE.md` entry makes the trigger reliable.
 
-So: the skill is the *trigger* (teaches opus when to delegate), and the agents are the *enforcement* (the actual model pin). Both are required. And the `CLAUDE.md` entry is what makes the trigger reliable.
+## With the `claude-guards` hooks
+
+`tier-guard` denies code edits over 3 lines or 240 characters from an Opus main conversation. Where it is installed, the guard wins over this skill's "small edits stay here" rule. `agent-dispatch-guard` wants an `OPUS-JUSTIFIED:` line on Opus dispatches; the skill includes it.
 
 ## Uninstall
 
@@ -115,6 +122,4 @@ rm ~/.claude/agents/haiku-importer.md
 rm ~/.claude/agents/sonnet-coder.md
 ```
 
-Remove the `## Cost discipline` block from any `CLAUDE.md` files where you added it.
-
-Restart Claude Code.
+Remove the cost discipline block from any `CLAUDE.md` files where you added it.

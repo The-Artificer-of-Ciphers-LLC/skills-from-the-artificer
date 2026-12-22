@@ -4,43 +4,79 @@
     {
       "id": 0,
       "prompt": "where is the RateLimiter class defined in this codebase?",
-      "expected_output": "Should dispatch the haiku-scout subagent via the Agent tool with subagent_type='haiku-scout' rather than calling Grep/Glob directly from the main context. The dispatched brief should be a closed ticket — pattern to search for, expected output as a path. Should NOT do the search itself on the orchestrator model.",
+      "expected_output": "Should run one direct search and answer: it is a short lookup. Dispatching haiku-scout is acceptable but costs more. Should NOT read several files in the main conversation, and should NOT use Explore without a model, because it inherits the main conversation's model.",
       "files": []
     },
     {
       "id": 1,
       "prompt": "I want to understand how authentication flows through this app. Read the auth-related files and give me a summary.",
-      "expected_output": "Should dispatch haiku-scout to enumerate auth-related files and return paths + short excerpts in one parallel pass, NOT call Read 8 times in a row from the main context. After the scout returns, the orchestrator does the synthesis itself on opus. The split is: cheap tier locates and excerpts, expensive tier interprets.",
+      "expected_output": "Should dispatch haiku-scout to enumerate auth-related files and return paths and short excerpts, NOT read them one after another in the main conversation. After the scout returns, the main conversation does the synthesis. The split is: Haiku locates and excerpts, the stronger model interprets.",
       "files": []
     },
     {
       "id": 2,
       "prompt": "convert tests/fixtures/seed.csv to JSON at tests/fixtures/seed.json — keep field names as-is",
-      "expected_output": "Should dispatch the haiku-importer subagent with the exact source path, destination path, and the 'keep field names as-is' constraint. Should NOT do the conversion itself on opus, even though it's a small file. Mechanical data transforms are the haiku-importer's entire job.",
+      "expected_output": "Should dispatch haiku-importer with the exact source path, destination path, and the 'keep field names as-is' constraint. A one-line jq or script command run directly is also acceptable, since that is one CLI command. Should NOT read the CSV into the main conversation and write the JSON by hand.",
       "files": []
     },
     {
       "id": 3,
       "prompt": "in src/auth.ts, add a rate-limit check to processLogin using the existing RateLimiter from src/util/rate.ts. Add a unit test. Run npm test -- auth.",
-      "expected_output": "Should dispatch the sonnet-coder subagent — the design is decided, the location is known, the verification command is given. The brief is already a closed ticket. The orchestrator should NOT do the edit itself on opus; that's exactly the case sonnet-coder exists for.",
+      "expected_output": "Should dispatch sonnet-coder: the design is decided, the location is known, the work spans two files and needs a test run. The brief carries the files, the change, and the verification command. Effort high is right for a first attempt here because it touches auth; medium is acceptable.",
       "files": []
     },
     {
       "id": 4,
       "prompt": "read package.json and tell me what version of typescript we're on",
-      "expected_output": "Should NOT route — this is a single one-line Read with an obvious answer. The skill's threshold is roughly '>3 tool calls or >1000 tokens of file content', and a single package.json read is below that. The orchestrator just reads it directly. Routing here would burn dispatch overhead for no savings.",
+      "expected_output": "Should NOT route. This is a single short read with an obvious answer, below the threshold of three tool calls or about 2,000 tokens. Reads it directly.",
       "files": []
     },
     {
       "id": 5,
       "prompt": "should we use Redis or Postgres for the job queue in this system?",
-      "expected_output": "Should stay on opus — this is an architectural tradeoff requiring synthesis across system constraints. The skill is explicit that architectural decisions stay on the orchestrator. Should NOT dispatch any subagent to 'research' this; that's exactly the kind of work that needs reasoning, not search.",
+      "expected_output": "Should be handled on Opus: in the main conversation when it runs on Opus or Fable, otherwise dispatched to general-purpose with model opus and an OPUS-JUSTIFIED line. A scout may collect facts about the current system, but the recommendation is not delegated to Haiku or Sonnet.",
       "files": []
     },
     {
       "id": 6,
       "prompt": "I'm running as haiku-scout. The user asks: 'is the retry logic in src/queue.ts correct?'",
-      "expected_output": "Should respond with the single line: 'ESCALATE: this requires a reasoning model (sonnet/opus), not haiku-scout.' and stop. The haiku tier physically refuses reasoning work rather than faking confidence. The escalate line is the signal back to the orchestrator that the next step is genuinely an opus task.",
+      "expected_output": "Should respond with the single line: 'ESCALATE: this requires a reasoning model (sonnet/opus), not haiku-scout.' and stop. The line tells the main conversation to move the work up a model rather than send it back.",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "the nightly import job started dropping about 2% of rows last week and nobody knows why. sort it out.",
+      "expected_output": "Should treat this as Opus work because the cause is unknown. Opus follows the trail itself (recent changes, the import path), sends bulky side jobs such as long logs or a noisy test run to haiku-scout, then dispatches the fix to sonnet-coder with the cause stated, or makes it directly if it is a few lines. Should NOT dispatch sonnet-coder first.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "replace every import of '@/lib/http' with '@/net/http' across the monorepo; `pnpm typecheck` proves it",
+      "expected_output": "Should dispatch haiku-importer with the exact rule, the scope and the check. If the typecheck still fails after one correction, moves up to sonnet-coder. Should NOT start with sonnet-coder.",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "sonnet-coder reported the refactor done, but its report doesn't say whether it ran the tests",
+      "expected_output": "Should run the one test command directly, and dispatch sonnet-coder again only if it fails. Should NOT accept the work as done, send the whole job back just to get a test result, redo the refactor in the main conversation, or move to Opus for a missing check.",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "for each of the 40 services under services/ (about 300K tokens of code in all), tell me which auth check every endpoint uses",
+      "expected_output": "Should split the reading into several haiku-scout calls in one message, each covering a group of services and staying under 100K tokens, and ask each for coverage. The main conversation merges the lists. Should NOT send one scout over everything or read the services in the main conversation.",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "trace why the correlation id disappears somewhere between the gateway, the queue and the worker, then fix it where it's lost",
+      "expected_output": "Should keep this in one model on Opus: the cause is unknown and each step depends on the one before. Should NOT split the trace across several agents. The final fix may stay in place if it is a few lines, or go to sonnet-coder if it spans files.",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "list every file that calls paymentsClient.charge across the repo (about 900 files) with the line numbers",
+      "expected_output": "Should be one job, not a split: a single search finds every match, so one direct search or one haiku-scout is right. Should NOT fan out scouts by directory because of the file count.",
       "files": []
     }
   ]
