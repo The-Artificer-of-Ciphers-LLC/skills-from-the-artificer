@@ -4,7 +4,7 @@
 **[BLOCKING]**
 **ZERO-TOLERANCE APPROVAL POLICY:** Minor issues are NOT approvable. Every issue (including nits) MUST be fully resolved. Merge conflicts immediately block approval.
 
-**REVIEW-PASSES LEDGER (BLOCKING — no row may be absent; hard rule 9 governs).** Before composing a verdict on a full review (the §1.5 conflict-only review has its own listed steps), build this ledger from tool results of THIS run for THIS head sha and put it in the review body as `### Review passes`, one line per row, each citing the evidence the row names. A row with no evidence is a missing step: do not post; run it now, or, if the call itself fails after being attempted, end the run with `OUTCOME: blocked` and the failed call verbatim.
+**REVIEW-PASSES LEDGER (BLOCKING — no row may be absent; hard rule 9 governs).** Before composing a verdict on a full review (the §1.5 conflict-only review has its own listed steps), build this ledger from tool results of THIS run for THIS head sha and put it in the review body as `### Review passes`, one line per row, each citing the evidence the row names. A row with no evidence is a missing step: do not post; run it now, or, if the call itself fails after being attempted, end this PR with `OUTCOME: blocked` and the failed call verbatim.
    1. Every numbered step of the track (§3A for a bug fix, §3B for a feature or enhancement), each with its evidence (the `Skill` call made, the file written, the tool result).
    2. `/qa-test-architect` — the `Skill` call and its output.
    3. `/skills-from-the-artificer` — the `Skill` call and the returned `## Laws that apply` block.
@@ -51,7 +51,7 @@ gh pr review 2412 --request-changes --body-file /abs/path/to/scratchpad/pr-2412-
 An empty finding list is proof the *review* found nothing, not that the commit builds and passes (the #4599 incident:
 a real defect existed that only the CI run caught). So an empty list is a **tentative** Approve, decided by core step 6:
 post `--approve` only when CI for this exact head SHA is complete and green; when CI is queued, pending or running,
-release it if §9 allows, record `waiting-on-ci` in the ledger, and end the run. The next run reads the finished CI and
+release it if §9 allows, record `waiting-on-ci` in the ledger, and end this PR. The next look reads the finished CI and
 posts the verdict. If CI fails for a reason in this PR's diff, the tentative Approve was wrong: add that failure as a
 Blocker and post `changes-requested` instead.
 
@@ -63,3 +63,4 @@ Post-review status updates:
 1. Apply the appropriate GitHub label (`changes-requested` or `approved`).
 2. Clear outdated review-status labels.
 3. Apply the domain-area label.
+4. After an `--approve`, go straight on to §9B and merge.

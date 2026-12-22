@@ -3,7 +3,7 @@
 ### 9. Release queued fork CI
 **[BLOCKING]** *Using the run IDs recorded in §1.6c. Skip entirely when `pending == 0`. Runs when the verdict has no finding, or only Nits (any Blocker/Major/Minor withholds CI — see
 the §9.1 gate). A release is never a result: after releasing, record `waiting-on-ci` and end
-the run. The next run reads the finished CI.*
+this PR. The next look reads the finished CI.*
 
 GitHub holds `pull_request` workflows from forks and first-time contributors at `action_required` until a maintainer releases them. Releasing is **routine authorized maintainer work, not a decision to surface** — but it spends real CI minutes on someone else's branch, so it is gated on the review outcome rather than fired on arrival.
 
@@ -13,7 +13,7 @@ GitHub holds `pull_request` workflows from forks and first-time contributors at 
    gh api --method POST repos/open-gsd/gsd-core/actions/runs/<run_id>/approve
    ```
    Confirm the queue drained — re-run the §1.6b query and expect `pending=0`.
-3. **Do not poll.** Record `waiting-on-ci` and the released run IDs in the ledger and end the run. The next run re-runs §1.6a with the latest-per-name dedup on the finished CI; that is what converts "reported green because nothing ran" into a verdict.
+3. **Do not poll.** Record `waiting-on-ci` and the released run IDs in the ledger and end this PR. The next look re-runs §1.6a with the latest-per-name dedup on the finished CI; that is what converts "reported green because nothing ran" into a verdict.
 4. **Attribute whatever comes back red** (read once, from the finished runs' logs). A failure surfaced by a release you triggered is frequently **not** the contributor's:
    - Compare the failing test's file against the PR's changed-file list. No overlap is a strong signal of base drift.
    - Check whether the base branch moved under the PR (a recent merge to `next` that deleted a fixture, changed a contract, or landed a new gate). `git log --stat $(git merge-base origin/next HEAD)..origin/next` answers "what moved under this PR" directly. When one commit looks responsible, `git show --stat <sha>` and `git show <sha> -- <path>` show what it added, changed and **deleted** — a deleted fixture or a removed symbol shows up as a deletion, which is the fastest confirmation of a base defect.
