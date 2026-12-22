@@ -30,7 +30,7 @@ For a returned report, work claim by claim:
 
 2. **Classify → pick the source.** Each claim has a *type*, and each type has an authoritative source (see the ladder below). A claim about code is settled by the code, not by docs about the code. A claim about a library's behavior is settled by that library's docs or source, not by the codebase that calls it.
 
-3. **Open the source and check.** Actually Read / Grep / query it. Confirm the claim matches — including the *specifics*. If the claim says line 42 and the source has it at line 88, that's not a pass with a footnote; the location claim is `CONTRADICTED` even if the underlying fact is true.
+3. **Open the source and check.** Actually read, search or query it. Confirm the claim matches — including the *specifics*. If the claim says line 42 and the source has it at line 88, that's not a pass with a footnote; the location claim is `CONTRADICTED` even if the underlying fact is true.
 
 4. **Missing source? Re-dispatch, then judge.** If the obvious source doesn't settle it, run one targeted lookup before concluding (see [Re-dispatch](#re-dispatch-dont-give-up-on-the-first-miss)). Only after that returns empty does the claim become `UNVERIFIED`.
 
@@ -44,14 +44,14 @@ The skill lives or dies on this mapping. For each claim, the authoritative sourc
 
 | Claim is about… | Primary source (open this) | How to check |
 |---|---|---|
-| **Code structure / location** — "X is defined in Y at line N", "A calls B", "this file exports Z" | The code itself | `Read` the cited file; `Grep` for the symbol. Confirm file, symbol, *and* line. |
+| **Code structure / location** — "X is defined in Y at line N", "A calls B", "this file exports Z" | The code itself | Read the cited file; search for the symbol. Confirm file, symbol, *and* line. |
 | **Code behavior** — "returns null on error", "throws on empty input", "the test passes" | The code, and for runtime claims, *actually run it* | Read the implementation/test. For "it passes / it works", run the test or command — don't trust "I ran it." |
-| **Config / constants / flags** — "timeout is 30s", "the env var is `GSD_NOW_MS`", "default is true" | The file where the value is defined | `Grep` the literal; read the definition site, not a doc that mentions it. |
+| **Config / constants / flags** — "timeout is 30s", "the env var is `GSD_NOW_MS`", "default is true" | The file where the value is defined | Search for the literal; read the definition site, not a doc that mentions it. |
 | **Project decisions / conventions** — "we decided to use X", "the convention is Y", "this was deprecated" | `CONTEXT.md`, `docs/adr/`, `AGENTS.md`, `docs/research/` | Read the relevant ADR or CONTEXT section. A decision with no record is `UNVERIFIED`, not "probably true." |
-| **User preferences / prior context** — "the user prefers Z", "we agreed last session" | The memory directory (`.../memory/*.md`) | Read the memory file. Then **re-confirm any file/symbol it names still exists** — memory reflects when it was written, not now. |
+| **User preferences / prior context** — "the user prefers Z", "we agreed last session" | Wherever this tool keeps memory (Claude Code: the project's `memory/*.md`; otherwise `AGENTS.md`, `GEMINI.md` or notes in the repo) | Read the file. Then **re-confirm any file/symbol it names still exists** — memory reflects when it was written, not now. |
 | **Library / framework / API behavior** — "React's cleanup runs before the next effect", "this SDK method takes options", "fast-check runs 100 cases by default" | **context7** docs for that library; else the installed source in `node_modules`. **And** the project's own config/usage of it. | `resolve-library-id` → `query-docs`. Cite the library + the doc passage. Don't reason from memory of the API. If the claim is about how the library behaves *in this project*, the upstream default is only half the source — check whether the repo overrides it (a setup/config file, a global option, a wrapper) before you call the default "verified." |
 | **Language semantics** — "in JS `==` coerces like this", "Python dicts preserve insertion order since 3.7" | The language reference / spec (via context7 or an authoritative doc) | Cite the spec/MDN passage. Your training memory of a language edge case is a lead, not a source. |
-| **External facts / versions / current state** — "the latest version is N", "the API now returns 429" | The live source — `WebFetch`/`WebSearch`, the registry, the API itself | Hit the actual endpoint/registry. Cite the URL and what it returned. |
+| **External facts / versions / current state** — "the latest version is N", "the API now returns 429" | The live source — the web page itself, the registry, the API itself | Hit the actual endpoint/registry. Cite the URL and what it returned. |
 
 When a claim spans two types (a code fact *and* a library fact), it needs a source for each part.
 
@@ -67,7 +67,7 @@ There is deliberately no "probably true" verdict. The whole point is to refuse t
 
 `UNVERIFIED` is a real outcome, but reach it honestly. If the first source you check doesn't settle a claim, run **one** targeted follow-up before concluding — the agent may have been right but pointed you to the wrong place:
 
-- Wrong location for a code fact → `Grep` the symbol across the repo (or dispatch a focused search agent) to find where it really lives.
+- Wrong location for a code fact → search for the symbol across the repo (or dispatch a focused search agent) to find where it really lives.
 - Library/API behavior you can't find → `resolve-library-id` + `query-docs` on context7 for that exact library.
 - A decision you can't locate → search `docs/adr/` and `CONTEXT.md` for the topic.
 

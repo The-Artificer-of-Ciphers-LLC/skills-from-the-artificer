@@ -1,6 +1,15 @@
 ---
 name: cost-routing
-description: Classifies a request into scout / coder / architect tiers before the first tool call and dispatches it to the model that is strongest for its cost. Haiku scouts take repo-wide searches and listings, bulk reading, data transforms and rule-based repo-wide edits. Sonnet coders take known-location edits, multi-file refactors, test authoring and bug fixes with a known cause. Opus takes unknown root causes, design questions, ADRs, tradeoffs, visual or spatial work and code review. Use when a request lands in the main conversation and involves searching, reading several files, changing code, diagnosing a failure, or design.
+description: >-
+  Claude Code only. Classifies a request into scout / coder / architect tiers before the first
+  tool call and dispatches it to the Claude model that is strongest for its cost. Use when a
+  request lands in the main conversation and involves searching, reading several files, changing
+  code, diagnosing a failure, or design. Haiku scouts take repo-wide searches and listings, bulk
+  reading, data transforms and rule-based repo-wide edits. Sonnet coders take known-location
+  edits, multi-file refactors, test authoring and bug fixes with a known cause. Opus takes
+  unknown root causes, design questions, ADRs, tradeoffs, visual or spatial work and code
+  review.
+compatibility: Claude Code only. It dispatches to Haiku, Sonnet and Opus subagents through the Agent tool.
 ---
 
 # Cost Routing
@@ -30,7 +39,7 @@ Run this against the request before the first tool call:
 
 **Architect work stays in the main conversation when that runs on Opus or Fable.** On a Sonnet or Haiku session, dispatch it with `model: "opus"`. On a Sonnet session, coder work can stay in the main conversation too.
 
-**Tool split where both are installed (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`, never call Memtrace; use CodeGraph until that time.
+**Tool order for code questions: Memtrace first, CodeGraph as the fallback.** While Memtrace is available, use it for symbol lookup, source spans, callers and callees, blast radius, history, decisions and cross-repo questions. Most calls count against its plan's allowance, so ask once and reuse the answer. **When Memtrace is unavailable, CodeGraph takes its place** (`codegraph_explore` or the `codegraph` CLI). That means not installed, not connected, not among your tools, failing twice, or out of quota (a quota message in a result, or `~/.claude/state/memtrace-quota.json` with a future `until`; a missing file proves nothing). Take history from git and decisions from the repo's own docs, say so, and keep going. The Haiku and Sonnet worker agents have no Memtrace tools, so they use the `codegraph` CLI: ask Memtrace yourself and put what it said in the brief.
 
 ## Dispatch templates
 

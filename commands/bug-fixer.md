@@ -1,5 +1,5 @@
 ---
-description: Engineering Workflow Directive — Bug Remediation & Diagnostics. Sweeps every open confirmed-bug issue unattended, graph-first (CodeGraph for lookups, Memtrace for heavy hits), and runs each end to end THROUGH MERGE — diagnosis → failing-first TDD via gsd-test → two orthogonal reviews → PR → CI watch → merge. Per-issue artifact gates make each blocking step observable; an issue needing a judgment call halts and is raised with the user, and the sweep continues with the remaining issues.
+description: Engineering Workflow Directive — Bug Remediation & Diagnostics. Sweeps every open confirmed-bug issue unattended, graph-first (Memtrace, with CodeGraph as the fallback), and runs each end to end THROUGH MERGE — diagnosis → failing-first TDD via gsd-test → two orthogonal reviews → PR → CI watch → merge. Per-issue artifact gates make each blocking step observable; an issue needing a judgment call halts and is raised with the user, and the sweep continues with the remaining issues.
 argument-hint: "[--repo owner/repo] [--base next] [--issue N] [--limit N] [--defects-only]"
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestion, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__memtrace__index_directory, mcp__memtrace__list_indexed_repositories, mcp__memtrace__check_job_status, mcp__memtrace__list_jobs, mcp__memtrace__get_repository_stats, mcp__memtrace__watch_directory, mcp__memtrace__list_watched_paths, mcp__memtrace__unwatch_directory, mcp__memtrace__list_worktrees, mcp__memtrace__cleanup_worktrees, mcp__memtrace__cleanup_stale_records, mcp__memtrace__cleanup_episodes, mcp__memtrace__embed_diag, mcp__memtrace__mem_diag, mcp__memtrace__embed_reset_breaker, mcp__memtrace__find_code, mcp__memtrace__find_symbol, mcp__memtrace__get_source_window, mcp__memtrace__get_directory_tree, mcp__memtrace__analyze_relationships, mcp__memtrace__get_symbol_context, mcp__memtrace__get_impact, mcp__memtrace__preflight_check, mcp__memtrace__find_dead_code, mcp__memtrace__find_duplicate_code, mcp__memtrace__calculate_cyclomatic_complexity, mcp__memtrace__find_most_complex_functions, mcp__memtrace__get_function_quality_metrics, mcp__memtrace__find_hotspots, mcp__memtrace__get_style_fingerprint, mcp__memtrace__review_agent_sessions, mcp__memtrace__find_ast_review_issues, mcp__memtrace__find_yaml_rule_matches, mcp__memtrace__find_cross_module_issues, mcp__memtrace__find_code_review_issues, mcp__memtrace__review_github_pr, mcp__memtrace__replay_history, mcp__memtrace__get_daily_briefing, mcp__memtrace__get_evolution, mcp__memtrace__get_timeline, mcp__memtrace__detect_changes, mcp__memtrace__get_changes_since, mcp__memtrace__get_cochange_context, mcp__memtrace__get_episode_replay, mcp__memtrace__record_external_episode, mcp__memtrace__find_api_endpoints, mcp__memtrace__find_api_calls, mcp__memtrace__get_api_topology, mcp__memtrace__link_repositories, mcp__memtrace__get_service_diagram, mcp__memtrace__list_processes, mcp__memtrace__get_process_flow, mcp__memtrace__list_communities, mcp__memtrace__find_central_symbols, mcp__memtrace__find_dependency_path, mcp__memtrace__find_bridge_symbols, mcp__memtrace__get_codebase_briefing, mcp__memtrace__fleet_status, mcp__memtrace__fleet_branch_context, mcp__memtrace__fleet_preflight, mcp__memtrace__fleet_publish_intent, mcp__memtrace__fleet_record_episode, mcp__memtrace__fleet_get_node_state, mcp__memtrace__fleet_query_episodes, mcp__memtrace__fleet_acquire_lease, mcp__memtrace__fleet_release_lease, mcp__memtrace__fleet_renew_lease, mcp__memtrace__fleet_get_episode, mcp__memtrace__fleet_list_escalations, mcp__memtrace__fleet_get_escalation, mcp__memtrace__fleet_submit_verdict, mcp__memtrace__fleet_resolve_escalation, mcp__memtrace__fleet_ydoc_append, mcp__memtrace__fleet_ydoc_read, mcp__memtrace__fleet_audit, mcp__memtrace__recall_decision, mcp__memtrace__governing_rules, mcp__memtrace__why_is_this_here, mcp__memtrace__governing_contracts, mcp__memtrace__verify_intent, mcp__memtrace__get_arc, mcp__memtrace__search_docs, mcp__memtrace__ask_docs, mcp__memtrace__read_doc
 ---
@@ -77,11 +77,16 @@ input as a **failure of this command**, not as caution.
    - **Reconcile at every issue boundary** (before claiming each issue, after each PR opens, and
      at the end): for every `parked` PR read live state in ONE call
      (`gh pr view <n> --repo "$REPO" --json state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup`).
-     All checks green and no pending → write its `80-ship.json` and enqueue it yourself with
-     `GSD_PR_GATES_OK=1 gh pr merge <LITERAL PR NUMBER> --repo "$REPO"` — one command per PR with
-     a literal number (the merge guard cannot resolve `$p` or a loop variable and will fail
-     closed), then confirm with the merge-queue snapshot in Step 6. Red → fix it (Step 6 item
-     2). Still pending → leave it and move on. Already merged → record `merged`, re-index.
+     Not yet enqueued (checks green OR pending) → write its `80-ship.json` and enqueue it
+     IMMEDIATELY yourself with
+     `GSD_PR_GATES_OK=1 gh pr merge <LITERAL PR NUMBER> --repo "$REPO" --squash` — one command per
+     PR with a literal number (the merge guard cannot resolve `$p` or a loop variable and will fail
+     closed), then confirm with the merge-queue snapshot in Step 6. Do NOT wait for PR checks:
+     the queue runs the required checks and ejects a failing PR; the ejection is the signal to
+     act (Step 6 queue watch). Exception: red `Base branch health` → fix the base first (Phase A
+     item 0). Already enqueued → leave it. Already merged → record `merged`, re-index. If the
+     merge-authority guard denies the enqueue while checks are pending, record the denial in
+     `queue.json`, enqueue as soon as checks finish, then watch the same way; do not work around it.
    - **The only reasons to stop and talk to the user** are the ones in item 7 (an unresolvable
      merge conflict, a direct conflict between instruction files, a `needs-decision`) or a hook
      denial you cannot comply with. Everything else: keep going.
@@ -171,15 +176,52 @@ a manually-invoked procedure; where it appears to conflict with a controlling fi
 file wins — record the conflict and surface it in the final report.
 </controlling_files>
 
+<memtrace_unavailable>
+**When Memtrace is unavailable, CodeGraph takes over. For which tool to use, this section outranks every
+"Memtrace is REQUIRED" and "use Memtrace first" in this command; every other rule and gate stays.** Falling back is
+the documented path, not a violation, and never a reason to stop, wait, or ask.
+
+**Memtrace is unavailable when any one of these is true.** Decide it once, at the start of the run:
+1. No `mcp__memtrace__*` tool can be loaded (one `ToolSearch` finds none), or a call returns `Unknown tool` /
+   `No such tool available`: it is not installed, or its server is not connected.
+2. A call fails to connect, times out, says the connection closed, or asks for sign-in, and one retry does the same.
+3. A call answers with a quota message, even inside a normal-looking result ("monthly quota", "daily limit",
+   `throttleMode`), or `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`.
+
+A **missing** quota file says nothing either way: it only means no quota error was recorded. An empty result, a
+stale index, or `graph lane busy` is **not** unavailability: work the ladder or wait as this command says. If
+Memtrace drops out part way, switch at that point and keep what you already have. After a cooldown's `until`
+passes, go back to Memtrace for the calls that need it.
+
+**Then use this instead, and carry on with the step:**
+
+| The step asks for | Use |
+|---|---|
+| `find_code`, `find_symbol`, `get_symbol_context`, `get_codebase_briefing` | `codegraph explore "<question>"`, `codegraph query <symbol>` |
+| `get_source_window` | `codegraph node -f <file> --offset <n> --limit <m>` |
+| `get_impact`, `preflight_check`, `detect_changes` | `codegraph impact <symbol>`, `codegraph callers <symbol>`, `codegraph affected <files>` |
+| `find_dead_code`, `find_cross_module_issues`, `find_code_review_issues` | `codegraph callers` on each changed symbol, plus `/code-review` on the diff |
+| `get_evolution`, `get_timeline`, `get_changes_since`, `get_cochange_context` | `git log --follow -p -- <file>`, `git log -L <start>,<end>:<file>`, `git blame`, `git log --name-only` |
+| `recall_decision`, `governing_rules`, `why_is_this_here`, `verify_intent` | `docs/adr/`, `CONTEXT.md`, `CONTRIBUTING.md`, and the issue and PR that introduced the code |
+| `get_api_topology`, `find_api_calls`, `find_api_endpoints` | `codegraph explore`, per repo |
+| `index_directory`, `watch_directory`, `list_indexed_repositories`, `repo_id` pinning, `/memtrace-skills:*` | Skip. Check `codegraph status` once; run `codegraph init` only if the repo has no index |
+| `fleet_*`, `record_external_episode`, `Registered: <id>` | Skip. Leave the `REGISTER-WITH-MEMTRACE` line out of agent briefs, and check an agent's report by re-running its key command |
+
+**Same bar.** Grep over source is still not evidence, and a missing check is still reported. Write
+`[MEMTRACE UNAVAILABLE - FALLBACK TO CODEGRAPH]`, the reason, and the CodeGraph or git command you ran wherever an
+artifact asks for Memtrace evidence. Label git and ADR findings as what they are. If the repo has neither tool,
+say so once and use the Read tool.
+</memtrace_unavailable>
+
 <memtrace_mandate>
-**Memtrace is REQUIRED, not preferred.** For **every** code-discovery, flow-tracing, blast-radius,
+**While it is available, Memtrace is REQUIRED, not preferred** (when it is not: `<memtrace_unavailable>`)**.** For **every** code-discovery, flow-tracing, blast-radius,
 change-history, or "why does this exist" question, call Memtrace graph/Cortex tools **before**
 `grep` / `glob` / `Read` (`CLAUDE.md` → Code Discovery). Substituting your own recall, naming
 intuition, or a manual lookup for a supported call is a directive violation — **"I already know
 this codebase" is exactly what this rule prevents**, because a stale mental model is
 indistinguishable from a confident one.
 
-**Tool split (CodeGraph first, Memtrace for heavy hits).** Use CodeGraph (`codegraph_explore` / `codegraph` CLI) for symbol lookup, file reads, callers/callees, and ordinary blast radius. Reserve Memtrace (and cortex) for git history/evolution, `recall_decision`, cross-repo/API topology, risky blast radius (`get_impact`), PR review evidence, and dead code/complexity, because Memtrace costs quota. If `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`, never call Memtrace; use CodeGraph until that time.
+**Tool order: Memtrace first, CodeGraph as the fallback (owner ruling 2026-12-22).** While Memtrace is available, it answers every graph question: symbols (`find_symbol`, `find_code`), source spans (`get_source_window`), callers and callees (`get_symbol_context`), blast radius (`get_impact`), history (`get_evolution`, `get_timeline`, `get_cochange_context`), decisions (`recall_decision`), API topology, dead code. Most of those calls count against the plan's allowance, so ask each question once and reuse the answer; never repeat a call per file to fill a form. When Memtrace is not installed, not connected, failing or out of quota, `<memtrace_unavailable>` applies and CodeGraph takes over, mid-run if need be. CodeGraph also covers what Memtrace was asked and could not see, such as a symbol newer than its index; say that it did.
 
 Skills are `/memtrace-skills:<name>` (`memtrace-first` routes discovery,
 `memtrace-session-continuity` catches up, `memtrace-continuous-memory` keeps the index live,
@@ -446,15 +488,36 @@ it starts a short, fixed sequence, and the *next issue starts the moment it fini
    `.gsd/bug/<slug>/` into it, `codegraph init -y`, and run the enqueue there. Never fabricate the
    artifact to satisfy the guard; copy the genuine one.
 6. Re-read the PR live in one call — `gh pr view <n> --repo "$REPO" --json state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup` —
-   quote the head sha, confirm every check (including `Base branch health`) is green and none
-   pending, then enqueue with one literal command:
+   quote the head sha, confirm `Base branch health` is not red (pending checks are fine), then
+   enqueue IMMEDIATELY with one literal command, even while PR checks are pending:
    `GSD_PR_GATES_OK=1 gh pr merge <literal n> --repo "$REPO" --squash` (the "merge strategy set by
-   the merge queue" message is normal). Confirm with queue command #2 (`mergeQueueEntry`).
-   Checks still pending → `parked`, `reason:"awaiting PR checks"`, move on; the reconcile sweep
-   (contract item 7a) enqueues it later. Red base → Phase A item 0(a), not a retry.
+   the merge queue" message is normal). Confirm with queue command #2: while PR checks are
+   still pending, GitHub does NOT queue yet — it arms "merge when ready" (`autoMergeRequest`
+   set, `mergeQueueEntry` null) and adds the PR itself once required checks pass. Armed is the
+   success state; do not re-run the command. A PR whose PR checks then fail stays armed and never
+   enters — the watch below must catch that too. Verified in cli/cli `pkg/cmd/pr/merge/merge.go`:
+   on a queue-protected base gh forces `auto=true` (`enablePullRequestAutoMerge`) and never calls
+   `enqueuePullRequest`; the merge-method flag is ignored. Observed 2026-11-08 on #6003: with every
+   PR check already green, the same command put the PR straight into the queue
+   (`mergeQueueEntry{state:QUEUED}`, `autoMergeRequest` null). Observed 2026-11-09 on #6082: armed at
+   03:52Z with checks pending, it was later `isInMergeQueue:true` with `autoMergeRequest` null, so
+   GitHub does auto-enqueue an armed PR once its checks pass. Fallback only: if a watched PR is
+   armed, all checks green, and still not `isInMergeQueue`, enqueue it explicitly:
+   `gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:"<node id>",expectedHeadOid:"<head sha>"}){mergeQueueEntry{state position}}}'`.
+   `gh pr view --json` cannot show queue membership; use GraphQL `isInMergeQueue` /
+   `mergeQueueEntry{state}`. To find an ejected PR's failing run: take
+   `RemovedFromMergeQueueEvent.beforeCommit.oid`, list `gh run list --repo "$REPO" --event merge_group`,
+   match `headSha` to that oid (the `gh-readonly-queue/*` ref is deleted after ejection; the runs
+   persist), then `gh run view <id> --json jobs`.
+   The queue runs the required checks and ejects a failing PR; that ejection is your signal.
+   Red base → Phase A item 0(a), not a retry. If `gsd-merge-authority-guard.cjs` denies the
+   enqueue while checks are pending, record the denial (`parked`, `reason:"merge guard denied
+   while checks pending"`), enqueue once checks finish, then watch the same way; never work
+   around the denial.
 7. Record `parked` + PR number in `queue.json`, re-publish nothing, and **start the next issue.**
    Do not poll the PR, do not wait for the group, do not `update-branch`, do not re-enqueue an
-   unchanged head. The only thing you watch for is a **removal from the queue** (Step 6 playbook).
+   unchanged head. The only thing you watch for is a **removal from the queue** (Step 6 playbook:
+   subscribe, or one 15-minute background query; never per-minute polling).
 
 **NEVER run `node --test` / `npm test` / `npm run test` locally** — it orphans the workstation and
 leaves container/mirror relics; `.claude/hooks/block-local-node-test.sh` hard-denies it. Linting and
@@ -464,6 +527,9 @@ formatting run locally; **tests do not.**
 ---
 
 <agent_contract>
+**While Memtrace is unavailable** (`<memtrace_unavailable>`) leave out the `REGISTER-WITH-MEMTRACE` line, every
+`fleet_*` call and the episode check below; the rest of the contract stands.
+
 **Every subagent this command spawns runs under the agent contract.** Paste
 `/Users/trekkie/projects/skills-from-the-artificer/claude-guards/agent-contract.md` VERBATIM at the top
 of the brief (fill the `REGISTER-WITH-MEMTRACE: source_id=<kind>-<N> repo_id=<pinned>` line; nothing else
@@ -503,7 +569,12 @@ described a *goal* and left the *method* open. So:
    inside the PR flow (autonomous contract item 6).
 4. **One agent, one task, one result.** Do not hand an agent a second task after it returns; start a
    new one. Do not run two writers on the same files; a reviewer reading while a writer edits is fine.
-5. **The orchestrator never takes a conclusion from a report.** It takes the command output, and
+5. **No scripted rewrites of source.** Every brief for an agent that edits says this, word for word: "Change source
+   only with the Edit tool, after reading the span with `mcp__memtrace__get_source_window`, or with
+   `codegraph node -f <file> --offset <n> --limit <m>` if you have no Memtrace. Never
+   rewrite a source file from python, node, sed, perl or a redirect. If a hook denies a call, do what the denial
+   says or stop and report it; never re-run a trimmed version of the denied command."
+6. **The orchestrator never takes a conclusion from a report.** It takes the command output, and
    checks it against the episode (below) and, where it matters, re-runs the one command itself.
 
 ## Agents report what they are working on (Memtrace Fleet, unbillable)
@@ -574,7 +645,7 @@ yourself. A `UNREGISTERED` line in the log for an agent you dispatched is the sa
      the integrity gate inside every bench run (`tests/npm-integrity-gate.test.cjs`) compares against
      the base and fails PRs that don't touch the lockfile. **Do not dispatch a bench run you already
      know will fail** (that is the 85-minute loss measured 2026-10-24). If that Dependabot PR is
-     fully green, surface it in chat with its number and the literal enqueue command; if it is
+     open (green or pending), surface it in chat with its number and the literal enqueue command; if it is
      red, diagnose it like any red PR. If **(d)** reports a vulnerability and **no** Dependabot PR
      exists, say exactly that in chat — do not open one yourself.
    - **(b)** shows a Dependabot PR **already in the queue** (the snapshot) → do nothing to it; wait
@@ -1061,7 +1132,7 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
        { "name": "security-review",      "isolated": false, "findings": [] },
        { "name": "isolated-adversarial", "isolated": true,  "findings": [] }
      ],
-     "memtrace_graph_pass": { "graph_state": "ready|stale", "issues": 0 }
+     "memtrace_graph_pass": { "graph_state": "ready|stale|unavailable", "issues": 0 }
    }
    ```
 
@@ -1072,6 +1143,7 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
    - **Every finding carries a `disposition`.** `not-a-defect` requires the *proof*, not the
      assertion.
    - `graph_state: "stale"` means the Memtrace pass proved nothing — re-index before recording it.
+   - `graph_state: "unavailable"` means Memtrace could not be used; add `"fallback": "<the CodeGraph commands run>"`.
 </step>
 
 <step name="5_acceptance_docs_pr">
@@ -1155,9 +1227,9 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
 
 1. **CI is checked at issue boundaries, not waited on.** Do not stop at "PR opened" AND do not
    end the turn to wait for CI: start the next issue immediately and run the reconcile sweep in
-   contract item 7a at each boundary, enqueueing every PR whose checks are all green. (When the
-   issue is the last one in the queue, run the sweep repeatedly with real work or the end-of-sweep
-   poll below in between — still without ending the turn.)
+   contract item 7a at each boundary, enqueueing every not-yet-enqueued PR immediately (checks
+   pending is fine). (When the issue is the last one in the queue, watch the queue per Step 6
+   — subscription or one background query every 15 minutes — without ending the turn.)
    ```bash
    gh pr checks <N> --repo "$REPO" --json name,bucket -q '.[]|select(.bucket=="fail")|.name'
    ```
@@ -1276,10 +1348,13 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
    gh api repos/$REPO/rulesets/<id> --jq '.rules[]|select(.type=="merge_queue").parameters'
    ```
 
-   **Before enqueuing, the PR itself must be fully green** — the merge-authority guard denies
-   `gh pr merge` while any check is pending or red, so enqueue is a *post-CI* step, never a way to
-   wait for CI. That includes `Base branch health`: if it is red the base (`next`) is broken, which
-   is not yours to wave off — diagnose it (Step 6 item 2) and surface it in chat.
+   **Enqueue as soon as the PR is opened and its changeset backfilled — do not wait for PR checks.**
+   The queue runs the required checks and ejects a failing PR; you watch for ejections and fix
+   them. The one exception is `Base branch health`: if it is red the base (`next`) is broken,
+   which is not yours to wave off — diagnose it (Step 6 item 2) and surface it in chat before
+   enqueuing. If `gsd-merge-authority-guard.cjs` denies `gh pr merge` while checks are pending,
+   record the denial in `queue.json`, enqueue as soon as checks finish, and then watch the same
+   way; do not work around it.
 
    In queue mode:
    - **Never use `--admin`.** There is nothing for it to bypass that the queue does not enforce
@@ -1311,11 +1386,19 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
        `MERGED` → set `merged` and run the Step 6 item 8 re-index once for the batch. Still open
        and in the queue → leave it. Dequeued/removed → read the removal reason and treat it as a CI
        failure (next bullet), reopening that issue.
-     - **End of sweep.** Do not stop while any `parked` entry is still queued: poll the queue
-       snapshot below on a long interval (≥ 5 min) until every entry is `MERGED` or removed, then
-       handle removals. Entries still waiting after wait + one full group run are stuck — report
-       them as such with the queue-entry state, never invent PRs to pad the queue.
-   - **Watch the queue only for removals.** A removal states its reason (a failed required check
+     - **End of sweep.** Do not stop while any `parked` entry is still queued: watch per the
+       next bullet until every entry is `MERGED` or ejected, then handle ejections. Entries still
+       waiting after wait + one full group run are stuck — report them as such with the
+       queue-entry state, never invent PRs to pad the queue.
+   - **Watch the queue only for removals; never poll per minute** (a PR can take ~30 min in the
+     queue). Preferred: subscribe to each enqueued PR's GitHub activity where the harness offers
+     it (ReadNotifications / PR subscriptions) and act on removal events. Fallback: ONE GraphQL
+     query of the whole queue every 15 minutes (queue command #1, i.e.
+     `mergeQueue(branch:...){entries{nodes{pullRequest{number}}}}`), run with Bash
+     `run_in_background:true`. Watch the set (queue entries ∪ armed-not-yet-queued PRs). A
+     watched PR that is not in the queue, not `MERGED`, and either has a failed check or lost its
+     `autoMergeRequest` was ejected or stuck; only then fetch its `RemovedFromMergeQueueEvent` reason (command #2) and the
+     failing merge-group job (command #3) and fix it per the playbook below. A removal states its reason (a failed required check
      on the merge group, a conflict, a timeout, a manual removal). A failure on the group is a
      real finding: diagnose it like any CI failure (Step 6, item 2), fix it in this PR, push, and
      let it re-enter. **Never** re-queue an unchanged head hoping it passes, and never treat a
@@ -1353,7 +1436,7 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
      | Removed, manual (someone dequeued it) | `reason` + timeline actor | Not yours to undo. Record it, surface it in chat, `needs-decision`. |
      | Auto-merge enabled but the PR never entered the queue | `gh pr checks <n>` | Auto-merge only waits for required checks. Find the red or missing one (e.g. `Base branch health`, `Required tests`) and fix it; do not toggle auto-merge. |
      | `gh pr merge` denied by `gsd-merge-authority-guard.cjs` | the denial text | Final. It names the live blocker (pending/red check, conflict, draft). Fix that; never retry in another form, never `--admin`, never a raw API merge. |
-     | You found a defect in your own PR after enqueuing it | — | Dequeue first (`gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node id>"}){mergeQueueEntry{id}}}'` — mutation shape **UNVERIFIED** on this repo; if GitHub rejects it, `gh pr merge <n> --disable-auto`, and if that also fails, surface it in chat), then fix, re-verify, re-enqueue. |
+     | You found a defect in your own PR after enqueuing it | — | Dequeue first (`gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node id>"}){mergeQueueEntry{id}}}'` — mutation shape verified 2026-11-08 on #6067; if GitHub rejects it, `gh pr merge <n> --disable-auto`, and if that also fails, surface it in chat), then fix, re-verify, re-enqueue. |
 
      After any fix: the head sha changed, so the prior `gsd-test` pass, `60-review.json` findings
      covering the changed lines, and `80-ship.json.verdict_sha` are all stale — redo them for the
@@ -1432,8 +1515,8 @@ Report **once, at the end**, rendered from `.gsd/bug/queue.json`:
   merge. An artifact gate demands a *file*, not a human — write it and continue. The one carve-out:
   a genuine judgment call the issue leaves open is not execution — halt that issue, ask in chat,
   and move to the next issue (`<autonomous_contract>` item 5).
-- **Graph-first is a requirement, not a preference** (CodeGraph for lookups and reads, Memtrace for
-  history, decisions, cross-repo and risky impact; CodeGraph only while Memtrace is in a quota cooldown). Inference, recall, naming guesses,
+- **Graph-first is a requirement, not a preference** (Memtrace for all of it;
+  CodeGraph while Memtrace is unavailable). Inference, recall, naming guesses,
   `ls`/`tree`, `git log`, and grep are violations where a tool is listed. **A blast radius you
   asserted instead of computed is not evidence.** Zero results → diagnose the ladder and **say
   which rung failed**, never a silent grep.
@@ -1503,8 +1586,8 @@ Report **once, at the end**, rendered from `.gsd/bug/queue.json`:
   closing issue, so the missing-issue case is a question to the user, not a workaround.
 - **New worktree checklist.** `codegraph init -y` (and pass `projectPath` to `codegraph_explore`
   until the index exists), a real `npm ci` (a symlinked `node_modules` fails `lint-vendored-deps`),
-  `list_worktrees` for the Memtrace overlay. The CodeGraph-first guard blocks Bash/Read on indexed
-  source until a `codegraph_explore` has named the file.
+  `list_worktrees` for the Memtrace overlay. The `memtrace-first` guard blocks Bash/Read on
+  indexed source until a Memtrace or CodeGraph lookup has returned the file.
 - **Probe, don't guess, in a bench container.** If a bench result depends on a fact about the
   container (file ownership, shallow clone, env, tool versions), learn it with a probe commit
   (Step 6 item 2 recipes) and cite the log, not a theory.

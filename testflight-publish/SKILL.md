@@ -1,11 +1,12 @@
 ---
 name: testflight-publish
-description: >
-  Orchestrates an end-to-end TestFlight release: pre-flight checks, archive, upload to App Store Connect,
-  waiting for build processing, distributing to beta groups, setting What to Test notes, and verifying the
-  build landed. Use when the user says "publish to TestFlight", "upload build", "ship it to testers",
-  "push to TestFlight", "distribute build", or "check if the build landed". Requires the user's own
-  App Store Connect API credentials (via environment variables) and build script or xcodebuild setup.
+description: >-
+  Runs an end-to-end TestFlight release. Use when the user says "publish to TestFlight", "upload
+  build", "ship it to testers", "push to TestFlight", "distribute build", or "check if the build
+  landed". Covers pre-flight checks, archive, upload to App Store Connect, waiting for build
+  processing, distributing to beta groups, setting What to Test notes, and verifying the build
+  landed. Requires the user's own App Store Connect API credentials (via environment variables)
+  and build script or xcodebuild setup.
 ---
 
 # TestFlight Publish

@@ -8,7 +8,7 @@
 #
 # Accepted headings: "### Graph Evidence" (current), "### Memtrace Evidence" and
 # "### CodeGraph Evidence" (older bodies). Accepted blast-radius calls:
-# `codegraph impact` / codegraph_impact (CodeGraph, free) or get_impact (Memtrace).
+# get_impact (Memtrace, first choice) or `codegraph impact` / codegraph_impact (CodeGraph, the fallback).
 #
 # Changed for the Warden MVP: the gate no longer requires four Memtrace tool names
 # (get_impact, get_symbol_context, recall_decision, find_code_review_issues) and no
@@ -56,15 +56,15 @@ elif printf '%s' "$cmd" | grep -qE -- '--body[[:space:]]'; then
 fi
 
 if [ -z "$body" ]; then
-  deny "GRAPH EVIDENCE GATE: gh pr review --approve/--request-changes requires a --body-file whose content includes a '### Graph Evidence' section. No body found (pass a literal path, not \$VAR or \$(...)). Run \`codegraph impact <symbol>\` on the PR's changed symbols, document the target and finding in the section, then re-post."
+  deny "GRAPH EVIDENCE GATE: gh pr review --approve/--request-changes requires a --body-file whose content includes a '### Graph Evidence' section. No body found (pass a literal path, not \$VAR or \$(...)). Run Memtrace get_impact (or \`codegraph impact <symbol>\` when Memtrace is unavailable) on the PR's changed symbols, document the target and finding in the section, then re-post."
 fi
 
 if ! printf '%s' "$body" | grep -qE '^### (Graph|Memtrace|CodeGraph) Evidence'; then
-  deny "GRAPH EVIDENCE GATE: Review body is missing the '### Graph Evidence' section. Add it with the blast radius of the PR's changed symbols (\`codegraph impact <symbol>\`, or get_impact on a full-tier PR), the callers/callees checked, the recorded-decision check result, and the deterministic checks run."
+  deny "GRAPH EVIDENCE GATE: Review body is missing the '### Graph Evidence' section. Add it with the blast radius of the PR's changed symbols (Memtrace get_impact, or \`codegraph impact <symbol>\` when Memtrace is unavailable), the callers/callees checked, the recorded-decision check result, and the deterministic checks run."
 fi
 
 if ! printf '%s' "$body" | grep -qE 'codegraph[_ ]impact|get_impact'; then
-  deny "GRAPH EVIDENCE GATE: The evidence section names no blast-radius call. Run \`codegraph impact <symbol>\` (or get_impact on a full-tier PR) on the PR's changed symbols and document the target + finding."
+  deny "GRAPH EVIDENCE GATE: The evidence section names no blast-radius call. Run Memtrace get_impact (or \`codegraph impact <symbol>\` when Memtrace is unavailable) on the PR's changed symbols and document the target + finding."
 fi
 
 exit 0

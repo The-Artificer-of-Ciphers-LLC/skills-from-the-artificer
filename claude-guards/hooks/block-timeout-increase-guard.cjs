@@ -109,12 +109,23 @@ process.stdin.on('end', () => {
 
   const TIMEOUT_IDENT_RE = /\b([A-Za-z_][A-Za-z0-9_]*(?:TIMEOUT|Timeout|timeout|TIME_OUT|time_out)[A-Za-z0-9_]*)\b\s*(?::|=|,|\()\s*['"`]?(\d[\d_]*)/g;
 
+  // DOCUMENTATION FILES. A Markdown/text document that quotes a constant next to its current
+  // value is describing a timeout, not setting one. For these files only a DIRECTIVE counts: a
+  // verb that sets or raises a timeout identifier to a number ("set X to N", "raise X to N",
+  // "bump X to N", "make X N"). A plain mention, a table row, a code fence that shows the
+  // existing value, a deletion and a decrease never match. Code files keep the over-broad
+  // assignment match above, since there a bare assignment really is a change.
+  const DOC_EXT_RE = /\.(?:md|mdx|markdown|rst|txt|adoc)$/i;
+  const DOC_DIRECTIVE_RE = /\b(?:set|raise|raising|increase|increasing|bump|bumping|change|changing|extend|extending|lengthen|lengthening|widen|widening|make|use|using|grow)\s+(?:the\s+)?[`'"*_]*([A-Za-z_][A-Za-z0-9_]*(?:TIMEOUT|Timeout|timeout|TIME_OUT|time_out)[A-Za-z0-9_]*)[`'"*_]*\s+(?:to|=|at)?\s*[`'"]?(\d[\d_]*)/gi;
+  const docMode = DOC_EXT_RE.test(String((payload.tool_input && payload.tool_input.file_path) || ''));
+
   function findTimeoutAssignments(text) {
     const found = [];
     if (typeof text !== 'string') return found;
+    const re = docMode ? DOC_DIRECTIVE_RE : TIMEOUT_IDENT_RE;
     let m;
-    TIMEOUT_IDENT_RE.lastIndex = 0;
-    while ((m = TIMEOUT_IDENT_RE.exec(text)) !== null) {
+    re.lastIndex = 0;
+    while ((m = re.exec(text)) !== null) {
       found.push({ ident: m[1], value: Number(m[2].replace(/_/g, '')) });
     }
     return found;

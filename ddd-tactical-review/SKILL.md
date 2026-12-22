@@ -1,6 +1,13 @@
 ---
 name: ddd-tactical-review
-description: Review or design domain-layer code using Eric Evans's Domain-Driven Design (2003) tactical building blocks: entities, value objects, aggregates, repositories, factories, and domain services. Use when asked "should this be an entity or a value object", "where does this invariant live", "what is the aggregate boundary", "is this model anemic", "review my domain model", or when domain code mixes identity, validation, and persistence in one class. Use it even if DDD is not mentioned. For where one model ends and another begins, use `ddd-strategic-audit` first.
+description: >-
+  Review or design domain-layer code using Eric Evans's Domain-Driven Design (2003) tactical
+  building blocks: entities, value objects, aggregates, repositories, factories, and domain
+  services. Use when asked "should this be an entity or a value object", "where does this
+  invariant live", "what is the aggregate boundary", "is this model anemic", "review my domain
+  model", or when domain code mixes identity, validation, and persistence in one class. Use it
+  even if DDD is not mentioned. For where one model ends and another begins, use
+  `ddd-strategic-audit` first.
 ---
 
 # DDD Tactical Review

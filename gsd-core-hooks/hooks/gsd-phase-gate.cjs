@@ -886,7 +886,8 @@ if (triageArmed) {
         'is the highest-consequence write this command performs — an AFK agent acts on it ' +
         'without re-verifying.\n\n' +
         'Required sections: Reproduced (evidence, or this label is wrong) · Root cause (exact ' +
-        'file:line) · **Memtrace calls made** (tool + result, one line each) · Introduced by · ' +
+        'file:line) · **Memtrace calls made** (tool + result, one line each; ' +
+        'the CodeGraph and git commands instead when Memtrace is unavailable) · Introduced by · ' +
         'Blast radius · Coupled symbols · Regression test to write first · Negative space ' +
         '(what the fix must NOT change).\n\n' +
         'The Memtrace section is the point: a grep-only guess shows up as an empty section ' +

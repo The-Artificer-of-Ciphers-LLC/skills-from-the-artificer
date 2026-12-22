@@ -53,7 +53,9 @@ newest_activity() {
     local gitdir="$1" f m best=0
     for f in HEAD index ORIG_HEAD logs/HEAD; do
         [ -e "$gitdir/$f" ] || continue
-        m="$(stat -f %m "$gitdir/$f" 2>/dev/null || stat -c %Y "$gitdir/$f" 2>/dev/null || echo 0)"
+        # GNU form first: GNU stat reads `-f %m` as "file system status of the file %m" and prints a
+        # report before failing, while macOS stat rejects `-c` with nothing on stdout.
+        m="$(stat -c %Y "$gitdir/$f" 2>/dev/null || stat -f %m "$gitdir/$f" 2>/dev/null || echo 0)"
         [ "$m" -gt "$best" ] 2>/dev/null && best="$m"
     done
     echo "$best"
@@ -109,7 +111,7 @@ main() {
         case "$HOOK_INPUT" in
             *SessionStart*|*"gh pr merge"*|*"git pull"*|*"git fetch"*|*"git switch"*|*"git checkout"*) eager=1 ;;
         esac
-        [ -f "$stamp" ] && last="$(stat -f %m "$stamp" 2>/dev/null || stat -c %Y "$stamp" 2>/dev/null || echo 0)"
+        [ -f "$stamp" ] && last="$(stat -c %Y "$stamp" 2>/dev/null || stat -f %m "$stamp" 2>/dev/null || echo 0)"
         if [ "$eager" -eq 1 ] || [ $((now - last)) -ge "$gh_interval" ]; then
             gh_ok=1
             [ "$dryrun" -eq 1 ] || touch "$stamp" 2>/dev/null || true
@@ -247,7 +249,7 @@ main() {
             # A fresh empty branch is trivially an ancestor; require age.
             logf="$common_dir/logs/refs/heads/$br"
             [ -e "$logf" ] || continue
-            mt="$(stat -f %m "$logf" 2>/dev/null || stat -c %Y "$logf" 2>/dev/null || echo "$now")"
+            mt="$(stat -c %Y "$logf" 2>/dev/null || stat -f %m "$logf" 2>/dev/null || echo "$now")"
             [ $((now - mt)) -lt "$min_age" ] && continue
         fi
         tip="$(git -C "$toplevel" rev-parse "refs/heads/$br" 2>/dev/null)"

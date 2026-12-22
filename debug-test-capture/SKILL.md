@@ -135,7 +135,7 @@ These may already exist in an architecture or invariant test suite. Check first 
 
 Bad: `#expect(account.total == 100)` checks one specific value and doesn't encode the rule.
 
-Good: `#expect(account.total == items.filter(\.isActive).reduce(0) { $0 + $1.amount })` encodes the actual rule: the total equals the sum of active items.
+Good: `#expect(account.total == items.filter(\.isActive).map(\.amount).reduce(0, +))` encodes the actual rule: the total equals the sum of active items.
 
 **Good debug tests use realistic data volumes.**
 

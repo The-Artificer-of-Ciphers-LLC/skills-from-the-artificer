@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.1.0
+// gsd-hook-version: 1.2.0
 //
 // MEMTRACE-CAPABLE DISPATCH GUARD (PreToolUse, matcher "Agent").
 //
@@ -12,9 +12,9 @@
 // gsd-core source edits it could not perform compliantly; the resulting
 // denials were then routed around instead of reported.
 //
-// While Memtrace is quota-blocked (memtrace-quota-state isBlocked()) the cheap types are
-// ALLOWED: they use the CodeGraph CLI, which has no quota. See
-// docs/research/codegraph-vs-memtrace-routing.md section 9 item 6.
+// While Memtrace cannot be used (memtrace-quota-state availability(): quota, connection, or not
+// installed) the cheap types are ALLOWED: they use the CodeGraph CLI, which has no quota. See
+// docs/research/codegraph-vs-memtrace-routing.md section 9 item 6 and issue #41.
 //
 // Fails OPEN on any internal error (malformed stdin, unresolvable cwd, ...).
 'use strict';
@@ -55,19 +55,11 @@ function inGsdCore(cwd) {
   return c === root || c.startsWith(root + '/');
 }
 
-function quotaState() {
-  let blocked = false;
-  let route = '';
+function memtraceUsable(payload) {
   try {
     const q = require('./memtrace-quota-state.cjs');
-    if (typeof q.isBlocked === 'function') blocked = !!q.isBlocked();
-    if (blocked && typeof q.codegraphRoute === 'function') route = String(q.codegraphRoute() || '');
-    if (blocked && !route && typeof q.cooldownInfo === 'function') {
-      const c = q.cooldownInfo();
-      if (c && c.untilIso) route = 'Memtrace returns at ' + c.untilIso + '.';
-    }
-  } catch { /* fail open to existing behavior */ }
-  return { blocked, route };
+    return q.availability({ transcripts: q.transcriptsOf(payload), dirs: [payload.cwd, GSD_CORE] }).available;
+  } catch { return true; /* keep existing behavior */ }
 }
 
 async function main() {
@@ -80,8 +72,7 @@ async function main() {
   const type = typeof input.subagent_type === 'string' ? input.subagent_type.trim().toLowerCase() : '';
   if (!DENIED_TYPES.has(type)) return allow();
   if (!inGsdCore(payload.cwd)) return allow();
-  const quota = quotaState();
-  if (quota.blocked) return allow();
+  if (!memtraceUsable(payload)) return allow();
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
@@ -97,8 +88,7 @@ async function main() {
         'If Memtrace is unavailable / quota-exhausted, brief the subagent to use the CodeGraph CLI via ' +
         'Bash instead (no quota): `codegraph query <sym>` (find_symbol), `codegraph explore <q>` (find_code), ' +
         '`codegraph node <file|sym>` (get_source_window / get_symbol_context), `codegraph callers|callees|' +
-        'impact <sym>` (get_impact). Never grep/cat indexed source.' +
-        (quota.route ? ' ' + quota.route : ''),
+        'impact <sym>` (get_impact). Never grep/cat indexed source.',
     },
   }));
 }

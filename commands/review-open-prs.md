@@ -1,56 +1,74 @@
 ---
-description: Review ONE open PR you did not author, end to end, then stop. Picks the next PR that changed since its last review (or the PR number you pass), reads the ledger comment tied to its head commit, reviews only what is new, posts one AI-assisted review signed as @trek-e, updates the ledger, and never waits, pauses or merges. Run it once per PR; loop it from a shell to work the queue.
-argument-hint: "[<PR number> | next] [--dry-run]"
+description: Review every open PR you did not author, end to end, without stopping. Walks the whole queue on its own, one fresh Claude Code session per PR, skips PRs with nothing new, posts one AI-assisted review each signed as @trek-e, merges what it approves once CI is green, and ends with one summary. Pass a PR number (or `next`) to review just one.
+argument-hint: "[<PR number> ... | next] [--dry-run]"
 ---
 
-# /review-open-prs — one PR per run
+# /review-open-prs — every open PR, unless one is named
 
-> **Why this shape.** The old form of this command ran one session over the whole queue. It stopped constantly for
-> seven concrete reasons, and each rule below removes one of them:
-> 1. **Memtrace quota.** 35–40 metered calls per PR against a free plan of 1,000 a month, then 50 a day. A sweep ran
->    dry mid-queue, and a quota-error payload was a HALT. → **Memtrace budget**: at most two calls, full-tier PRs only.
-> 2. **Hooks that deny on bookkeeping.** The evidence hook denied any approve or request-changes without four exact
->    Memtrace tool names; the fidelity guard denied posting until five diff tools had run on every changed file; the
->    agent-register guard would not let a subagent finish until it registered with Memtrace. When Memtrace was out of
->    quota, all three turned into stops. → One evidence line, from CodeGraph or Memtrace; no fidelity guard; no registration.
-> 3. **Waiting on CI inside the run.** The approve path released fork CI and polled it to completion in the foreground,
->    per PR; a delegated subagent that backgrounded the wait never resumed. → **Never wait.** Record `waiting-on-ci` and end.
-> 4. **Pausing for the maintainer.** Follow-ups, conflicts, ambiguity and closures went to `AskUserQuestion`, which
->    stalls an unattended run. → **Never pause.** Questions go in the run report; nothing that depends on them is posted.
-> 5. **One context for the whole queue.** It degraded by the sixth to eighth PR and compacted mid-review. → **One PR per run.**
-> 6. **No memory between runs.** The queue and ledger lived in the session's task list, so every run re-reviewed PRs it
->    had already reviewed. → **Ledger comment** tied to the head commit; unchanged PRs are skipped in seconds.
-> 7. **Merging and fleet coordination inline.** A red `next` after a merge halted the whole sweep, and fleet intents
->    expired every 120 s during CI polls. → **Never merge** (merging is the maintainer's); no fleet.
+Arguments given: `$ARGUMENTS`
+
+| Arguments | What this session does |
+|---|---|
+| none | **The whole queue**: every open PR, per *Working the queue* below. This is the default. |
+| two or more PR numbers | The queue, limited to those PRs. |
+| one PR number | That PR only: *Steps* 1 to 7, then stop. |
+| `next`, or words that plainly ask for a single PR | One PR, picked by step 1, then stop. |
+
+`--dry-run` goes with any of them: review bodies and ledgers go to the scratchpad, and nothing is posted, labelled,
+released or merged.
+
+> **Owner rulings.** The default is the whole queue; one PR and done happens only when it is asked for (2026-12-22).
+> Approved PRs are merged by the run (2026-12-22). A PR is never handed to a subagent, because subagents did not follow
+> this command (2026-11-10). No step is discretionary (2026-11-25, hard rule 9).
+
+> **How the whole queue runs without stalling.** The old one-session sweep stopped for seven reasons. Each stays fixed:
+> 1. **Context wore out by the sixth to eighth PR.** → Every PR gets its own fresh main session, started by
+>    `run-queue.cjs`. Its prompt is this whole command, so it is not a subagent working from a brief.
+> 2. **Memtrace quota.** 35–40 metered calls per PR, and running out was a HALT. → **Memtrace first**, asked once per question for
+>    the whole PR, and running out switches to CodeGraph in the middle of a PR without stopping it.
+> 3. **Hooks that deny on bookkeeping.** → One evidence line, from Memtrace or CodeGraph; no fidelity guard; no
+>    registration.
+> 4. **Waiting on CI.** → **Never wait.** A PR recorded `waiting-on-ci` gets one more look at the end of the run.
+> 5. **Pausing for the maintainer.** → **Never pause.** Questions go in the report; nothing that depends on them is posted.
+> 6. **No memory between runs.** → **Ledger comment** tied to the head commit. A PR with nothing new is passed over in
+>    seconds, without a session.
+> 7. **A red `next` after a merge ended the sweep.** → A red `next` holds further **merges**, never reviews (§9B).
 
 ## Runtime parameters (tune before running)
 - `REPO` = `open-gsd/gsd-core`; `BASE` = `next` (the PR base branch).
 - `OWNER_LOGINS` = `trek-e`; `OWNER_NAMES` = `trekkie`, `Tom Boucher` — PRs by these are never reviewed.
 - `SKIP_DRAFTS` = `true`.
 - `ARTIFICER_DIR` = `~/projects/skills-from-the-artificer` — where the section files and agent contract live.
-- `MEMTRACE` = `lean` (default) or `off`. See **Memtrace budget**.
+- `MEMTRACE` = `on` (default) or `off`. See **Memtrace first**.
 - `NUDGE_HOURS` = `48`, `72`; `CLOSE_DAYS` = `5` — the stale clock for a PR awaiting its author after a maintainer
   response or review (Warden ADR 0002). PRs nobody has answered are never nudged or closed; they are review work.
 - `AUTONOMOUS` = `false` — when `false`, a stale or competing-loser close is written to the run report as a
-  recommendation, not executed. When `true`, the run closes it. It never gates anything else.
+  recommendation, not executed. When `true`, the run closes it. It never gates anything else, merges included.
+- `SESSION_MINUTES` = `90` — the most one PR's session may take in a queue run before it is recorded as failed.
+- `PERMISSION_MODE` = `settings` — how the per-PR sessions are permitted. `settings` uses your Claude Code settings as they
+  are; `auto` starts them in auto mode. See *Working the queue*.
 
-`$ARGUMENTS`: a PR number reviews that PR. `next` (or nothing) picks one per step 1. `--dry-run` writes the review body
-and ledger to the scratchpad and posts nothing.
+`run-queue.cjs` reads these values from this file, so change them here only.
 
 ## Hard rules (absolute)
-1. **One PR per run.** Review exactly one PR, write its report, and stop. Never start a second PR in the same run.
+1. **Finish the queue.** With no PR named, the run ends when every open PR has an outcome, and not before. Never offer to
+   shrink, subset, batch or re-confirm the queue, and never stop because it is large, long or expensive. One failed,
+   blocked or halted PR never ends the run. A session given one PR reviews exactly that PR and stops.
 2. **Never pause, never ask mid-run.** Do not call `AskUserQuestion`. Anything that needs the maintainer (a follow-up
    that needs his decision, an ambiguous classification, a true merge conflict that needs a call, a recommended close)
    goes in the run report under `QUESTIONS FOR @trek-e`, quoted with author, date and link. Post nothing that depends on
    the answer; post everything that does not.
 3. **Never wait.** Do not poll or watch CI, sleep, or wait for a notification. Read CI state once (§1.6). If the verdict
-   needs a CI result that does not exist yet, record `waiting-on-ci` in the ledger and end the run; the next run picks
-   it up.
+   needs a CI result that does not exist yet, record `waiting-on-ci` in the ledger and move on. The queue looks at it once
+   more after the last PR, and the next run after that. The same goes for the merge queue: enqueue and move on.
 4. **Never approve while any CI run for the head SHA is queued, pending, in progress or awaiting release.** (The #4599
    incident: an approval posted before CI finished was retracted when CI failed for a real, PR-caused reason that only CI
    checks — a missing `Emitted-Drift-Ack-Growth` trailer.) An approval claims you have seen this exact commit's CI green.
-5. **Never merge.** No `gh pr merge`, no merge-queue enqueue, no `--admin`, no rebase-push to a contributor's branch.
-   Merging is the maintainer's. A clean PR ends approved and labelled; he merges it.
+5. **Merge what you approve, and only that (owner ruling 2026-12-22).** Right after posting `--approve`, merge per §9B. All of
+   these must hold, re-read live at that moment: no open finding; CI complete and green for the exact head sha that was
+   reviewed; the head unchanged since the review; GitHub reports the PR `MERGEABLE`; `next` is not red. Never `--admin`,
+   never a raw API merge, never a guard override, never a rebase-push or `update-branch` on a contributor's branch. A
+   denial from a merge guard is final: record it and move on.
 6. **Voice.** Every review and comment the run posts opens with the line `AI-assisted review by @trek-e.` and never
    presents itself as an anonymous bot.
 7. **No API keys.** All AI work runs in this Claude Code session on the maintainer's own login. Never call the Claude
@@ -61,7 +79,7 @@ and ledger to the scratchpad and posts nothing.
    and its section files).** Every step this command, or a section file it indexes, tells the agent to run is run — in
    full, as written, in the stated order — on every PR it applies to, whatever the PR's size, track, apparent
    simplicity or cost. The only skips are the ones the command itself states (a section marked as not reached for this
-   PR in step 4's table, the light-tier Memtrace rule, the `MEMTRACE` degrade rule, a `nothing new` outcome from
+   PR in step 4's table, a Memtrace call replaced by its fallback per **Memtrace first**, a `nothing new` outcome from
    step 2). The agent has **no authority** to decide that a directed step is unnecessary, redundant, "covered by"
    another step or by its own reading, or disproportionate to the diff. Forbidden, with no exception: skipping,
    shortening, merging, reordering or substituting a step; replacing a named `Skill` call (`/code-review`,
@@ -72,30 +90,43 @@ and ledger to the scratchpad and posts nothing.
    review or report as the reason a step is absent. The only way a directed step does not run is a tool failure *after
    the call was attempted*, reported verbatim as `NOT RUN: <tool error>`. A step that did not run **blocks the verdict**:
    post no `--approve` and no `--request-changes`, release no CI, record `OUTCOME: blocked` with the failed call
-   verbatim, and end the run. When in doubt whether a step applies to this PR, it applies. If the agent finds that it
+   verbatim, and end this PR. When in doubt whether a step applies to this PR, it applies. If the agent finds that it
    skipped a directed step on a PR it already posted a verdict on, it puts that first in the run report (PR number,
    step, verdict already posted), runs the step, and corrects the posted verdict; it never describes a skip as a
    judgement call. Where this command is silent, the nearest written rule applies; silence is never permission to
    omit a step.
 
-## Memtrace budget
-Memtrace is metered (free plan: 1,000 graph queries a month, then 50 a day). It is cut to what has no free equivalent.
-- **CodeGraph is the default for everything graph-shaped:** symbol lookup, callers and callees (`codegraph callers|callees|node`),
-  blast radius (`codegraph impact`), dead-code reachability, and reading source spans. **Git is the default for history:**
-  churn, co-change, base drift, a symbol's past fixes (`git log -L`, `git log --follow`, `git log --name-only`).
-- **`MEMTRACE` = `lean`:** at most **two calls per PR, only on a full-tier PR** (§1.11b): `mcp__memtrace__get_impact` on
-  the riskiest changed symbol and one `mcp__memtrace__recall_decision({query})`. Load both schemas with one
-  `ToolSearch({ query: "select:mcp__memtrace__get_impact,mcp__memtrace__recall_decision", max_results: 2 })` the first
-  time a run needs them. A light-tier PR makes **no** Memtrace call.
-- **Optional:** `memtrace review --diff` on the saved diff where the CLI is installed (§3D). It runs locally and contacts
-  neither GitHub nor Memtrace's cloud. Check its flags with `--help` first; never guess them.
-- **Removed, do not call:** `fleet_*`, episode registration, the per-file diff tools (`detect_changes`,
-  `find_cross_module_issues`, `find_code_review_issues`, `find_yaml_rule_matches`, `find_ast_review_issues`),
-  `review_github_pr`, the sweep baselines, `preflight_check`, `get_symbol_context`, the Cortex verdict tools,
-  `get_style_fingerprint`, `get_cochange_context`, `get_timeline`, `get_evolution`, and the `/memtrace-skills:*` skills.
-- **Degrade cleanly.** If `MEMTRACE` = `off`, if `~/.claude/state/memtrace-quota.json` says `blocked` with a future
-  `until`, or if a call errors or returns a quota-error payload, skip it, use `codegraph impact`, and write in the review
-  that the recorded-decision check did not run. That is never a reason to stop the run or to report the check as passed.
+## Memtrace first
+**Memtrace answers every graph question while it is available. CodeGraph and git are the fallback (owner ruling 2026-12-22).**
+
+| Question | Memtrace | Fallback |
+|---|---|---|
+| What did this diff touch? | `detect_changes` with the saved diff | `codegraph affected <files>` |
+| Blast radius | `get_impact` | `codegraph impact <symbol>` |
+| Callers, callees, implementers | `get_symbol_context`, `analyze_relationships` | `codegraph callers\|callees\|node <symbol>` |
+| Is the fix on the failing path? What is the flow? | `find_dependency_path`, `get_process_flow` | walk `codegraph callers\|callees` |
+| Drift, stale call sites, defect patterns | `find_cross_module_issues`, `find_code_review_issues` with the saved diff | `codegraph callers <old name>`; `/code-review` and `/security-review` carry the rest |
+| Was this fixed before? | `get_timeline`, `get_evolution` | `git log -L :<function>:<file>`, `git log -p --follow` |
+| What usually changes with it? | `get_cochange_context` | the `git log --name-only` pipeline in §4C |
+| Is it decided somewhere? | `recall_decision({query})` | `docs/adr/`, `CONTEXT.md` |
+| A symbol, or a span of source | `find_symbol`, `find_code`, `get_source_window` | `codegraph query\|explore\|node -f` |
+
+- **Ask once, for the whole PR.** Most calls count against the plan's allowance (free plan: 1,000 a month, then 50 a day). Diff-scoped tools
+  get the whole diff in one call. Symbol tools get the symbols that matter: exported, or used outside their file. Never repeat a call per file or per
+  symbol to fill a row, and never ask again for what an earlier answer already says. That is roughly 8 calls for a small PR and
+  10 to 15 for a typical one, plus one for each span of source read with `get_source_window`. Read long spans once rather than short ones often.
+- **Set up once per PR** (none of this is billed): load the schemas you need with one `ToolSearch`, take `repo_id` from
+  `list_indexed_repositories`, and index the step 3 worktree with
+  `index_directory({path: <worktree>, repo_id, incremental: true, skip_embed: true})` so the PR's own code is visible. If that fails, carry on
+  against `$BASE` and use CodeGraph for symbols the PR adds. Pass `repo_id` and, where the tool takes it, `branch` on every call. One heavy call
+  at a time; on `graph lane busy` wait 30 seconds and retry, three times at most, then use the fallback for that question.
+- **Unavailable** means: no `mcp__memtrace__*` tool loads; a call fails to connect, times out or asks for sign-in twice; a call answers with a
+  quota message, even inside a normal-looking result; `~/.claude/state/memtrace-quota.json` says `blocked` with a future `until`; or `MEMTRACE` =
+  `off`. **Switch to the fallback column at that point, in the middle of the PR if need be, and keep what you have.** It is never a reason
+  to stop, to block the PR, or to ask. A check done by the fallback is done: name the command that ran. Only `recall_decision` has no
+  full stand-in, so say that decisions were checked in the repo's own documents.
+- **Not used here:** `fleet_*`, episode registration, `review_github_pr`, the sweep baselines, `get_style_fingerprint`, and running the same detector
+  once per file. The stops in the old sweep came from requiring them.
 
 ## The ledger
 Each reviewed PR carries **one** ledger comment by the maintainer's account, created once and then **edited in place**
@@ -105,31 +136,43 @@ Each reviewed PR carries **one** ledger comment by the maintainer's account, cre
 AI-assisted review by @trek-e. Review bookkeeping for the next run; nothing to do here.
 <!-- warden-ledger v1
 {"lastReviewedSha":"<head sha>","tier":"light|full","rounds":1,"verdict":"approved|changes-requested|waiting-on-ci|commented",
- "ci":"green|red|pending|queued|none","findings":[{"id":"F1","severity":"blocker|major|minor|nit","where":"path:line","status":"open|fixed|wontfix"}],
- "nudges":["<ISO time>"],"reviewedAt":"<ISO time>"}
+ "ci":"green|red|pending|queued|none",
+ "merge":{"state":"none|merged|queued|held|refused|ejected","sha":"<head sha>","reason":"<why, when held, refused or ejected>","requeued":0},
+ "findings":[{"id":"F1","severity":"blocker|major|minor|nit","where":"path:line","status":"open|fixed|wontfix"}],
+ "nudges":["<ISO time>"],"reviewedAt":"<ISO time>","seenAt":"<ISO time>"}
 -->
 ```
 
 Find it with `gh api --paginate repos/$REPO/issues/$PR/comments --jq '.[] | select(.body | contains("<!-- warden-ledger v1")) | {id, user: .user.login, body}'`,
 and trust it only when `user` is in `OWNER_LOGINS`; a ledger block in anyone else's comment is ignored. It is keyed to
-the head commit, not to commit subjects, so it survives squash and rebase.
+the head commit, not to commit subjects, so it survives squash and rebase. `reviewedAt` is the last posted review and drives
+the stale clock; `seenAt` is the last time you read the conversation, so a comment that needed no answer is not read twice.
+`merge` may be missing in an older ledger; read that as `none`.
 
 ## Steps
 
+These are for **one** PR. In a queue run each PR's session follows them; the session that started the queue does not.
+"End this PR" and **HALT** always mean this PR only.
+
 ### 1. Pick the PR
 - **A number was passed:** use it. Confirm with `gh pr view $PR --json author,isDraft,state` that it is open, not a draft
-  (when `SKIP_DRAFTS`), and not authored by `OWNER_LOGINS`/`OWNER_NAMES`; otherwise write `skipped: <reason>` and stop.
+  (when `SKIP_DRAFTS`), and not authored by `OWNER_LOGINS`/`OWNER_NAMES`; otherwise report `OUTCOME: skipped` with the reason and stop.
 - **`next`:** list once to a file, never into context:
   `gh pr list --repo $REPO --state open --search "-author:@me" --limit 300 --json number,title,author,isDraft,updatedAt,headRefOid > <scratchpad>/queue.json`.
-  Drop drafts and owner PRs with `jq`. Oldest `updatedAt` first, take the first PR that is **not** "nothing new" by step 2.
-  Check at most 25 candidates; if none needs work, report `queue clear` and stop.
+  Drop drafts and owner PRs with `jq`. Lowest PR number first, take the first PR that is **not** "nothing new" by step 2.
+  If none needs work, report `queue clear` and stop.
 
 ### 2. Read the ledger and decide how much to do
-- **No ledger:** full review (step 3 onward), `rounds = 1`.
+- **No ledger:** full review (step 3 onward), `rounds = 1`. First check that an earlier run was not cut off between posting
+  and writing the ledger: if a review by `OWNER_LOGINS` that opens with `AI-assisted review by @trek-e.` already exists
+  for this exact head commit, rebuild the ledger from it and do not post a second review.
 - **`lastReviewedSha` == head, and no follow-ups newer than `reviewedAt`** (see *Follow-ups* below):
-  - `verdict` = `waiting-on-ci`: read CI once (§1.6a/§1.6b). Still unfinished → report `still waiting on CI`, stop.
-    Finished → skip to step 6 with the stored findings; do not re-review the diff.
-  - otherwise: **nothing new** — apply the stale clock (§1.8) if the PR awaits its author, then stop.
+  - `verdict` = `waiting-on-ci`: read CI once (§1.6a/§1.6b). Runs held for approval → §9, then
+    record `waiting-on-ci` again. Still unfinished → `OUTCOME: waiting-on-ci`, end this PR. Finished → skip to step 6 with
+    the stored findings; do not re-review the diff.
+  - `verdict` = `approved` and the PR is still open: go straight to §9B. It merges the PR, or works out why the merge queue
+    dropped it. This includes PRs approved by earlier runs that did not merge.
+  - otherwise: **nothing new** — apply the stale clock (§1.8) if the PR awaits its author, set `seenAt`, then end this PR.
 - **`lastReviewedSha` != head:** delta review. Review `lastReviewedSha..head` (`git diff <lastReviewedSha>..HEAD` in the
   worktree; if that sha is gone after a force-push, or the new commits merge in or rebase onto `$BASE`, review the
   whole PR diff and report only what is new) and re-check every `open` finding against the
@@ -137,10 +180,10 @@ the head commit, not to commit subjects, so it survives squash and rebase.
 - **New follow-ups only, same head:** answer them (step 5) and re-check only the findings they dispute.
 
 ### 3. Set up an isolated worktree
-`git -C <gsd-core checkout> fetch origin $BASE "pull/$PR/head:review/$PR"`, then
-`git -C <gsd-core checkout> worktree add --force <scratchpad>/wt-$PR review/$PR` and work only inside it. A worktree per PR
-is what lets several runs go side by side without colliding. Save the full diff once:
-`gh pr diff $PR > <scratchpad>/pr-$PR.diff`. Remove the worktree at the end of the run (`git worktree remove --force`).
+`git -C <gsd-core checkout> fetch origin $BASE "+refs/pull/$PR/head:refs/review/$PR"`, then
+`git -C <gsd-core checkout> worktree add --force --detach <scratchpad>/wt-$PR refs/review/$PR` and work only inside it. The
+detached ref means a worktree left behind by an interrupted session, or a force-push, cannot block this fetch. Save the full diff once:
+`gh pr diff $PR > <scratchpad>/pr-$PR.diff`. Remove the worktree when this PR is done (`git worktree remove --force`).
 
 ### 4. Review
 Read each section file **in full, once, when you reach it** from `$ARTIFICER_DIR/commands/review-open-prs.d/`. Skip a
@@ -158,9 +201,10 @@ section the PR does not reach. A delta review applies each section to the delta 
 | §5–§7 External tools, PR format, competing PRs | `05-07-integration-format-competing.md` | every PR |
 | §8 Compose and post the review | `08-compose-post.md` | every PR |
 | §9 Release queued fork CI | `09-release-ci.md` | `pending > 0` and no finding above Nit |
+| §9B Merge what was approved | `09b-merge.md` | the verdict is `approved`, posted now or stored in the ledger |
 
-**HALT** inside a section means: stop reviewing, post what the section says to post (if anything), update the ledger,
-write the report, and end the run.
+**HALT** inside a section means: stop reviewing **this PR**, post what the section says to post (if anything), update the
+ledger, and write the report. It never ends a queue run.
 
 **Run the independent passes in parallel.** The `/code-review` pass, the `/security-review` pass and the isolated
 adversarial pass (§3A.9 / §3B.6) do not depend on each other: start them as subagents **in one message**, then do §3D
@@ -200,27 +244,30 @@ Compose the review per §8. Then:
 - **Nit-only:** post `--request-changes` now (§8 is zero-tolerance: a Nit is not approvable). Release queued fork CI per
   §9 if any, and do not wait for it.
 - **No findings, CI for the head SHA complete and green** (latest run per check name, §1.6a, and `pending = 0`, §1.6b):
-  post `--approve`. Do not merge.
+  post `--approve`, then merge per §9B.
 - **No findings, CI red:** attribute it once per §9.4 from the logs already there. PR-caused → add it as a Blocker and
   post `--request-changes`. Base drift → post `--comment` per §9.4 and keep the verdict open.
 - **No findings, CI queued for release:** release it per §9 (routine maintainer work), record `waiting-on-ci`, and end
-  the run without posting. The next run reads the result and posts the verdict.
-- **No findings, CI pending or running:** record `waiting-on-ci` and end the run.
+  this PR without posting. The next look reads the result and posts the verdict.
+- **No findings, CI pending or running:** record `waiting-on-ci` and end this PR.
 
 Write the body to `<scratchpad>/pr-$PR-review.md` and post with a literal path:
-`gh pr review $PR --request-changes --body-file /abs/path/pr-$PR-review.md`. With `--dry-run`, post nothing.
+`gh pr review $PR --request-changes --body-file /abs/path/pr-$PR-review.md`. With `--dry-run`, post nothing, release nothing and
+merge nothing; write what would have happened in the report.
 
 ### 7. Ledger, labels, report
-1. Create or edit the ledger comment with the new `lastReviewedSha`, tier, rounds, verdict, CI state, findings with
-   status, nudge times and `reviewedAt` (with `--dry-run`, write it to `<scratchpad>/pr-$PR-ledger.md` instead).
+1. Create or edit the ledger comment with the new `lastReviewedSha`, tier, rounds, verdict, CI state, merge
+   state, findings with status, nudge times, `reviewedAt` and `seenAt` (with `--dry-run`, write it to `<scratchpad>/pr-$PR-ledger.md` instead).
 2. Labels: the review-status label for the verdict (`changes-requested` or `approved`), clear outdated review-status
    labels, and the domain-area label.
-3. Write `<scratchpad>/review-<PR>.md` and end with exactly these lines in the transcript:
+3. Write `<scratchpad>/review-<PR>.md`, ending with these lines, and make the same lines the end of your last message. The
+   queue reads them, so keep the names and the order and use one of the listed outcomes; a PR without them counts as failed:
    ```
    PR #<n> — <title>
-   OUTCOME: approved | changes-requested | waiting-on-ci | commented | blocked | nothing-new | closed-stale | skipped | queue-clear
+   OUTCOME: approved | changes-requested | waiting-on-ci | commented | blocked | nothing-new | closed | skipped
    FINDINGS: blocker <n> · major <n> · minor <n> · nit <n>
    CI: <state for the head sha>
+   MERGE: none | merged | queued | held: <why> | refused: <why> | ejected: <why>
    QUESTIONS FOR @trek-e: <none | one line each, with link>
    REPORT: <absolute path>
    ```
@@ -228,18 +275,45 @@ Write the body to `<scratchpad>/pr-$PR-review.md` and post with a literal path:
    Blockers is never reported as "just needs a rebase" or "just needs CI".
 
 ## Working the queue
-One run reviews one PR. To work through the queue, loop it from a shell. `claude -p` cannot answer a permission
-prompt, and a prompt it cannot answer ends that run, so first allow the `gh`, `git`, `codegraph` and `jq` commands this
-command uses in your Claude Code settings. Each `claude -p` is a fresh session on your
-own Claude Code login, so nothing degrades from PR to PR and a failure costs one PR, not the sweep:
+With no PR named, this session starts the queue and stays with it until the last PR. It does not review anything itself.
 
-```bash
-# one at a time, oldest-changed first, at most 10 PRs
-for i in $(seq 10); do claude -p "/review-open-prs next" | tail -6; done
-```
+1. From the gsd-core checkout, run this with the Bash tool in the background (`run_in_background: true`), adding
+   `--dry-run` or the PR numbers when they were given:
+   ```bash
+   node <ARTIFICER_DIR, expanded>/commands/review-open-prs.d/run-queue.cjs run
+   ```
+   In a session that puts a time limit on background commands (a `claude -p` run or a cloud session), also pass
+   `--minutes 30` and the longest `timeout` the tool allows.
+2. When it finishes, read its last line:
+   - `RUN: done` → report. Give the summary it printed, every PR included, and the `QUESTIONS FOR @trek-e`. Then stop.
+   - `RUN: more` or `RUN: interrupted`, or no `RUN:` line because the command was stopped → run the same command again, at
+     once. It carries on where it left off.
+   - `RUN: stopped` with exit code 4 → child sessions cannot do the work on this machine. Do the rest here, per
+     *When child sessions cannot run*.
+   - `RUN: stopped` otherwise → the account or the setup needs the maintainer (signed out, usage limit, wrong folder).
+     Report the reason and what is left. The same command resumes it.
 
-```bash
-# three side by side (each run uses its own worktree); pass explicit numbers so two runs never pick the same PR
-gh pr list --repo open-gsd/gsd-core --state open --search "-author:@me -is:draft" --json number --jq '.[].number' \
-  | head -9 | xargs -P 3 -I{} claude -p "/review-open-prs {}"
-```
+**What the script does.** It lists every open PR that is not a draft and not yours, lowest number first, with no cap. A PR
+that step 2 calls *nothing new* is recorded without a session, and so is one whose CI is still running. Every other PR gets
+`claude -p "/review-open-prs <PR>"`, one at a time. A session that crashes, runs out of time or ends without a result block
+is recorded as failed and the queue moves on. After the last PR it goes once more through the PRs that were waiting on CI,
+failed, held from merging, or sitting in the merge queue. It never waits for any of them. Then it writes one summary. It
+only reads GitHub: posting and merging happen in the PR's session, where the guard hooks can see them.
+
+**Resuming.** Progress is kept in `~/.claude/state/review-open-prs/`. Starting the command again within 24 hours continues an
+unfinished run: finished PRs are kept, new PRs join, and a PR with a new commit is looked at again. `--fresh` starts over.
+The ledger comments keep a fresh start from reviewing anything twice.
+
+**Permissions.** A per-PR session has nobody to answer a permission prompt, so a call your settings do not allow is denied.
+Allow the `gh`, `git`, `codegraph`, `jq` and `npm run lint` commands this command uses in `~/.claude/settings.json`, or set
+`PERMISSION_MODE` to `auto`. If two PRs in a row are stopped by a denied call, the script hands the queue back to this
+session and names the calls.
+
+**When child sessions cannot run.** Work the queue here, one PR after another, without a subagent:
+1. `node <…>/run-queue.cjs next` prints `NEXT: <PR>`, or finishes the run and prints the summary.
+2. Do *Steps* 1 to 7 for that PR, in full. Read each section file again for each PR once a compaction has happened since you
+   last read it, and carry nothing else over from the PR before.
+3. `node <…>/run-queue.cjs record <PR> <scratchpad>/review-<PR>.md`, then go back to 1. Add `--dry-run` to both in a dry run.
+
+From a terminal, without an open session, the same script runs the same queue: `cd` to the gsd-core checkout and run the
+command in step 1 there.

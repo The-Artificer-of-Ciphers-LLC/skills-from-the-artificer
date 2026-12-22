@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.0.0
+// gsd-hook-version: 1.1.0
 // agent-register-guard.cjs — SubagentStop gate: a governed subagent may not
 // finish until it has REGISTERED its result with Memtrace.
 //
@@ -24,6 +24,12 @@
 // failure is logged as UNREGISTERED to ~/.claude/logs/agent-register-guard.jsonl
 // (a guard that can wedge SubagentStop is worse than a visible miss).
 // Fails OPEN on any internal error.
+//
+// WAIVED when Memtrace cannot be used (memtrace-quota-state availability(): quota cooldown,
+// connection, not connected, not installed). Registration is itself a Memtrace call, so demanding
+// it then blocked every governed subagent twice for something it could not do (issue #41). The
+// waiver rests on what the hook can see, never on the subagent saying so, and is logged as
+// `waived`.
 //
 // Escape (human only, exported in the shell that launches Claude Code):
 //   GSD_AGENT_REGISTER_OFF=1
@@ -145,6 +151,18 @@ function main() {
   if (episodeId && stated) {
     log({ event: 'registered', agent_id: agentId, source_id: marker.sourceId, episode_id: episodeId });
     return;
+  }
+
+  if (!episodeId) {
+    let a = null;
+    try {
+      const q = require('./memtrace-quota-state.cjs');
+      a = q.availability({ transcripts: [...q.transcriptsOf(payload), file], dirs: [payload.cwd] });
+    } catch { /* cannot tell: enforce as usual */ }
+    if (a && !a.available) {
+      log({ event: 'waived', agent_id: agentId, source_id: marker.sourceId, reason: a.reason, source: a.source });
+      return;
+    }
   }
 
   const n = blockCount(agentId);

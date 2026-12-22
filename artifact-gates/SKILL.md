@@ -120,7 +120,7 @@ gate's job is to make skipping *visible and deliberate* rather than free and sil
 
 | Field | Meaning |
 |---|---|
-| `on` | `"edit"` (Edit/Write/NotebookEdit) or `"bash"`. |
+| `on` | `"edit"` (Edit, Write, NotebookEdit; Codex `apply_patch`; Antigravity `edit_file`, `write_file`) or `"bash"` (Bash; Antigravity `run_command`). |
 | `paths` | For `on:edit` — globs (`**` spans `/`, `*` does not). |
 | `match` | For `on:bash` — regex against the command. |
 | `when` / `unless` | Extra regexes the command must / must not match. |
@@ -185,4 +185,5 @@ override has reinvented the problem.
 
 ## Install
 
-Ships a hook, so it needs one line in `settings.json`. See `README.md` in this directory.
+Ships a hook that runs in Claude Code, Codex and Antigravity, so it must be registered in that tool's
+hook settings. See `README.md` in this directory.

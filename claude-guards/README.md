@@ -27,7 +27,7 @@ file move.
 These are **global policy**, not one project's workflow — so they are registered at
 **user** scope (`~/.claude/settings.json`) and carry no `gsd-` prefix:
 
-    memtrace-first-guard.cjs              Read|Grep|Glob|Bash
+    memtrace-first-guard.cjs              Read|Grep|Glob|Bash|Edit|Write|MultiEdit
     no-defer-guard.js                     Bash|mcp__ccd_session__spawn_task
     tier-guard.cjs                        Write|Edit|MultiEdit
     block-timeout-increase-guard.cjs      Write|Edit|MultiEdit
@@ -80,31 +80,45 @@ shell.
 
 ## Tests
 
-Three guards ship regression suites; run them after any edit — a hook that silently
+Most guards ship a regression suite (`<hook>.test.sh`); run them after any edit — a hook that silently
 stops denying is worse than no hook:
 
 ```bash
 cd ~/.claude/hooks
-./memtrace-first-guard.test.sh      # 199 cases
-./tier-guard.test.sh                #  67 cases (also covers agent-dispatch-guard)
-./measure-dont-infer-guard.test.sh  #  66 cases
+for t in ./*.test.sh; do bash "$t" || print -u2 "FAILED: $t"; done
 ```
 
-## Memtrace quota fallback
+## When Memtrace is unavailable, CodeGraph takes over
 
-Memtrace reports an exhausted quota as a normal (non-error) result. Three pieces turn that
-into a cooldown that routes agents to CodeGraph and says when Memtrace returns:
+`memtrace-quota-state.cjs` (shared code, not a hook) answers one question for every guard: can this
+session use Memtrace right now? The first of these that says something decides.
+
+| Evidence | Says unavailable when |
+|---|---|
+| `GSD_MEMTRACE_AVAILABLE` | `0` (or `1` for available) |
+| The marker file, written by the watch below | a cooldown is live |
+| This session's transcript | the latest Memtrace call came back missing, disconnected, failing or out of quota |
+| MCP config (`~/.claude.json`, `.mcp.json`, managed config) | no `memtrace` server is configured. Only consulted when a config file exists to read |
+| None of the above | never: Memtrace counts as available |
 
     memtrace-quota-watch.cjs     PostToolUse + PostToolUseFailure  mcp__memtrace__.*
     memtrace-quota-gate.cjs      PreToolUse                        mcp__memtrace__.*
-    memtrace-quota-state.cjs     shared state (not a hook)
 
-The watch records the cooldown and injects the CodeGraph route plus the return time. A
-normal Memtrace answer clears it. The gate denies billed Memtrace calls while the cooldown
-is live, except the unbilled `list_indexed_repositories`, `get_repository_stats`,
-`get_directory_tree`, any `fleet_*`, and one serialized probe once `probeAfter` passes
-(`probeDue()` then `claimProbe()`; failed probes back off 15 min, 30 min, ... up to 4 h).
-Escape hatch: `GSD_MEMTRACE_QUOTA_GATE=off`. All three fail open.
+What changes while it is unavailable:
+
+- `memtrace-first-guard.cjs` still denies grep-style reads, and its denial names CodeGraph alone (while Memtrace is
+  available it leads with the Memtrace call and gives CodeGraph as the fallback). With no
+  CodeGraph index either, it allows the read or edit and says so.
+- `memtrace-capable-dispatch-guard.cjs` stops insisting on agents that can call Memtrace.
+- `agent-register-guard.cjs` waives the registration and logs `waived`.
+- The watch names the CodeGraph, git or repo-docs equivalent of the call that failed.
+
+The watch records quota, sign-in, connection and "no such tool" failures. A **billed** Memtrace answer clears
+the marker; an unbilled one (`fleet_*`, `list_indexed_repositories`, `get_repository_stats`,
+`get_directory_tree`) does not clear a quota cooldown, because those keep working with the quota gone. The gate
+denies billed calls while the cooldown is live, apart from one serialized probe once `probeAfter` passes
+(`probeDue()` then `claimProbe()`; failed probes back off 15 min, 30 min, ... up to 4 h). Escape hatch:
+`GSD_MEMTRACE_QUOTA_GATE=off`. All of it fails open.
 
 State file `~/.claude/state/memtrace-quota.json` (override `MEMTRACE_QUOTA_STATE`):
 `{v, blocked, reason, ts, until, untilSource, probeAfter, probes, plan?, upgradeUrl?, monthlyUsed?, monthlyLimit?}`
@@ -115,8 +129,32 @@ State file `~/.claude/state/memtrace-quota.json` (override `MEMTRACE_QUOTA_STATE
 | daily (`throttleMode` or "Daily ..." message) | next UTC midnight | nextUtcMidnight |
 | auth ("Authentication expired") / unreachable | now+5 min | fallback |
 
-Tests: `memtrace-quota-state.test.sh`, `memtrace-quota-gate.test.sh`,
-`guard-denial-breaker.test.sh`.
+Tests: `memtrace-quota-state.test.sh`, `memtrace-quota-watch.test.sh`, `memtrace-quota-gate.test.sh`,
+`guard-denial-breaker.test.sh`. They set `MEMTRACE_CLAUDE_JSON` and `MEMTRACE_QUOTA_STATE` to temporary files so
+the machine's own setup does not matter.
+
+## memtrace-first-guard.cjs: edits and trimmed retries
+
+Reads of indexed source need a Memtrace lookup, or a CodeGraph one as the fallback. Since version 1.9.0 (issue #41) so do edits:
+
+| Call on an existing indexed source file | Result |
+|---|---|
+| `Edit`, `Write`, `MultiEdit` with no lookup of that file in this session | Deny, naming the Memtrace call and the `codegraph node` fallback |
+| Bash that writes it: `sed -i`, `perl -pi`, `tee`, `>`, or an inline or heredoc python, node, ruby, perl or shell script | Same |
+| Either of those after a lookup, a successful `Read`, or an edit this session already made to the file | Allow |
+| A new file, or anything that is not indexed source | Allow |
+| A Bash command that is a just-denied command with the offending part removed | Deny until any lookup happens |
+
+The edit rules need the matcher `Read|Grep|Glob|Bash|Edit|Write|MultiEdit`; with the old one only the Bash half
+runs. It cannot see a script that builds its path at run time, a script file that is executed, or tools that
+rewrite files themselves (formatters, `git apply`).
+
+| Environment variable | Default | Effect |
+|---|---|---|
+| `GSD_MEMTRACE_GUARD_OFF=1` | | Disable the guard. |
+| `GSD_MEMTRACE_RETRY_DENY_SECONDS` | 120 | How long a trimmed retry is denied. `0` only logs it. |
+| `GSD_MEMTRACE_GUARD_LOG=0` | on | Turns off the log, and with it the trimmed-retry check. |
+| `GSD_MEMTRACE_AVAILABLE` | unset | `0` or `1` overrides the availability check. |
 
 ## tier-guard.cjs
 

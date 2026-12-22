@@ -190,6 +190,29 @@ echo x > .gsd/triage/90-summary.md
 run "summary disarms issue writes"     allow "$(bash_ 'gh issue comment 77 --body x')"
 run "summary disarms pr create"        allow "$(bash_ 'gh pr create --title x')"
 
+echo "== the same gates from Codex and Antigravity =="
+# One armed feature family with no design doc: a src edit must be denied in every dialect.
+mkdir -p .gsd/phase/fix-123-thing && mv .gsd/phase/fix-123-thing .gsd/phase/keep.$$ 2>/dev/null
+mkdir -p .gsd/phase/fix-123-thing && echo '{}' > .gsd/phase/fix-123-thing/00-run.json
+patch() { python3 -c 'import json,sys; print(json.dumps({"tool_name":"apply_patch","hook_event_name":"PreToolUse","cwd":sys.argv[1],"tool_input":{"command":sys.argv[2]}}))' "$R" "$1"; }
+agy()   { python3 -c 'import json,sys; print(json.dumps({"hookEventName":"PreToolUse","cwd":sys.argv[1],"workspacePaths":[sys.argv[1]],"toolCall":{"id":"t","name":sys.argv[2],"args":json.loads(sys.argv[3])}}))' "$R" "$1" "$2"; }
+run "Claude Code: src edit"            deny  "$(edit src/a.ts)"
+run "Codex: patch updating src"        deny  "$(patch $'*** Begin Patch\n*** Update File: src/a.ts\n@@\n-a\n+b\n*** End Patch')"
+run "Codex: second file in the patch"  deny  "$(patch $'*** Begin Patch\n*** Add File: notes.md\n+x\n*** Update File: src/a.ts\n@@\n-a\n+b\n*** End Patch')"
+run "Codex: moving a file into src"    deny  "$(patch $'*** Begin Patch\n*** Update File: old/a.ts\n*** Move to: src/a.ts\n*** End Patch')"
+run "Codex: patch outside src"         allow "$(patch $'*** Begin Patch\n*** Add File: notes.md\n+x\n*** End Patch')"
+run "Codex: override text in a patch"  deny  "$(patch $'*** Begin Patch\n*** Update File: src/a.ts\n@@\n+ARTIFACT_GATE_OVERRIDE=1\n*** End Patch')"
+run "Codex: patch fixing the contract" allow "$(patch $'*** Begin Patch\n*** Update File: .artifact-gate.json\n*** End Patch')"
+run "Antigravity: edit_file in src"    deny  "$(agy edit_file "{\"Path\":\"$R/src/a.ts\"}")"
+run "Antigravity: write_file in docs"  allow "$(agy write_file "{\"Path\":\"$R/docs/a.md\"}")"
+run "Antigravity: git push"            deny  "$(agy run_command '{"CommandLine":"git push origin HEAD"}')"
+run "Antigravity: unrelated tool"      allow "$(agy read_file "{\"Path\":\"$R/src/a.ts\"}")"
+OUT="$(agy edit_file "{\"Path\":\"$R/src/a.ts\"}" | node "$HOOK")"
+printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="deny" and d["reason"] and len(d)==2' \
+  && { PASS=$((PASS+1)); printf '  ok   %-56s %s\n' "Antigravity: reply is its own deny shape" "deny"; } \
+  || { FAIL=$((FAIL+1)); printf '  FAIL %-56s %s\n' "Antigravity: reply is its own deny shape" "$OUT"; }
+rm -rf .gsd/phase/fix-123-thing; mv .gsd/phase/keep.$$ .gsd/phase/fix-123-thing 2>/dev/null
+
 echo "== human escape =="
 rm -f .gsd/triage/90-summary.md
 run "override prefix on command"       allow "$(bash_ 'ARTIFACT_GATE_OVERRIDE=1 gh issue comment 77 --body x')"

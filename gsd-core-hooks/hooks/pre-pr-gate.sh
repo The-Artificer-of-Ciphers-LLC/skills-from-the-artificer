@@ -133,7 +133,7 @@ push_worktree() {
 }
 
 head_changes_are_doc_only() {
-  local wt base files line cand
+  local wt base="" files line cand
   wt="$(push_worktree)"
   # Compare against the INTEGRATION branch, never the branch's own upstream.
   # The gate asks "does this ship executable code onto a shared branch", which is

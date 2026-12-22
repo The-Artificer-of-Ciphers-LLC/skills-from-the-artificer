@@ -1,17 +1,18 @@
 # commands
 
-Workflow directives as Claude Code **slash commands**. These replace the former `directives/`
+Workflow directives as Claude Code **slash commands**. They are for Claude Code only: they rely on its agents and hooks, and
+Codex has retired custom prompts in favour of skills. These replace the former `directives/`
 folder — same procedures, but invocable (`/bug-fixer`) instead of pasted. All carry
 frontmatter. `review-open-prs.md` declares only a description and argument hint, so it runs with
-whatever your session already grants; allow its `gh`, `git`, `codegraph` and `jq` calls before
-running it headless with `claude -p`.
+whatever your session already grants. Its per-PR sessions run with `claude -p`, where nobody can answer a
+permission prompt, so allow its `gh`, `git`, `codegraph`, `jq` and `npm run lint` calls in your settings first.
 
 | Command | Replaces | What it does |
 |---|---|---|
 | [`feature-builder.md`](feature-builder.md) | `Feature Implementation.md` | Implements a feature issue or epic. Graph-backed research, recorded-decision and known-defect gauntlets, epic decomposition with seam validation, then a per-deliverable loop: design → TDD → mutation gate → two orthogonal reviews → docs → rebase → PR. |
 | [`bug-fixer.md`](bug-fixer.md) | `Bug Remediation and Diag.md` | Sweeps confirmed defects unattended and runs each **through merge** — diagnosis → failing-first TDD → two orthogonal reviews → PR → CI watch → merge. A blocked issue parks with a reason; the sweep continues. |
 | [`triage-review.md`](triage-review.md) | `Feature Review Directive.md` | Batch-triages untriaged issues. Defects get a diagnosis + agent brief + `confirmed-bug`; enhancements and features get a maintainer decision recorded on the tracker. |
-| [`review-open-prs.md`](review-open-prs.md) | `PR Review.md` | Reviews **one** open PR you did not author per run, then stops: picks the next PR that changed since its last review, reads a ledger comment tied to the head commit, reviews only what is new, posts one AI-assisted review, and never waits on CI, pauses or merges. Loop it from a shell to work the queue. Its per-PR sections live in [`review-open-prs.d/`](review-open-prs.d/) and are read from `ARTIFICER_DIR` as each section is reached; the symlink install keeps them in place, a copy install must keep this repo checked out at the same path. |
+| [`review-open-prs.md`](review-open-prs.md) | `PR Review.md` | Reviews **every** open PR you did not author, on its own: one fresh Claude Code session per PR, started by [`run-queue.cjs`](review-open-prs.d/run-queue.cjs), so nothing wears out over a long queue. A ledger comment tied to the head commit skips what has nothing new. It posts one AI-assisted review per PR, merges (enqueues) what it approves once CI is green, never waits or pauses, carries on past a failed PR, resumes after an interruption, and ends with one summary. Pass a PR number or `next` for just one. Its per-PR sections live in [`review-open-prs.d/`](review-open-prs.d/) and are read from `ARTIFICER_DIR` as each section is reached; the symlink install keeps them in place, a copy install must keep this repo checked out at the same path. |
 | [`test.md`](test.md) | — | Runs the test suite on Mac, Linux Docker, and Windows Docker in parallel, then categorizes failures by which platforms they hit (all-fail = real bug; single-platform = environment-specific). |
 
 ## Install
@@ -43,16 +44,17 @@ different repo will produce confident references to things you do not have. Adap
   `{"type":"verdict","outcome":"passed"}` line, including the rule that a passing verdict is bound to
   an exact commit sha. Substitute your own runner *and* its equivalent "this pass belongs to this
   sha" evidence — that binding is the part that matters, not the tool. `triage-review.md` and
-  `review-open-prs.md` never invoke it — they diagnose and report without editing, so there is
+  `review-open-prs.md` never invoke it — they diagnose, report and merge without editing, so there is
   nothing to substitute there.
 - **The controlling files.** They defer to `CLAUDE.md` / `AGENTS.md` > `CONTRIBUTING.md` >
   `docs/adr/*` > `CONTEXT.md`. Repoint at yours.
 - **The known-defect gauntlet** in `feature-builder.md` is a list of *that repo's* real recorded
   failures — Windows argv limits, config-key whitelists, path-separator normalization. Yours will be
   different. Keep the mechanism, replace the entries; a gauntlet of someone else's bugs is theater.
-- **Memtrace.** The four directives are Memtrace-first for code discovery, impact, and decision recall. Without
-  it, the graph-backed steps degrade to grep — which the directives explicitly forbid, so either
-  install it or rewrite those steps honestly rather than leaving instructions you intend to ignore.
+- **Memtrace and CodeGraph.** Memtrace comes first for every graph question. When it is not installed, not
+  connected, failing or out of quota, CodeGraph and git take over, also part way through a run: see
+  `<memtrace_unavailable>` in the first three directives and *Memtrace first* in `review-open-prs.md`. With neither, those steps have nothing to stand on,
+  since the directives forbid grep over source as evidence.
 - **Label and branch vocabulary.** `confirmed-bug`, `needs-reproduction`, `.out-of-scope/`, and the
   `<prefix>/<n>-slug` branch convention are project-specific.
 

@@ -32,3 +32,5 @@ MD
 ```
 
 The header (date, branch, short HEAD sha) is added for you. Journal after committing.
+
+Codex's default sandbox keeps `.git` read-only, so `add` needs an approval there. `tail` does not.

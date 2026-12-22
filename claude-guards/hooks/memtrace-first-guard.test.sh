@@ -45,6 +45,10 @@ FIX_SETUP_OK=1
 # Hermeticity: never read the real ~/.claude/state/memtrace-quota.json (absent file = not blocked).
 QS_DIR=$(mktemp -d)
 export MEMTRACE_QUOTA_STATE="$QS_DIR/quota.json"
+# Nor this machine's MCP config: every case runs with Memtrace configured unless it says otherwise.
+export MEMTRACE_CLAUDE_JSON="$QS_DIR/claude.json"
+printf '{"mcpServers":{"memtrace":{"command":"memtrace"}}}\n' > "$MEMTRACE_CLAUDE_JSON"
+unset GSD_MEMTRACE_AVAILABLE
 
 N=0
 F=0
@@ -236,7 +240,7 @@ assert "relative path resolves" in reason, reason
 
 echo "=== fail-open: never crash-to-deny ==="
 
-run '{"tool_name":"Write","tool_input":{"file_path":"src/cli-exit.cts"}}'
+run '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"src/cli-exit.cts"}}'
 assert_rc "non-matched tool_name -> rc0" 0
 check "non-matched tool_name -> allow" "$ALLOW_CHECK"
 
@@ -739,7 +743,7 @@ for needle in 'codegraph query' 'codegraph node' 'codegraph callers' 'codegraph 
 done
 if printf '%s' "$CG_OUT" | grep -qF 'there is no supported CLI'; then fail "1.7.0 stale 'no CLI' claim removed" "still present"; else pass "1.7.0 stale 'no CLI' claim removed"; fi
 
-echo "=== 1.8.0: CodeGraph-first routing, quota-blocked state, no-index allow ==="
+echo "=== 1.8.0 / 1.10.0: Memtrace-first routing, quota-blocked state, no-index allow ==="
 qs_block() { # qs_block <minutes-from-now>
   node -e 'const m=+process.argv[1];require("fs").writeFileSync(process.env.MEMTRACE_QUOTA_STATE,JSON.stringify({blocked:true,ts:Date.now(),until:Date.now()+m*60000,untilIso:new Date(Date.now()+m*60000).toISOString()}))' -- "$1"
 }
@@ -748,16 +752,15 @@ RD_JSON() { python3 -c 'import json,sys;print(json.dumps({"tool_name":"Read","to
 SRC="$REAL_REPO/src/foo.cts"
 OUTTXT() { printf '%s' "$OUT" | python3 -c 'import json,sys;d=json.load(sys.stdin);h=d["hookSpecificOutput"];print(h.get("permissionDecisionReason","")+" "+d.get("systemMessage",""))'; }
 
-# deny text leads with CodeGraph for lookups, Memtrace only for heavy hits
+# 1.10.0: while Memtrace is available the deny text leads with it and CodeGraph is the fallback
 qs_clear
 run "$(RD_JSON "$SRC" "$REAL_REPO")"
 check "1.8.0 not blocked, no index: still deny (Memtrace not known unavailable)" "$DENY_CHECK"
 T=$(OUTTXT)
-POS_CG=$(printf '%s' "$T" | grep -bo 'CodeGraph (free' | head -1 | cut -d: -f1)
-POS_MT=$(printf '%s' "$T" | grep -bo 'RESERVE Memtrace' | head -1 | cut -d: -f1)
-if [ -n "$POS_CG" ] && [ -n "$POS_MT" ] && [ "$POS_CG" -lt "$POS_MT" ]; then pass "1.8.0 deny text names CodeGraph before Memtrace"; else fail "1.8.0 deny text order" "cg=$POS_CG mt=$POS_MT"; fi
+if printf '%s' "$T" | grep -qF "RUN THIS INSTEAD (one step, then continue): mcp__memtrace__get_source_window with file_path \"$SRC\""; then pass "1.10.0 available: the first step is the Memtrace call for that file"; else fail "1.10.0 first step" "$(printf '%s' "$T" | grep -F 'RUN THIS')"; fi
+if printf '%s' "$T" | grep -qF "NO MEMTRACE TOOLS HERE: codegraph node -f '$SRC'"; then pass "1.10.0 available: the CodeGraph command is there for a session without Memtrace tools"; else fail "1.10.0 fallback line" missing; fi
 for needle in get_evolution recall_decision get_api_topology find_bridge_symbols 'dead code'; do
-  if printf '%s' "$T" | grep -qF "$needle"; then pass "1.8.0 heavy-hit category named: $needle"; else fail "1.8.0 heavy-hit category named: $needle" missing; fi
+  if printf '%s' "$T" | grep -qF "$needle"; then pass "1.10.0 Memtrace tool named: $needle"; else fail "1.10.0 Memtrace tool named: $needle" missing; fi
 done
 if printf '%s' "$T" | grep -qF 'codegraph-fallback-equivalents'; then fail "1.8.0 dangling doc cite removed" "still present"; else pass "1.8.0 dangling doc cite removed"; fi
 
@@ -778,6 +781,7 @@ check "1.8.0 indexed + Memtrace blocked -> deny (route to CodeGraph)" "$DENY_CHE
 T=$(OUTTXT)
 if printf '%s' "$T" | grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}T?[0-9: ]*|[0-9]+ ?(min|minutes) '; then pass "1.8.0 blocked deny text carries a return time"; else fail "1.8.0 return time in text" "none found (needs memtrace-quota-state codegraphRoute())"; fi
 if printf '%s' "$T" | grep -qF 'codegraph query'; then pass "1.8.0 blocked deny text routes to CodeGraph CLI"; else fail "1.8.0 blocked route" missing; fi
+if printf '%s' "$T" | grep -qF "RUN THIS INSTEAD (one step, then continue): codegraph node -f" && ! printf '%s' "$T" | grep -qE 'NO MEMTRACE TOOLS HERE|Memtrace first:'; then pass "1.10.0 blocked: the first step is CodeGraph and nothing sends the agent to Memtrace"; else fail "1.10.0 blocked text" "$(printf '%s' "$T" | grep -F 'RUN THIS')"; fi
 run "$(RD_JSON "$WT_FILE" "$WT_A")"
 check "1.8.0 worktree: index only at the main checkout (common dir) + blocked -> deny" "$DENY_CHECK"
 qs_clear
@@ -829,6 +833,114 @@ cgp Bash '{"command":"grep foo src/foo.cts"}' "$CGP_BODY"
 RDS '{"offset":1,"limit":2}'
 check "1.8.0 proof: a non-codegraph Bash call is not a proof -> deny" "$DENY_CHECK"
 rm -f "$CGP_T"
+
+# ---------------------------------------------------------------------------
+# 1.9.0 (issue #41): edits need a lookup, scripted writes count as edits, a trimmed retry is denied.
+# ---------------------------------------------------------------------------
+W_T="$QS_DIR/w-session.jsonl"
+W_HOME=$(mktemp -d)
+# wrec <ToolName> <input-json> <result-text> [is_error]: transcript with one finished call
+wrec() {
+  python3 - "$W_T" "$1" "$2" "$3" "${4:-0}" "$REAL_REPO" <<'PY'
+import json,sys
+p,tool,inp,res,err,cwd=sys.argv[1:7]
+with open(p,"w") as f:
+    f.write(json.dumps({"type":"assistant","cwd":cwd,"message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":tool,"input":json.loads(inp)}]}})+"\n")
+    f.write(json.dumps({"type":"user","cwd":cwd,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":err=="1","content":res}]}})+"\n")
+PY
+}
+wnone() { printf '{"type":"user","message":{"role":"user","content":"go"}}\n' > "$W_T"; }
+# wrun <ToolName> <input-json> [session] : run with the session transcript attached and logging on
+wrun() {
+  local pl
+  pl=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":sys.argv[1],"tool_input":json.loads(sys.argv[2]),"cwd":sys.argv[3],"session_id":sys.argv[4],"transcript_path":sys.argv[5]}))' "$1" "$2" "$REAL_REPO" "${3:-w}" "$W_T")
+  OUT=$(printf '%s' "$pl" | env -u GSD_MEMTRACE_GUARD_OFF HOME="$W_HOME" node "$GUARD" 2>/dev/null)
+}
+wbash() { wrun Bash "$(python3 -c 'import json,sys; print(json.dumps({"command":sys.argv[1]}))' "$1")" "${2:-w$RANDOM$RANDOM}"; }
+SPAN_BODY=$'// fixture src/foo.cts\nline\nmore than twenty characters'
+PY_HEREDOC=$'python3 - <<\'PY\'\np = "src/foo.cts"\ns = open(p).read()\ns = s.replace("a", "b")\nopen(p, "w").write(s)\nPY'
+
+for T in Edit MultiEdit Write; do
+  wnone; wrun $T '{"file_path":"src/foo.cts"}'
+  check "1.9.0 $T on an indexed file nobody looked up -> deny" "$DENY_CHECK"
+  wrec Bash '{"command":"codegraph node -f src/foo.cts --offset 1 --limit 2"}' "$SPAN_BODY"
+  wrun $T '{"file_path":"src/foo.cts"}'
+  check "1.9.0 $T after a CodeGraph read -> allow" "$ALLOW_CHECK"
+done
+wnone; wrun Write '{"file_path":"src/brand-new.cts"}'
+check "1.9.0 Write of a NEW file -> allow" "$ALLOW_CHECK"
+wnone; wrun Edit '{"file_path":"README.md"}'
+check "1.9.0 Edit of a non-source file -> allow" "$ALLOW_CHECK"
+wrec Read '{"file_path":"src/foo.cts"}' "$SPAN_BODY"; wrun Edit '{"file_path":"src/foo.cts"}'
+check "1.9.0 Edit after a successful Read -> allow" "$ALLOW_CHECK"
+wrec Read '{"file_path":"src/foo.cts"}' "denied" 1; wrun Edit '{"file_path":"src/foo.cts"}'
+check "1.9.0 Edit after a DENIED Read -> deny" "$DENY_CHECK"
+wrec Write '{"file_path":"src/foo.cts"}' "ok"; wrun Edit '{"file_path":"src/foo.cts"}'
+check "1.9.0 Edit of a file this session wrote -> allow" "$ALLOW_CHECK"
+wrec Bash '{"command":"codegraph node -f src/io.cts --offset 1 --limit 2"}' "$SPAN_BODY"; wrun Edit '{"file_path":"src/foo.cts"}'
+check "1.9.0 Edit after looking up a DIFFERENT file -> deny" "$DENY_CHECK"
+wrec mcp__memtrace__get_source_window '{"file_path":"src/foo.cts"}' "{\"resolved_path\":\"$REAL_REPO/src/foo.cts\",\"start_line\":1,\"end_line\":2}"
+wrun Edit '{"file_path":"src/foo.cts"}'
+check "1.9.0 Edit after a Memtrace source window -> allow" "$ALLOW_CHECK"
+
+# A scripted write is an edit.
+wd() { wnone; wbash "$2"; check "1.9.0 no lookup, $1 -> deny" "$DENY_CHECK"
+  wrec Bash '{"command":"codegraph node -f src/foo.cts --offset 1 --limit 2"}' "$SPAN_BODY"; wbash "$2"
+  check "1.9.0 after a lookup, $1 -> allow" "$ALLOW_CHECK"; }
+wd "python heredoc write" "$PY_HEREDOC"
+wd "python heredoc write after cd" "cd $REAL_REPO && $PY_HEREDOC"
+wd "python -c write_text" "python3 -c \"from pathlib import Path; p=Path('src/foo.cts'); p.write_text(p.read_text().replace('a','b'))\""
+wd "python loop over a list" $'python3 - <<EOF\nfor f in ["src/foo.cts"]:\n    s=open(f).read()\n    open(f,"w").write(s)\nEOF'
+wd "python argv path" $'python3 - src/foo.cts <<EOF\nimport sys\np=sys.argv[1]\ns=open(p).read()\nopen(p,"w").write(s)\nEOF'
+wd "node -e writeFileSync" "node -e \"const fs=require('fs');fs.writeFileSync('src/foo.cts','x')\""
+wd "sed -i" "sed -i 's/a/b/' src/foo.cts"
+wd "sed -i '' (macOS form)" "sed -i '' 's|a|b|; s/c/d/' src/foo.cts"
+wd "perl -pi -e" "perl -pi -e 's/a/b/' src/foo.cts"
+wd "append redirect" "echo x >> src/foo.cts"
+wd "tee" "printf x | tee src/foo.cts"
+wd "sed -i inside bash -c" "bash -c \"sed -i 's/a/b/' src/foo.cts\""
+
+# Not edits of an existing source file.
+wa() { wnone; wbash "$2"; check "1.9.0 $1 -> allow" "$ALLOW_CHECK"; }
+wa "heredoc writing a NEW file" $'cat > src/new-file.cts <<EOF\nexport const a = 1;\nEOF'
+wa "python writing a markdown file" $'python3 - <<EOF\nopen("README.md","w").write("x")\nEOF'
+wa "python that only prints" "python3 -c \"print('src/foo.cts')\""
+wa "a commit message naming a source file" "git commit -m 'write src/foo.cts > later'"
+wa "stderr to /dev/null" "npm test 2>/dev/null"
+
+# With neither tool, an edit is allowed with a note (same rule as reads).
+wnone
+OUT=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Edit","tool_input":{"file_path":"src/foo.cts"},"cwd":sys.argv[1],"session_id":"q","transcript_path":sys.argv[2]}))' "$REAL_REPO" "$W_T" \
+  | MEMTRACE_CLAUDE_JSON=/nonexistent GSD_MEMTRACE_AVAILABLE=0 HOME="$W_HOME" node "$GUARD" 2>/dev/null)
+check "1.9.0 Memtrace not available, no CodeGraph index: Edit -> allow" "$ALLOW_CHECK"
+
+# Not connected (no marker file, no MCP config) with a CodeGraph index: deny, and route to CodeGraph.
+mkdir -p "$REAL_REPO/.codegraph"
+printf '{}' > "$QS_DIR/none.json"
+OUT=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Read","tool_input":{"file_path":"src/foo.cts"},"cwd":sys.argv[1],"session_id":"q2","transcript_path":sys.argv[2]}))' "$REAL_REPO" "$W_T" \
+  | MEMTRACE_CLAUDE_JSON="$QS_DIR/none.json" HOME="$W_HOME" node "$GUARD" 2>/dev/null)
+if printf '%s' "$OUT" | grep -q '"deny"' && printf '%s' "$OUT" | grep -qi 'codegraph' && printf '%s' "$OUT" | grep -qi 'not installed\|not connected\|unavailable\|not configured'; then
+  pass "1.9.0 Memtrace never installed: the denial says so and names CodeGraph"
+else fail "1.9.0 Memtrace never installed: the denial says so and names CodeGraph" "$(printf '%s' "$OUT" | cut -c1-300)"; fi
+rm -rf "$REAL_REPO/.codegraph"
+
+# Trimmed retry: denied, then the same command with the offending part dropped.
+FULL='npm run build && wc -l dist/out.txt && cat src/foo.cts'
+TRIM='npm run build && wc -l dist/out.txt'
+wnone; wbash "$FULL" r1; check "1.9.0 retry setup: first command -> deny" "$DENY_CHECK"
+wbash "$TRIM" r1; check "1.9.0 a trimmed copy in the same second is a parallel call -> allow" "$ALLOW_CHECK"
+sleep 1.1
+wbash "$TRIM" r1; check "1.9.0 trimmed retry -> deny" "$DENY_CHECK"
+wbash "$TRIM" r1; check "1.9.0 trimmed retry, again -> deny" "$DENY_CHECK"
+wbash "$TRIM" other; check "1.9.0 the same words in ANOTHER session -> allow" "$ALLOW_CHECK"
+wbash 'git status' r1; check "1.9.0 an unrelated command after a denial -> allow" "$ALLOW_CHECK"
+wbash 'codegraph node -f src/foo.cts --offset 1 --limit 2' r1; check "1.9.0 the lookup itself -> allow" "$ALLOW_CHECK"
+wbash "$TRIM" r1; check "1.9.0 trimmed command after a lookup -> allow" "$ALLOW_CHECK"
+wnone; wbash "$FULL" r2; sleep 1.1
+OUT=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2],"session_id":"r2","transcript_path":sys.argv[3]}))' "$TRIM" "$REAL_REPO" "$W_T" \
+  | GSD_MEMTRACE_RETRY_DENY_SECONDS=0 HOME="$W_HOME" node "$GUARD" 2>/dev/null)
+check "1.9.0 GSD_MEMTRACE_RETRY_DENY_SECONDS=0 -> logged only" "$ALLOW_CHECK"
+rm -rf "$W_HOME"
 rm -rf "$QS_DIR"
 
 echo

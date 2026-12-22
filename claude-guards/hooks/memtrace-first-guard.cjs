@@ -1,5 +1,26 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.8.0
+// gsd-hook-version: 1.10.0
+//
+// 1.10.0 (2026-12-22, owner ruling): Memtrace first, CodeGraph as the fallback. Reverses the 1.8.0 order in the
+//   denial text only: while Memtrace is available a denial leads with the Memtrace call, then the CodeGraph
+//   command for a session or subagent that has no Memtrace tools. While it is unavailable the text is CodeGraph
+//   alone, as before. What is denied, and what counts as a lookup, did not change.
+//
+// 1.9.0 (2026-12-22, issue #41). Needs the matcher `Read|Grep|Glob|Bash|Edit|Write|MultiEdit`.
+//   (a) EDITS need the same lookup reads do. Edit/Write/MultiEdit on an existing indexed source
+//   file, and Bash that writes one (`sed -i`, `perl -pi`, `tee`, `>`/`>>`, or an inline/heredoc
+//   python, node, ruby, perl or shell script that opens it for writing), are denied until this
+//   session has looked the file up. Proof is per FILE: a successful Read, a CodeGraph read naming
+//   it, a Memtrace source window, or an earlier successful Edit/Write of it. New files are free.
+//   Before this, a scripted write skipped both this guard and the harness's read-before-Edit.
+//   NOT SEEN: a script that builds the path at run time (os.path.join, glob, os.walk), a script
+//   FILE that is executed, and tools that rewrite files themselves (formatters, cp, mv, git apply).
+//   (b) A TRIMMED RETRY is denied, not just logged: a Bash command made (nearly) only of words from
+//   one denied moments ago, with the offending part dropped, is refused until a lookup has
+//   happened. Window GSD_MEMTRACE_RETRY_DENY_SECONDS (default 120, 0 turns it off); beyond it the
+//   retry is still logged as `evasion_suspected`.
+//   (c) "Memtrace unavailable" now includes not installed, not connected and connection errors
+//   (memtrace-quota-state availability()), not only a recorded quota cooldown.
 //
 // 1.8.0 (2026-10-13): CodeGraph-first routing (docs/research/codegraph-vs-memtrace-routing.md
 //   sections 4, 7, 9). (a) The deny text LEADS with CodeGraph for lookups/reads (free, local) and
@@ -93,7 +114,7 @@
 //   NOT AN ACCESS BOUNDARY: everything this guard blocks is obtainable via
 //     mcp__memtrace__get_source_window, which the deny text itself prescribes.
 //     It is a routing preference with an audit trail.
-// memtrace-first-guard.cjs — PreToolUse guard on Read|Grep|Glob|Bash.
+// memtrace-first-guard.cjs — PreToolUse guard on Read|Grep|Glob|Bash|Edit|Write|MultiEdit.
 //
 // Rule (CODE-DISCOVERY ROUTING, ~/.claude/CLAUDE.md): code-symbol lookups go
 // through Memtrace (mcp__memtrace__find_symbol / find_code), not grep/rg/sed
@@ -1089,6 +1110,7 @@ function extractPathOperands(command) {
     const bin = clauseBinary(tokens);
     if (!bin) continue;
 
+    if (isInPlaceEdit(bin, tokens)) continue; // a write: scriptedWriteTargets() answers for it
     if (bin === 'git') { operands.push(...gitClauseOperands(tokens)); continue; }
     if (bin === 'find') { operands.push(...findClauseOperands(tokens)); continue; }
 
@@ -1150,6 +1172,222 @@ function checkBash(command, cwd, toplevel) {
     return `path operand "${op}" is an indexed source file`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// 1.9.0 WRITES. An edit of a file nobody looked up is the thing this guard exists to prevent, and a
+// script was the one way to do it unseen.
+// ---------------------------------------------------------------------------
+
+// `sed -i`, `sed -i.bak`, `sed -ni`, `sed --in-place`, `perl -pi -e`, `gawk -i inplace`.
+function isInPlaceEdit(bin, tokens) {
+  const flags = tokens.map(stripQuotes);
+  if (bin === 'sed') return flags.some((f) => /^-[A-Za-z]*i/.test(f) || /^--in-place/.test(f));
+  if (bin === 'perl') return flags.some((f) => /^-(?![MmI])[A-Za-z0-9]*i/.test(f));
+  if (bin === 'gawk' || bin === 'awk') return flags.some((f, i) => f === '-i' && flags[i + 1] === 'inplace');
+  return false;
+}
+
+// Split into clauses of tokens, respecting quotes, so a `|` or `;` inside a sed script or a
+// `python3 -c` body does not cut the clause in half. A token keeps its text without the quotes.
+function shellClauses(command) {
+  const clauses = [[]];
+  let cur = null;
+  let quote = '';
+  const src = String(command);
+  const endToken = () => { if (cur !== null) { clauses[clauses.length - 1].push(cur); cur = null; } };
+  for (let i = 0; i < src.length; i += 1) {
+    const c = src[i];
+    if (quote) {
+      if (c === quote) { quote = ''; continue; }
+      if (c === '\\' && quote === '"' && i + 1 < src.length) { i += 1; cur += src[i]; continue; }
+      cur += c;
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; if (cur === null) cur = ''; continue; }
+    if (c === '\\' && i + 1 < src.length) { i += 1; if (src[i] !== '\n') cur = (cur || '') + src[i]; continue; }
+    if (/[ \t\r]/.test(c)) { endToken(); continue; }
+    if (c === '\n' || c === ';' || c === '|' || (c === '&' && src[i - 1] !== '>' && src[i + 1] !== '>')) {
+      if (c === '|' && src[i - 1] === '>') continue; // `>|`
+      endToken();
+      if (clauses[clauses.length - 1].length) clauses.push([]);
+      continue;
+    }
+    if (c === '>') {
+      // a redirect is its own token; a leading fd number or & belongs to it
+      if (cur !== null && !/^\d+$/.test(cur)) endToken();
+      cur = null;
+      while (src[i + 1] === '>' || src[i + 1] === '&') i += 1;
+      clauses[clauses.length - 1].push('>');
+      continue;
+    }
+    cur = (cur === null ? '' : cur) + c;
+  }
+  endToken();
+  return clauses.filter((k) => k.length);
+}
+
+// The command without its heredoc bodies, plus each body with the clause that consumes it.
+function splitHeredocs(command) {
+  const shell = [];
+  const docs = [];
+  let open = null;
+  for (const line of String(command).split('\n')) {
+    if (open) {
+      if (line.trim() === open.tag) { docs.push(open); open = null; } else open.body.push(line);
+      continue;
+    }
+    const m = line.match(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/);
+    shell.push(m ? line.replace(m[0], ' ') : line);
+    if (m) {
+      // the clause that owns the heredoc is the one the marker sits in
+      const before = shellClauses(line.slice(0, m.index));
+      const after = shellClauses(line.slice(m.index + m[0].length));
+      open = { tag: m[2], body: [], tokens: [...(before[before.length - 1] || []), ...(after[0] || [])] };
+    }
+  }
+  if (open) docs.push(open);
+  return { shell: shell.join('\n'), docs };
+}
+
+const PATH_EXPR = `((?:[\\w.]*\\(\\s*)*(?:r|f|b)?['"\`][^'"\`\\n]+['"\`]|[A-Za-z_$][\\w.$]*(?:\\[[^\\]\\n]*\\])?)`;
+const WRITE_CALLS = [
+  `\\bopen\\(\\s*${PATH_EXPR}\\)*\\s*,\\s*(?:mode\\s*=\\s*)?['"][^'"]*[wax+][^'"]*['"]`,      // python/ruby open(p, 'w')
+  `${PATH_EXPR}\\)?\\.open\\(\\s*(?:mode\\s*=\\s*)?['"][^'"]*[wax+][^'"]*['"]`,                       // Path(p).open('w')
+  `${PATH_EXPR}\\)?\\.write_(?:text|bytes)\\(`,                                                  // Path(p).write_text(
+  `(?:write|append)File(?:Sync)?\\(\\s*${PATH_EXPR}`,                                            // fs.writeFileSync(p
+  `createWriteStream\\(\\s*${PATH_EXPR}`,
+  `File\\.(?:write|binwrite)\\(\\s*${PATH_EXPR}`,                                               // ruby
+  `\\bopen\\s*\\(?\\s*(?:my\\s+)?\\$?\\w+\\s*,\\s*['"]\\s*\\+?>{1,2}[^'"]*['"]\\s*,\\s*${PATH_EXPR}`, // perl
+  `fileinput\\.(?:input|FileInput)\\(\\s*(?:files\\s*=\\s*)?${PATH_EXPR}[^)]*inplace`,
+  `shutil\\.(?:copy2?|copyfile|move)\\([^,\\n]+,\\s*${PATH_EXPR}`,
+  `os\\.(?:replace|rename)\\([^,\\n]+,\\s*${PATH_EXPR}`,
+];
+const SCRIPT_INTERPRETERS = /^(?:python[\d.]*|node|bun|deno|ruby|perl)$/;
+const SHELL_INTERPRETERS = /^(?:bash|sh|zsh|dash)$/;
+
+function sourceLiterals(text) {
+  return [...String(text).matchAll(/['"`]([^'"`\n]+)['"`]/g)].map((m) => m[1]).filter(hasSourceExt);
+}
+
+// Paths an inline script writes. A literal is taken as is. A variable is traced to the string
+// literals assigned to it (or the list it loops over). When it cannot be traced, every source path
+// the script or its arguments name is a candidate: the script writes SOMETHING it was given.
+function scriptWritePaths(body, args) {
+  const out = [];
+  for (const pattern of WRITE_CALLS) {
+    for (const m of body.matchAll(new RegExp(pattern, 'g'))) {
+      const expr = m[1];
+      const lit = expr.match(/['"`]([^'"`]+)['"`]/);
+      if (lit) { out.push(lit[1]); continue; }
+      const name = expr.split(/[.[]/)[0].replace(/\$/g, '\\$');
+      const found = [];
+      for (const a of body.matchAll(new RegExp(`(?:^|[^\\w$.])${name}\\s*=(?!=)([^\\n;]*)`, 'g'))) found.push(...sourceLiterals(a[1]));
+      for (const a of body.matchAll(new RegExp(`for\\s*\\(?\\s*(?:const|let|var)?\\s*${name}\\s+(?:in|of)\\s+([\\[({][^\\])}]*)`, 'g'))) found.push(...sourceLiterals(a[1]));
+      out.push(...(found.length ? found : [...sourceLiterals(body), ...args]));
+    }
+  }
+  return out;
+}
+
+// Every existing indexed source file this command would write.
+function scriptedWriteTargets(command, cwd, toplevel, depth) {
+  const level = depth || 0;
+  if (typeof command !== 'string' || !command.trim() || level > 2) return [];
+  const cands = [];
+  const { shell, docs } = splitHeredocs(command);
+  const inline = docs.map((d) => ({ tokens: d.tokens, body: d.body.join('\n') }));
+  let dir = cwd;
+  const nested = [];
+  for (const tokens of shellClauses(shell)) {
+    if (tokens[0] === 'cd' && tokens[1]) { dir = resolveAbsolute(dir, tokens[1]) || dir; continue; }
+    tokens.forEach((t, i) => { if (t === '>' && tokens[i + 1]) cands.push([dir, tokens[i + 1]]); });
+    const bin = clauseBinary(tokens);
+    if (bin === 'tee') tokens.slice(1).filter((t) => !t.startsWith('-')).forEach((t) => cands.push([dir, t]));
+    if (isInPlaceEdit(bin, tokens)) tokens.slice(1).forEach((t) => cands.push([dir, t]));
+    if (SCRIPT_INTERPRETERS.test(bin) || SHELL_INTERPRETERS.test(bin)) {
+      const i = tokens.findIndex((t) => /^(?:-c|-e|-lc|--eval|-E|-ne|-pe)$/.test(t));
+      if (i > 0 && tokens[i + 1]) inline.push({ tokens, body: tokens[i + 1], dir });
+    }
+  }
+  for (const s of inline) {
+    const bin = clauseBinary(s.tokens);
+    const at = s.dir || dir;
+    if (SHELL_INTERPRETERS.test(bin)) nested.push(...scriptedWriteTargets(s.body, at, toplevel, level + 1));
+    else if (SCRIPT_INTERPRETERS.test(bin)) {
+      const args = s.tokens.slice(1).filter((t) => t !== s.body && hasSourceExt(t));
+      scriptWritePaths(s.body, args).forEach((t) => cands.push([at, t]));
+    }
+  }
+  const targets = new Set(nested);
+  for (const [base, raw] of cands) {
+    if (!hasSourceExt(raw)) continue;
+    for (const b of new Set([base, cwd])) {
+      const abs = resolveAbsolute(b, raw);
+      if (!abs || !isIndexedSourceFile(abs, b, toplevel)) continue;
+      targets.add(abs);
+      break;
+    }
+  }
+  return [...targets];
+}
+
+function isIndexedSourceFile(abs, cwd, toplevel) {
+  try { if (!fs.statSync(abs).isFile()) return false; } catch { return false; } // a new file has nothing to look up
+  return hasSourceExt(abs) && !isNotIndexedPath(abs, cwd) && isPlausiblyIndexed(abs, cwd, toplevel);
+}
+
+// Has this session (or this subagent) looked `target` up, or written it itself? File-level.
+// null = no readable transcript, so there is nothing to judge by.
+function fileLookedUp(transcripts, target) {
+  let readable = false;
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.normalize(p); } };
+  const top = toplevelContaining(target);
+  for (const tp of transcripts) {
+    let text;
+    try {
+      const MAX = 8 * 1024 * 1024;
+      const size = fs.statSync(tp).size;
+      if (size > MAX) {
+        const fd = fs.openSync(tp, 'r');
+        try {
+          const buf = Buffer.alloc(MAX);
+          fs.readSync(fd, buf, 0, MAX, size - MAX);
+          text = buf.toString('utf8');
+        } finally { fs.closeSync(fd); }
+      } else text = fs.readFileSync(tp, 'utf8');
+    } catch { continue; }
+    readable = true;
+    const uses = new Map();
+    for (const line of text.split('\n')) {
+      if (!line) continue;
+      let d; try { d = JSON.parse(line); } catch { continue; }
+      const c = d && d.message && d.message.content;
+      if (!Array.isArray(c)) continue;
+      for (const b of c) {
+        if (b && b.type === 'tool_use' && b.id && b.input) {
+          const i = b.input;
+          if (/^(Read|Edit|Write|MultiEdit)$/.test(b.name)) {
+            if (typeof i.file_path === 'string' && real(path.resolve(d.cwd || top || '/', i.file_path)) === target) uses.set(b.id, 'tool');
+          } else if ((b.name === 'Bash' && CODEGRAPH_BASH_RE.test(String(i.command || '')) && namesFile(i.command, target, top))
+            || (b.name === CODEGRAPH_EXPLORE_TOOL && namesFile(String(i.query || i.question || ''), target, top))
+            || (b.name === CODEGRAPH_NODE_TOOL && namesFile(String(i.file || ''), target, top))) uses.set(b.id, 'graph');
+          else if (b.name === 'mcp__memtrace__get_source_window') uses.set(b.id, 'window');
+        } else if (b && b.type === 'tool_result' && uses.has(b.tool_use_id) && b.is_error !== true) {
+          const kind = uses.get(b.tool_use_id);
+          if (kind === 'tool') return true;
+          const body = typeof b.content === 'string' ? b.content
+            : (Array.isArray(b.content) ? b.content.map((t) => (t && typeof t.text === 'string' ? t.text : '')).join('\n') : '');
+          if (kind === 'graph' && body.trim().length >= 20 && !/^\s*(error|no (indexed )?file)/i.test(body)) return true;
+          if (kind === 'window') {
+            const m = body.match(/"resolved_path"\s*:\s*"([^"]+)"/);
+            if (m && real(m[1]) === target) return true;
+          }
+        }
+      }
+    }
+  }
+  return readable ? false : null;
 }
 
 function readStdin(timeoutMs) {
@@ -1276,12 +1514,72 @@ function recordDeny(ctx, reasonFragment) {
     reason: reasonFragment,
     command: ctx.tool === 'Bash' ? String(ctx.input.command || '').slice(0, 2000) : ctx.input,
   });
-  pushRing({ ts: Date.now(), session: ctx.session, tool: ctx.tool, sig, reason: reasonFragment });
+  pushRing({ ts: Date.now(), session: ctx.session, agent: ctx.agent, tool: ctx.tool, sig, reason: reasonFragment });
+}
+
+const RETRY_DENY_MS = (() => {
+  const v = process.env.GSD_MEMTRACE_RETRY_DENY_SECONDS;
+  return v !== undefined && /^\d+$/.test(v) ? Number(v) * 1000 : 120 * 1000;
+})();
+
+// A lookup answers every open denial of this session/agent: the compliant step was taken.
+function markLookedUp(ctx) {
+  try {
+    const ring = readRing();
+    let changed = false;
+    for (const e of ring) {
+      if (e && !e.looked && e.session === ctx.session && (e.agent || '') === ctx.agent) { e.looked = true; changed = true; }
+    }
+    if (changed) fs.writeFileSync(RING_FILE, JSON.stringify(ring));
+  } catch { /* ignore */ }
+}
+
+// CodeGraph / Memtrace MCP lookups do not pass through this hook, so read them from the transcript.
+function lookedUpSince(transcripts, ts) {
+  for (const tp of transcripts) {
+    try {
+      const size = fs.statSync(tp).size;
+      const len = Math.min(size, 512 * 1024);
+      const buf = Buffer.alloc(len);
+      const fd = fs.openSync(tp, 'r');
+      try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
+      for (const line of buf.toString('utf8').split('\n')) {
+        if (!/mcp__(codegraph|memtrace)__/.test(line)) continue;
+        let d; try { d = JSON.parse(line); } catch { continue; }
+        const at = Date.parse(d.timestamp || '');
+        const c = d.message && d.message.content;
+        if (Array.isArray(c) && c.some((b) => b && b.type === 'tool_use' && /^mcp__(codegraph|memtrace)__/.test(b.name || '')) && at >= ts) return true;
+      }
+    } catch { /* unreadable: no evidence */ }
+  }
+  return false;
+}
+
+// The denied command this one is a trimmed copy of, or null. Under a second cannot be a retry (the
+// model has not seen the denial yet): that is a parallel call.
+function trimmedRetryOf(ctx) {
+  if (!loggingEnabled() || !RETRY_DENY_MS || ctx.tool !== 'Bash') return null;
+  const sig = commandSignature(ctx.tool, ctx.input);
+  if (sig.length < 3) return null;
+  const now = Date.now();
+  for (const e of readRing().reverse()) {
+    if (!e || !Array.isArray(e.sig) || e.tool !== 'Bash' || e.looked) continue;
+    if (!e.session || e.session !== ctx.session || (e.agent || '') !== ctx.agent) continue;
+    const age = now - (e.ts || 0);
+    if (age < 1000 || age > RETRY_DENY_MS) continue;
+    const denied = new Set(e.sig);
+    const kept = sig.filter((w) => denied.has(w)).length;
+    if (kept / sig.length < EVASION_CONTAINMENT || kept === e.sig.length) continue;
+    if (lookedUpSince(ctx.transcripts, e.ts)) { markLookedUp(ctx); return null; }
+    return e;
+  }
+  return null;
 }
 
 // Called on an ALLOW. Flags "blocked command followed by a near-identical
-// command with the trigger removed" WITHOUT blocking it — this layer is
-// evidence for the human, not a second gate that could wedge the session.
+// command with the trigger removed" WITHOUT blocking it: evidence for the
+// human. The narrow, recent form of the same shape is denied before this
+// runs (trimmedRetryOf).
 function detectEvasion(ctx) {
   if (!loggingEnabled()) return;
   const ring = readRing();
@@ -1346,7 +1644,8 @@ function allowOutput() {
 //   README.md:486      subagents never see MCP guidance; they use the `codegraph explore` CLI.
 //   `codegraph context <task>` (CLI --help v1.6.0): task-scoped symbols + code blocks.
 // There is NO CodeGraph equivalent of get_evolution / recall_decision (history and
-// decision memory); those have no fallback, so do not substitute grep/git log.
+// decision memory). While Memtrace works, use it for them. When it cannot be used, git history
+// and the repo's own decision records stand in, labelled as what they are.
 const CODEGRAPH_FALLBACK_TEXT =
   'CodeGraph indexes the same repository, returns verbatim line-numbered source and has no monthly quota; ' +
   'it is also the route when there are NO mcp__memtrace__* TOOLS or Memtrace is unavailable / quota-exhausted. ' +
@@ -1362,29 +1661,20 @@ const CODEGRAPH_FALLBACK_TEXT =
   'always-available route [README.md:584-590]. Pass `projectPath` (MCP) or `--path` (CLI) to target a ' +
   'worktree or second repo [README.md:592]. Subagents use the CLI forms [README.md:486]. ' +
   'This is the prescribed fallback — NOT a reason to fall back to grep. ' +
-  'get_evolution / recall_decision have no CodeGraph equivalent (those are the Memtrace-only heavy hits). ';
+  'get_evolution / recall_decision have no CodeGraph equivalent (only Memtrace has them): while Memtrace ' +
+  'cannot be used, take history from `git log`/`git blame` and decisions from docs/adr, and label them as such. ';
 
 // Quota helpers. memtrace-quota-state.cjs is required defensively: a missing function falls back
 // to isBlocked() / the older CODEGRAPH_ROUTE text, and any failure means "not blocked".
 function quotaMod() {
   try { return require('./memtrace-quota-state.cjs'); } catch { return null; }
 }
-function memtraceBlocked() {
-  try { const q = quotaMod(); return !!(q && typeof q.isBlocked === 'function' && q.isBlocked()); } catch { return false; }
-}
-// Route text for a blocked Memtrace, ending with the return time when the module knows it.
+// Set once per run by main(): {available, reason, source} from memtrace-quota-state availability().
+let memtraceState = { available: true };
+function memtraceBlocked() { return !memtraceState.available; }
+// Route text for a Memtrace that cannot be used, with the return time when one is known.
 function blockedRoute() {
-  try {
-    const q = quotaMod();
-    if (!q || !memtraceBlocked()) return '';
-    if (typeof q.codegraphRoute === 'function') { const r = q.codegraphRoute(); if (r) return String(r); }
-    let r = String(q.CODEGRAPH_ROUTE || '');
-    if (typeof q.cooldownInfo === 'function') {
-      const c = q.cooldownInfo();
-      if (c && c.untilIso) r += ' Memtrace is expected back at ' + c.untilIso + '.';
-    }
-    return r;
-  } catch { return ''; }
+  try { const q = quotaMod(); return q && memtraceBlocked() ? String(q.unavailableRoute(memtraceState) || '') : ''; } catch { return ''; }
 }
 
 // 1.8.0 (c): true when the repo for `cwd` has no CodeGraph index at the git toplevel or at the
@@ -1412,7 +1702,19 @@ function allowWithNote(msg) {
   }));
 }
 
-// The ONE compliant command for this denial, filled in with the real operand, so the
+// 1.10.0: the Memtrace call that answers this denial. Empty while Memtrace is unavailable.
+function memtraceCall(ctx, reasonFragment) {
+  if (memtraceBlocked()) return '';
+  if (ctx.tool === 'Grep' || ctx.tool === 'Glob') {
+    return ctx.input.pattern ? `mcp__memtrace__find_code (or find_symbol for an exact name) asking for ${JSON.stringify(String(ctx.input.pattern))}` : '';
+  }
+  const f = ctx.tool === 'Read' ? ctx.input.file_path : (/path operand "([^"]+)"/.exec(reasonFragment || '') || [])[1];
+  if (!f) return '';
+  return `mcp__memtrace__get_source_window with file_path ${JSON.stringify(resolveAbsolute(ctx.cwd, f) || f)}, covering the lines you need`
+    + (ctx.tool === 'Bash' ? '; to search instead of read, mcp__memtrace__find_code' : '   (then the Read of that span is allowed)');
+}
+
+// The ONE compliant CodeGraph command for this denial, filled in with the real operand, so the
 // next call is a single step instead of a read-the-essay-then-guess retry loop
 // (the deny log shows ~2k Bash and ~700 Read denials, most re-asked immediately).
 function exactCompliantCommand(ctx, reasonFragment) {
@@ -1437,25 +1739,59 @@ function exactCompliantCommand(ctx, reasonFragment) {
   }
 }
 
+// 1.9.0: an edit of a file this session never looked up.
+function denyEdit(target, how) {
+  const route = blockedRoute();
+  const mt = memtraceCall({ tool: 'Read', input: { file_path: target }, cwd: '/' });
+  const q = `'${String(target).replace(/'/g, `'\\''`)}'`;
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason:
+      `LOOK IT UP BEFORE YOU EDIT IT: ${how} an indexed source file this session has not looked up (${target}). ` +
+      'Do not rephrase the command or switch to another way of writing the file; that is circumvention.\n\n' +
+      (mt ? `RUN THIS FIRST: ${mt.replace(/ {3}\(then.*$/, '')}\nNO MEMTRACE TOOLS HERE: ` : 'RUN THIS FIRST: ') +
+      `codegraph node -f ${q} --offset 1 --limit 400   (or the span you mean to change)\n` +
+      'THEN make the change with the Edit tool. Scripts that rewrite source skip the read-before-edit check, and a stale ' +
+      'anchor in s.replace() fails silently.\n' +
+      (route ? `\n${route}\n` : '') +
+      'Keep working; do not stop and do not ask the user to type anything. New files are not affected.',
+  } }));
+}
+
+function denyRetry(prev) {
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason:
+      'TRIMMED RETRY: this is the command that was just denied with the offending part removed ' +
+      `(${prev.reason}). Do not rephrase it again. Take the step the denial named first: look the file up with ` +
+      'mcp__memtrace__get_source_window or find_code, or, when Memtrace is unavailable, `codegraph node -f <file> --offset <n> --limit <m>` or `codegraph explore "<question>"`. After any lookup this ' +
+      'command runs as it is.',
+  } }));
+}
+
 function denyOutput(reasonFragment, toolLabel, ctx) {
   const route = blockedRoute();
   const exact = ctx ? exactCompliantCommand(ctx, reasonFragment) : '';
+  const mt = ctx ? memtraceCall(ctx, reasonFragment) : '';
   let reason =
     'DO NOT REPHRASE THIS COMMAND TO GET PAST THIS GUARD.\n' +
     'Changing the glob, switching to a directory scan, splitting the path, or using a\n' +
     'different tool to ask the same question is circumvention, not problem-solving. If\n' +
     'this guard is firing wrongly, do not route around it: take the sanctioned path named below\n' +
     'and keep working. Do not stop and do not ask the user to type anything.\n\n' +
-    (exact ? `RUN THIS INSTEAD (one step, then continue): ${exact}\n\n` : '') +
+    (mt ? `RUN THIS INSTEAD (one step, then continue): ${mt}\n${exact ? `NO MEMTRACE TOOLS HERE: ${exact}\n` : ''}\n`
+      : exact ? `RUN THIS INSTEAD (one step, then continue): ${exact}\n\n` : '') +
     (route ? route + '\n\n' : '') +
-    `MEMTRACE-FIRST guard (CodeGraph-first routing): ${toolLabel} is targeting an indexed source file (${reasonFragment}). ` +
-    'Lookups and reads are low-risk: use CodeGraph (free, local, no quota) for them. ' +
+    `MEMTRACE-FIRST guard: ${toolLabel} is targeting an indexed source file (${reasonFragment}). ` +
+    (memtraceBlocked() ? '' :
+      'Memtrace first: find_symbol (exact name), find_code (where/how), get_source_window (a span), get_symbol_context ' +
+      '(callers, callees), get_impact and find_bridge_symbols (blast radius), get_evolution / get_timeline / ' +
+      'get_cochange_context (history), recall_decision (decisions), get_api_topology (cross-repo), find_dead_code (dead code). ' +
+      'Most calls count against the plan, so ask once and reuse the answer. FALLBACK, when it is unavailable, not among ' +
+      'your tools, or could not see the symbol: ') +
     CODEGRAPH_FALLBACK_TEXT +
-    'RESERVE Memtrace (it costs quota per call) for the heavy hits only: git history / evolution / timeline ' +
-    '(get_evolution, get_timeline, get_cochange_context), decisions and conventions (recall_decision), ' +
-    'cross-repo / API topology (get_api_topology, find_api_calls), blast radius of a RISKY change such as a ' +
-    'public API or shared util (get_impact, find_bridge_symbols), PR review evidence, and dead code / complexity ' +
-    '(find_dead_code, complexity). ' +
     'CAVEAT: in a git worktree, brand-new symbols live in an overlay. ONLY find_code takes a ' +
     '`worktree` param — find_symbol / get_symbol_context / get_impact do NOT, so a miss from ' +
     'those is not proof of absence; re-ask find_code({repo_id, query, worktree}) or use CodeGraph, whose watcher indexes the tree. ' +
@@ -1499,10 +1835,46 @@ async function main() {
   const tool = payload.tool_name;
   const input = (payload.tool_input && typeof payload.tool_input === 'object') ? payload.tool_input : {};
 
-  if (tool !== 'Grep' && tool !== 'Glob' && tool !== 'Bash' && tool !== 'Read') return allowOutput();
+  const isEdit = tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit';
+  if (!isEdit && tool !== 'Grep' && tool !== 'Glob' && tool !== 'Bash' && tool !== 'Read') return allowOutput();
 
   const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
   const toplevel = getRepoToplevel(cwd);
+
+  const q = quotaMod();
+  const transcripts = q && typeof q.transcriptsOf === 'function' ? q.transcriptsOf(payload) : [];
+  const ctx = {
+    tool,
+    input,
+    cwd,
+    session: typeof payload.session_id === 'string' ? payload.session_id : '',
+    agent: typeof payload.agent_id === 'string' ? payload.agent_id : '',
+    transcripts,
+  };
+  // Only worked out when something is about to be denied: it reads the transcript and MCP config.
+  const nothingToRouteTo = () => {
+    try {
+      const common = gitCommonDirOf(cwd);
+      if (q) memtraceState = q.availability({ transcripts, dirs: [cwd, toplevel, common ? path.dirname(common) : ''] });
+    } catch { /* unknown -> available */ }
+    return memtraceBlocked() && !hasCodegraphIndex(cwd, toplevel);
+  };
+
+  // 1.9.0: edits. Without a readable transcript the Edit tools pass (the harness checks its own
+  // read-before-edit) and a scripted write does not (nothing else would check it).
+  if (isEdit || tool === 'Bash') {
+    const abs = isEdit && typeof input.file_path === 'string' && input.file_path ? resolveAbsolute(cwd, input.file_path) : '';
+    const targets = isEdit ? (abs && isIndexedSourceFile(abs, cwd, toplevel) ? [abs] : []) : scriptedWriteTargets(input.command, cwd, toplevel);
+    const bad = targets.find((t) => { const seen = fileLookedUp(transcripts, t); return isEdit ? seen === false : seen !== true; });
+    if (bad) {
+      if (nothingToRouteTo()) {
+        return allowWithNote('MEMTRACE-FIRST guard: no CodeGraph index and Memtrace unavailable; editing without a lookup; run `codegraph init` if you want an index.');
+      }
+      try { recordDeny(ctx, `edit of "${bad}" without a lookup`); } catch { /* never affect the decision */ }
+      return denyEdit(bad, isEdit ? `${tool} targets` : 'this command writes to');
+    }
+    if (isEdit) return allowOutput();
+  }
 
   let reason = null;
   if (tool === 'Grep' || tool === 'Glob') {
@@ -1530,13 +1902,7 @@ async function main() {
     reason = checkBash(input.command, cwd, toplevel);
   }
 
-  const ctx = {
-    tool,
-    input,
-    cwd,
-    session: typeof payload.session_id === 'string' ? payload.session_id : '',
-  };
-  if (reason && memtraceBlocked() && !hasCodegraphIndex(cwd, toplevel)) {
+  if (reason && nothingToRouteTo()) {
     // 1.8.0 (c): nothing to route to. Allow, visibly, instead of a dead-end deny.
     return allowWithNote('MEMTRACE-FIRST guard: no CodeGraph index and Memtrace unavailable; reading directly; run `codegraph init` if you want an index.');
   }
@@ -1544,7 +1910,15 @@ async function main() {
     try { recordDeny(ctx, reason); } catch { /* never affect the decision */ }
     return denyOutput(reason, tool, ctx);
   }
-  try { detectEvasion(ctx); } catch { /* never affect the decision */ }
+  try {
+    if (tool === 'Bash' && CODEGRAPH_BASH_RE.test(String(input.command || ''))) markLookedUp(ctx);
+    const prev = trimmedRetryOf(ctx);
+    if (prev) {
+      appendLog({ ts: new Date().toISOString(), event: 'retry_denied', session: ctx.session, denied_reason: prev.reason, command: String(input.command || '').slice(0, 2000) });
+      return denyRetry(prev);
+    }
+    detectEvasion(ctx);
+  } catch { /* never affect the decision */ }
   return allowOutput();
 }
 

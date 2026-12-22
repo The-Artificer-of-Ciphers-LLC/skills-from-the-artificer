@@ -11,6 +11,10 @@ WORK="$(mktemp -d)"
 STATE="$HOME/.claude/state/gsd-agent-register"
 trap 'rm -rf "$WORK"; rm -f "$STATE"/t-*.count' EXIT
 rm -f "$STATE"/t-*.count
+export MEMTRACE_QUOTA_STATE="$WORK/quota.json"          # absent = no cooldown
+export MEMTRACE_CLAUDE_JSON="$WORK/claude.json"         # never the real one
+echo '{"mcpServers":{"memtrace":{"command":"memtrace"}}}' >"$MEMTRACE_CLAUDE_JSON"
+unset GSD_MEMTRACE_AVAILABLE
 
 # mk <file> <brief> <registered:0|1> [source_id-in-call] [is_error]
 mk() {
@@ -71,6 +75,26 @@ run t-g "$WORK/missing.jsonl" "x"
 
 OUT=$(printf 'not json' | node "$GUARD" 2>&1)
 [ -z "$OUT" ] && pass "malformed payload fails open" || fail "malformed payload" "[$OUT]"
+
+# Issue #41: registration is itself a Memtrace call, so it is waived when Memtrace cannot be used.
+mk "$WORK/w.jsonl" "$BRIEF" 0
+node -e "require('./memtrace-quota-state.cjs').markBlocked({error:'quota_exceeded',quota:{blocked:true}})"
+run t-w1 "$WORK/w.jsonl" "done"
+[ -z "$OUT" ] && pass "quota cooldown -> registration waived" || fail "quota waiver" "[$OUT]"
+rm -f "$MEMTRACE_QUOTA_STATE"
+echo '{"mcpServers":{}}' >"$MEMTRACE_CLAUDE_JSON"
+run t-w2 "$WORK/w.jsonl" "done"
+[ -z "$OUT" ] && pass "Memtrace not installed -> registration waived" || fail "not installed waiver" "[$OUT]"
+echo '{"mcpServers":{"memtrace":{}}}' >"$MEMTRACE_CLAUDE_JSON"
+node -e '
+  const rows=[{type:"user",message:{role:"user",content:process.argv[2]}},
+   {type:"assistant",message:{content:[{type:"tool_use",id:"m",name:"mcp__memtrace__record_external_episode",input:{}}]}},
+   {type:"user",timestamp:new Date().toISOString(),message:{content:[{type:"tool_result",tool_use_id:"m",is_error:true,content:process.argv[3]}]}}];
+  require("fs").writeFileSync(process.argv[1],rows.map(r=>JSON.stringify(r)).join("\n")+"\n")' "$WORK/x.jsonl" "$BRIEF" "Error: No such tool available: mcp__memtrace__record_external_episode"
+run t-w3 "$WORK/x.jsonl" "done"
+[ -z "$OUT" ] && pass "server not connected -> registration waived" || fail "not connected waiver" "[$OUT]"
+run t-w4 "$WORK/w.jsonl" "Memtrace is unavailable, so I did not register."
+blocked && pass "the subagent merely SAYING Memtrace is unavailable waives nothing" || fail "claimed waiver" "[$OUT]"
 
 echo "---"; echo "$((N-F))/$N passed"
 [ "$F" = 0 ]

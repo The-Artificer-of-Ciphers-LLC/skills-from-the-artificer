@@ -1,11 +1,18 @@
 ---
 name: ddd-strategic-audit
-description: Audit a codebase or design with Domain-Driven Design strategic concepts from Eric Evans (2003): bounded contexts, context maps, and ubiquitous language. Use when asked to find or check module/service boundaries, "what are our bounded contexts", "draw a context map", "why does Customer mean three things", when the same term means different things in different parts of the code, when teams or services step on each other's models, or when extracting a glossary from code and docs. Use it even if DDD is never named. It diagnoses and maps; use `domain-modeling` to then write the GLOSSARY.md and ADRs it recommends.
+description: >-
+  Audit a codebase or design with Domain-Driven Design strategic concepts from Eric Evans
+  (2003): bounded contexts, context maps, and ubiquitous language. Use when asked to find or
+  check module/service boundaries, "what are our bounded contexts", "draw a context map", "why
+  does Customer mean three things", when the same term means different things in different parts
+  of the code, when teams or services step on each other's models, or when extracting a glossary
+  from code and docs. Use it even if DDD is never named. It diagnoses and maps; it does not
+  write the GLOSSARY.md or ADRs it recommends.
 ---
 
 # DDD Strategic Audit
 
-Strategic DDD asks where one consistent model ends and another begins, and how the models relate. This skill finds those edges in an existing codebase and reports them. It extends `domain-modeling`: this skill **discovers and diagnoses**, `domain-modeling` **records** the outcome in `GLOSSARY.md` / `GLOSSARY-MAP.md` and ADRs.
+Strategic DDD asks where one consistent model ends and another begins, and how the models relate. This skill finds those edges in an existing codebase and reports them. It **discovers and diagnoses**; recording the outcome in `GLOSSARY.md` / `GLOSSARY-MAP.md` and ADRs is a separate step (the `domain-modeling` skill does it, if installed).
 
 ## Core ideas
 
