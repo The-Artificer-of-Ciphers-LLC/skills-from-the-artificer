@@ -66,7 +66,7 @@ Do NOT move to the next step until you have a failing test that the user can see
 Decide how open the fix is before spending parallel attempts on it:
 
 - **One obvious fix** (a missing case, a wrong constant, an off-by-one): apply it yourself, run the reproduction test, then go to step 6.
-- **Two or more credible strategies**: spawn 2-3 subagents in parallel, one per strategy, with the `Agent` tool and `isolation: "worktree"` so they don't conflict. The reproduction test is their proof; a fix is only valid if it passes.
+- **Two or more credible strategies**: spawn 2-3 subagents in parallel, one per strategy, each in its own git worktree so they don't conflict (in Claude Code, the `Agent` tool with `isolation: "worktree"`; elsewhere, `git worktree add` and one subagent per worktree). Without subagents, try the strategies one after another on separate branches. The reproduction test is their proof; a fix is only valid if it passes.
 
 Each subagent gets this prompt structure:
 

@@ -1,6 +1,15 @@
 ---
 name: cost-tier-routing
-description: Use before a search that spans a repo, reading several files, data import/export, repo-wide mechanical edits, or writing code in the main conversation, and when a subagent's work failed its check. Routes each piece of work to the model that is strongest for its cost — Haiku for search, IO and rule-based edits; Sonnet for implementing a settled design; Opus for unknown root causes, design decisions, visual and spatial work, and security review — and sets the effort level. Triggers on "list all Y", "what references Z", batch CSV/JSON transforms, "why is this failing", and straightforward code at a known location. Not for one quick search or a few-line edit.
+description: >-
+  Claude Code only. Use before a search that spans a repo, reading several files, data
+  import/export, repo-wide mechanical edits, or writing code in the main conversation, and when
+  a subagent's work failed its check. Routes each piece of work to the Claude model that is
+  strongest for its cost (Haiku for search, IO and rule-based edits; Sonnet for implementing a
+  settled design; Opus for unknown root causes, design decisions, visual and spatial work, and
+  security review) and sets the effort level. Triggers on "list all Y", "what references Z",
+  batch CSV/JSON transforms, "why is this failing", and straightforward code at a known
+  location. Not for one quick search or a few-line edit.
+compatibility: Claude Code only. It dispatches to Haiku, Sonnet and Opus subagents through the Agent tool.
 ---
 
 # Cost-Tier Routing

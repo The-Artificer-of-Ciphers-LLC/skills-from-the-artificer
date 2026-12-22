@@ -1,11 +1,11 @@
 ---
 name: aposd-red-flag-review
-description: Review a diff, module, or design for complexity using the red flags from John Ousterhout's "A Philosophy of Software Design" (2018). Use when asked to review code or a design for maintainability, "is this too complex", "why is this hard to change", "design review", "check for shallow modules", "information leakage", or when a change touches module boundaries, interfaces, or splits one piece of logic into many small classes or steps. Use it even when the user never mentions the book. It audits an existing change and reports findings; use `codebase-design` when you are designing or deepening an interface from scratch.
+description: Review a diff, module, or design for complexity using the red flags from John Ousterhout's "A Philosophy of Software Design" (2018). Use when asked to review code or a design for maintainability, "is this too complex", "why is this hard to change", "design review", "check for shallow modules", "information leakage", or when a change touches module boundaries, interfaces, or splits one piece of logic into many small classes or steps. Use it even when the user never mentions the book. It audits an existing change and reports findings; it is not for designing or deepening an interface from scratch.
 ---
 
 # APOSD Red-Flag Review
 
-Ousterhout's thesis: complexity is anything in a system's structure that makes it hard to understand or modify. It accumulates in small increments, so review is the cheapest place to stop it. This skill turns the book's diagnostics into a review pass. It is an **audit**: it reads a change and reports. It does not redesign. For redesign, hand off to `codebase-design` (deep-module vocabulary, seam placement, design-it-twice).
+Ousterhout's thesis: complexity is anything in a system's structure that makes it hard to understand or modify. It accumulates in small increments, so review is the cheapest place to stop it. This skill turns the book's diagnostics into a review pass. It is an **audit**: it reads a change and reports. It does not redesign. For redesign, hand off to the `codebase-design` skill if it is installed (deep-module vocabulary, seam placement, design-it-twice).
 
 These are judgment heuristics, not metrics. Report evidence and a confidence, not a score.
 

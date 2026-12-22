@@ -1,6 +1,15 @@
 ---
 name: cost-routing
-description: Classifies a request into scout / coder / architect tiers before the first tool call and dispatches it to the model that is strongest for its cost. Haiku scouts take repo-wide searches and listings, bulk reading, data transforms and rule-based repo-wide edits. Sonnet coders take known-location edits, multi-file refactors, test authoring and bug fixes with a known cause. Opus takes unknown root causes, design questions, ADRs, tradeoffs, visual or spatial work and code review. Use when a request lands in the main conversation and involves searching, reading several files, changing code, diagnosing a failure, or design.
+description: >-
+  Claude Code only. Classifies a request into scout / coder / architect tiers before the first
+  tool call and dispatches it to the Claude model that is strongest for its cost. Use when a
+  request lands in the main conversation and involves searching, reading several files, changing
+  code, diagnosing a failure, or design. Haiku scouts take repo-wide searches and listings, bulk
+  reading, data transforms and rule-based repo-wide edits. Sonnet coders take known-location
+  edits, multi-file refactors, test authoring and bug fixes with a known cause. Opus takes
+  unknown root causes, design questions, ADRs, tradeoffs, visual or spatial work and code
+  review.
+compatibility: Claude Code only. It dispatches to Haiku, Sonnet and Opus subagents through the Agent tool.
 ---
 
 # Cost Routing

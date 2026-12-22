@@ -1,6 +1,9 @@
 ---
 name: swift-mcp-server-generator
-description: 'Generate a complete Model Context Protocol server project in Swift using the official MCP Swift SDK package.'
+description: >-
+  Generate a complete Model Context Protocol server project in Swift using the official MCP
+  Swift SDK package. Use when asked to create, scaffold or start an MCP server in Swift, or to
+  expose a Swift library or app to AI agents as MCP tools.
 ---
 
 # Swift MCP Server Generator
@@ -85,7 +88,11 @@ swift build -c release
 cp .build/release/MyMCPServer /usr/local/bin/
 ```
 
-## Integration with Claude Desktop
+## Connecting it to an agent
+
+Claude Code: `claude mcp add my-mcp-server -- /path/to/MyMCPServer`. Codex: `codex mcp add my-mcp-server -- /path/to/MyMCPServer`.
+
+### Claude Desktop
 
 Add to `claude_desktop_config.json`:
 

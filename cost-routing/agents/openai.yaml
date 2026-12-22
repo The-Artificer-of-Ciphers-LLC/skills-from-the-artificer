@@ -1,0 +1,5 @@
+interface:
+  display_name: "Cost routing (Claude Code only)"
+  short_description: "Routes work between Haiku, Sonnet and Opus in Claude Code."
+policy:
+  allow_implicit_invocation: false

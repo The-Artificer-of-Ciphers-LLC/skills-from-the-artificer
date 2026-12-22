@@ -1,11 +1,11 @@
 ---
 name: testflight-release-notes
-description: >
-  Writes tester-facing TestFlight "What to Test" notes and App Store "What's New" release notes from raw
-  developer input such as a git log since the last tag, commit list, issue titles, or rough bullets. Filters
-  out internal noise and keeps only user-impacting changes, in plain text with tone and length rules. Use
-  when the user asks for "what to test notes", "TestFlight notes", "beta notes", "release notes", "App Store
-  release notes", or "what's new" text.
+description: >-
+  Writes tester-facing TestFlight "What to Test" notes and App Store "What's New" text. Use when
+  the user asks for "what to test notes", "TestFlight notes", "beta notes", "release notes",
+  "App Store release notes", or "what's new" text. Works from raw developer input such as a git
+  log since the last tag, commit list, issue titles, or rough bullets; filters out internal
+  noise and keeps only user-impacting changes, in plain text with tone and length rules.
 ---
 
 # TestFlight Release Notes

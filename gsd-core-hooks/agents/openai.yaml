@@ -1,0 +1,5 @@
+interface:
+  display_name: "gsd-core hooks (Claude Code only)"
+  short_description: "Claude Code hook suite for the gsd-core repository."
+policy:
+  allow_implicit_invocation: false

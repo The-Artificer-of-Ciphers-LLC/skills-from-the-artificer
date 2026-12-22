@@ -1,6 +1,11 @@
 ---
 name: qa-test-architect
-description: Risk-first test planning and authoring for any codebase. Runs a 3-step pipeline — risk assessment, test-case design (happy / boundary / negative / independence), then implementation in the project's own stack with a verified run. Use when the user asks to "generate tests", "write a test", "what should I test", "review code for testability", or wants a risk-based test strategy. A project may ship its own override of this skill with stack-specific detail.
+description: >-
+  Risk-first test planning and authoring for any codebase. Use when asked to "generate tests",
+  "write a test", "what should I test", "review code for testability", or for a risk-based test
+  strategy. Runs a pipeline: risk assessment, test-case design (happy / boundary / negative /
+  independence), implementation in the project's own stack, then a verified run. A project may
+  ship its own override of this skill with stack-specific detail.
 ---
 
 # QA Test Architect

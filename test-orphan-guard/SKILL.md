@@ -1,18 +1,13 @@
 ---
 name: test-orphan-guard
 description: >-
-  Detects and kills leftover or runaway `node --test` processes that pile up
-  after a test run finishes or fails — the orphaned, CPU-pinned node processes
-  that accumulate (often 10–15 at a time) until the machine bogs down or
-  overheats. Use this skill whenever the user mentions leftover / zombie /
-  orphan / stray node processes, a test runner that "doesn't clean up after
-  itself", a machine getting slow or hot from node, `node --test` spawning
-  processes that never die, or asks to kill / reap / clean up stray test
-  processes — AND proactively wrap any `node --test` / `npm test` /
-  `gsd-test` / test-suite run you launch so children can't leak in the first
-  place. Especially relevant to `node --test --test-isolation=process` runs
-  whose children get reparented to PID 1, and to fixtures that run with
-  `--test-timeout=0` (no timeout) and therefore spin forever.
+  Detects and kills leftover or runaway `node --test` processes that pile up after a test run.
+  Use when the user mentions leftover, zombie, orphan or stray node processes, a test runner
+  that "doesn't clean up after itself", a machine getting slow or hot from node, or asks to
+  kill, reap or clean up stray test processes, and proactively to wrap any `node --test` / `npm
+  test` / `gsd-test` run you launch so children can't leak in the first place. Especially
+  relevant to `node --test --test-isolation=process` runs whose children get reparented to PID
+  1, and to fixtures that run with `--test-timeout=0` and therefore spin forever.
 ---
 
 # test-orphan-guard
@@ -122,7 +117,7 @@ used by the stop-hook so it's silent on no-op), `--help`.
 
 ## Always-on (so it fires even for runs the user launches themselves)
 
-A skill only governs runs *you* (Claude) drive. To cover the user's own
+A skill only governs runs *you*, the agent, drive. To cover the user's own
 `node --test` in their terminal, install the shell integration and the
 stop-hook.
 
@@ -131,7 +126,10 @@ stop-hook.
 Add to `~/.zshrc` (or `~/.bashrc`):
 
 ```bash
-source "$HOME/.claude/skills/test-orphan-guard/assets/shell-integration.sh"
+# use the folder the skill is installed in: ~/.claude/skills (Claude Code), ~/.agents/skills (Codex,
+# Antigravity CLI) or ~/.gemini/config/skills (Antigravity)
+export TEST_ORPHAN_GUARD_DIR="$HOME/.claude/skills/test-orphan-guard"
+source "$TEST_ORPHAN_GUARD_DIR/assets/shell-integration.sh"
 ```
 
 This defines a transparent `node` wrapper that routes `node --test …` through
@@ -149,13 +147,19 @@ export TEST_ORPHAN_GUARD_AUTOREAP=1   # set before the source line
 > file (or open a new shell) so the wrapper points at the new binary. The
 > reaper is unaffected.
 
-### Claude Code stop-hook (safety net after every turn)
+### Stop hook (safety net after every turn)
 
 See `assets/claude-stop-hook.json` for a snippet that runs
-`reap-test-orphans.sh --quiet` when Claude finishes responding, so anything a
+`reap-test-orphans.sh --quiet` when the agent finishes responding, so anything a
 run leaked gets cleaned even if you forget. It uses the conservative
 orphan+confirmed-runaway criteria, so it can't kill an active run. Install it
-into `~/.claude/settings.json` (the `update-config` skill can do this).
+into `~/.claude/settings.json` in Claude Code. Codex takes the same `Stop` entry in
+`~/.codex/hooks.json` (then approve it in `/hooks`). Antigravity uses its own format in
+`~/.gemini/config/hooks.json`:
+
+```json
+{ "reap-test-orphans": { "Stop": [ { "command": "\"$HOME/.gemini/config/skills/test-orphan-guard/scripts/reap-test-orphans.sh\" --quiet >/dev/null; echo '{\"decision\":\"\"}'", "timeout": 15 } ] } }
+```
 
 ## Operational gotchas (baked into the scripts — know them anyway)
 

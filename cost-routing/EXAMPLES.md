@@ -2,6 +2,16 @@
 
 Request → tier mappings, including the boundary cases that trip up the classifier. "Architect" means the main conversation when it runs on Opus or Fable, and an Opus dispatch otherwise.
 
+## Contents
+
+- [Clear scout](#clear-scout)
+- [Do it directly](#do-it-directly)
+- [Clear coder](#clear-coder)
+- [Clear architect](#clear-architect)
+- [Boundary cases](#boundary-cases-the-ones-that-get-misclassified)
+- [Installing the hook](#installing-the-hook)
+- [Tuning the hook](#tuning-the-hook)
+
 ## Clear scout
 
 | Request                                                     | Tier  | Why                                                  |
