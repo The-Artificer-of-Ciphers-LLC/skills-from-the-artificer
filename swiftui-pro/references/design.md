@@ -9,9 +9,9 @@ Prefer to place standard fonts, sizes, colors, stack spacing, padding, rounding,
 
 - Never rely on `UIScreen.main`. For available space, prefer `containerRelativeFrame()`, `visualEffect()`, or, when necessary, `GeometryReader`; for pixel scale, read `@Environment(\.displayScale)`. iPhone Duo has two displays, making a single main screen an invalid assumption, and the property is deprecated from iOS 26.
 - Prefer flexible frames unless a fixed size can comfortably hold the content. Where an arrangement might run out of room, use `ViewThatFits` to attempt the preferred layout and then a smaller-space alternative, such as a horizontal control row followed by a vertical arrangement. Account for longer translations, larger Dynamic Type, and narrower windows.
-- On iOS 26+, use `ConcentricRectangle()` for shapes next to a screen or sheet boundary, allowing their corners to follow the container. A fixed radius cannot match iPhone Duo's outer display, whose four corners differ. Shapes farther from these boundaries can continue using `.rect(cornerRadius:)`.
+- On iOS 26+, use `ConcentricRectangle()` for shapes next to a screen or sheet boundary, allowing their corners to follow the container. A fixed radius cannot match every display, including both iPhone Duo screens. A corner far from the container's corner can resolve to square; use `.rect(corners: .concentric(minimum: 12))` to keep it rounded. Shapes farther from these boundaries can continue using `.rect(cornerRadius:)`.
 - Preserve access to the same features at every window size. Flag functionality gated to regular size classes or controls dropped from compact layouts: folding iPhone Duo must not make a feature disappear. Additional width can expose more of an existing hierarchy, such as list and detail together, without changing what the app can do.
-- Apple's minimum acceptable tap area for interactions on iOS is 44x44. Ensure this is strictly enforced.
+- Give every tappable control a hit area of at least 44x44 points, which is Apple's rule for buttons and its default control size on iOS. Apple's accessibility guidance allows 28x28 as an absolute minimum for controls; treat anything between the two as something to fix, and anything smaller as an error. Leave about 12 points of space around controls with a visible bezel and 24 around those without.
 
 
 ## Standard system styling
