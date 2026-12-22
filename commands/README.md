@@ -1,6 +1,7 @@
 # commands
 
-Workflow directives as Claude Code **slash commands**. These replace the former `directives/`
+Workflow directives as Claude Code **slash commands**. They are for Claude Code only: they rely on its agents and hooks, and
+Codex has retired custom prompts in favour of skills. These replace the former `directives/`
 folder — same procedures, but invocable (`/bug-fixer`) instead of pasted. All carry
 frontmatter. `review-open-prs.md` declares only a description and argument hint, so it runs with
 whatever your session already grants; allow its `gh`, `git`, `codegraph` and `jq` calls before
@@ -50,9 +51,10 @@ different repo will produce confident references to things you do not have. Adap
 - **The known-defect gauntlet** in `feature-builder.md` is a list of *that repo's* real recorded
   failures — Windows argv limits, config-key whitelists, path-separator normalization. Yours will be
   different. Keep the mechanism, replace the entries; a gauntlet of someone else's bugs is theater.
-- **Memtrace.** The four directives are Memtrace-first for code discovery, impact, and decision recall. Without
-  it, the graph-backed steps degrade to grep — which the directives explicitly forbid, so either
-  install it or rewrite those steps honestly rather than leaving instructions you intend to ignore.
+- **Memtrace and CodeGraph.** CodeGraph handles lookups; Memtrace handles history, decisions and risky impact.
+  When Memtrace is not installed, not connected, failing or out of quota, CodeGraph and git take over: see
+  `<memtrace_unavailable>` in the three directives that use it. With neither, those steps have nothing to stand on,
+  since the directives forbid grep over source as evidence.
 - **Label and branch vocabulary.** `confirmed-bug`, `needs-reproduction`, `.out-of-scope/`, and the
   `<prefix>/<n>-slug` branch convention are project-specific.
 

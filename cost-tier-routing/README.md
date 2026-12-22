@@ -23,19 +23,18 @@ The two Haiku agents also set `omitClaudeMd: true`, so they start without your `
 
 ## Install
 
-Unlike the other skills in this repo, this package ships **both a skill and agents**, which live in different directories under `~/.claude/`. Two `cp` commands:
+Claude Code only. Unlike the other skills in this repo, this package ships **both a skill and agents**. The `skills` CLI installs the skill; the agents are a copy:
 
 ```bash
 # 1. The skill (teaches the orchestrator when to delegate)
-mkdir -p ~/.claude/skills/cost-tier-routing
-cp SKILL.md ~/.claude/skills/cost-tier-routing/
+npx skills add The-Artificer-of-Ciphers-LLC/skills-from-the-artificer -g -a claude-code --skill cost-tier-routing
 
 # 2. The three agents (the actual model pins)
 mkdir -p ~/.claude/agents
 cp agents/*.md ~/.claude/agents/
 ```
 
-Or in one go from the package root:
+Or by hand, from the package root:
 
 ```bash
 mkdir -p ~/.claude/skills/cost-tier-routing ~/.claude/agents

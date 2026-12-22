@@ -18,10 +18,11 @@ Three steps. Do all three.
 ### 1. Install the skill files
 
 ```bash
-mkdir -p ~/.claude/skills/cost-routing
-cp -r cost-routing/* ~/.claude/skills/cost-routing/
+npx skills add The-Artificer-of-Ciphers-LLC/skills-from-the-artificer -g -a claude-code --skill cost-routing
 chmod +x ~/.claude/skills/cost-routing/hooks/*.sh
 ```
+
+Or copy the folder: `cp -r cost-routing ~/.claude/skills/`.
 
 The `haiku-scout`, `haiku-importer` and `sonnet-coder` agents come from `cost-tier-routing/agents/`. They are optional here: without them the templates use `general-purpose` with an explicit `model:`.
 
