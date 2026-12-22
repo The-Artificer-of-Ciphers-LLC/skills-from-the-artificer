@@ -64,6 +64,9 @@ Profile with CMD + I → Select "Swift Concurrency" template.
 **Instruments included**:
 - **Swift Tasks**: Track running, alive, total tasks
 - **Swift Actors**: Show actor execution and queue size
+- **Swift Executors** (Xcode 27): Tracks for the cooperative pool, the main actor and custom executors. Names need an OS 27 target; older systems show "Unknown executor"
+
+**Since Xcode 27**: tasks are grouped into Task Collections by name or place of creation, so give tasks a `name:`. Record Time Profiler alongside to get a "Profile" detail with the call tree of the time a task was running. In LLDB, `language swift task tree` prints the current tasks. Since Xcode 27.3, `xctrace show` prints the Task Forest of a trace as text.
 
 ### Key metrics
 

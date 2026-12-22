@@ -23,9 +23,9 @@ Project settings that change concurrency behavior:
 | Upcoming features | `.enableUpcomingFeature("NonisolatedNonsendingByDefault")` | `SWIFT_UPCOMING_FEATURE_*` |
 | Approachable Concurrency | N/A (use individual upcoming features) | `SWIFT_APPROACHABLE_CONCURRENCY` |
 
-> **Xcode 26 note**: New projects created in Xcode 26 will often start with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES` enabled by default. Treat these as likely defaults for newly created projects, not as confirmed settings.
+> **Xcode 26 and later**: New projects created in Xcode 26 will often start with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and `SWIFT_APPROACHABLE_CONCURRENCY = YES` enabled by default. Treat these as likely defaults for newly created projects, not as confirmed settings.
 
-If any of these are unknown, ask the developer to confirm them before giving migration-sensitive guidance. Do not guess, even for new Xcode 26 projects.
+If any of these are unknown, ask the developer to confirm them before giving migration-sensitive guidance. Do not guess, even for new projects.
 
 Guardrails:
 
@@ -60,6 +60,7 @@ Skip Quick Fix Mode when any of these are true:
 | `wait(...) is unavailable from asynchronous contexts` | Is this legacy XCTest async waiting? | Replace with `await fulfillment(of:)` or Swift Testing equivalents. | `references/testing.md` |
 | Core Data concurrency warnings | Are `NSManagedObject` instances crossing contexts or actors? | Pass `NSManagedObjectID` or map to a Sendable value type. | `references/core-data.md` |
 | `@Observable` isolation or Sendable errors | Is the `@Observable` class annotated with the correct actor? | Add `@MainActor` for UI state; pass Sendable snapshots across boundaries. | `references/observation.md` |
+| `unstructured throwing task ... is not used` (Swift 6.4, `NoUseUnstructuredThrowingTask`) | Would anyone notice if this work failed? | Handle the error inside the task, or keep the `Task` and await it. Write `_ = Task { ... }` only when losing the error is intended. | `references/tasks.md` |
 | `Thread.current` unavailable from asynchronous contexts | Are you debugging by thread instead of isolation? | Reason in terms of isolation and use Instruments/debugger instead. | `references/threading.md` |
 | SwiftLint concurrency-related warnings | Which specific lint rule triggered? | Use `references/linting.md` for rule intent and preferred fixes; avoid dummy awaits. | `references/linting.md` |
 | `... cannot satisfy conformance requirement for a 'Sendable' type parameter` (`SendableMetatype`) | Does the conformance carry global-actor isolation? | Remove actor isolation from the conformance, or avoid passing the metatype across isolation boundaries. See `SendableMetatype` section in `references/actors.md`. | `references/actors.md` |
@@ -189,6 +190,7 @@ Open the smallest reference that matches the question:
   - `references/core-data.md` — NSManagedObject sendability, custom executors, isolation conflicts
   - `references/observation.md` — @Observable with @MainActor, cross-isolation access, Sendable constraints
 - Migration and tooling
+  - `references/swift-6-3-6-4.md` — What Swift 6.3 and 6.4 (Xcode 27) changed: cancellation shields, `await` in `defer`, `Continuation`, `~Sendable`, `weak let`, with the OS each needs
   - `references/migration.md` — Swift 6 migration strategy, closure-to-async conversion, @preconcurrency, FRP migration
   - `references/linting.md` — Concurrency-focused lint rules and SwiftLint `async_without_await`
 - Glossary

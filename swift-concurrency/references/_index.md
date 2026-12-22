@@ -10,6 +10,7 @@ Quick navigation for the Swift Concurrency skill.
 | `tasks.md` | `Task`, cancellation, task groups, structured vs unstructured work |
 | `actors.md` | actor isolation, `@MainActor`, reentrancy, isolated conformances |
 | `sendable.md` | `Sendable`, `@Sendable`, region isolation, escape hatches |
+| `swift-6-3-6-4.md` | Swift 6.3 and 6.4 additions (Xcode 26.4 to 27.3) and the OS version each needs |
 | `threading.md` | execution model, suspension points, Swift 6.2 isolation behavior |
 
 ## Streams

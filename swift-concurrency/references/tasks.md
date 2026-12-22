@@ -133,6 +133,24 @@ parent.cancel() // Both children notified
 
 Children must still check `Task.isCancelled` to stop work.
 
+### Cleanup that must finish after cancellation
+
+Cleanup code that checks for cancellation (or calls something that does) stops early in a cancelled task. With Swift 6.4 on the OS 27 releases, shield it. `await` in `defer` needs only the Swift 6.4 compiler:
+
+```swift
+@available(iOS 27, macOS 27, *)
+func processFile(_ upload: Upload) async throws {
+    defer {
+        await withTaskCancellationShield {
+            await upload.close()   // Task.isCancelled reads false in here
+        }
+    }
+    try await upload.send()
+}
+```
+
+The shield hides cancellation, it does not undo it: the task is still cancelled when the scope ends. Shield only short, bounded cleanup. On earlier systems, run the cleanup in an unstructured task and await its `value`.
+
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 3.2: Task cancellation](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
 ## Error Handling
@@ -150,6 +168,20 @@ let nonThrowingTask: Task<String, Never> = Task {
     "Success"
 }
 ```
+
+### Errors nobody reads
+
+Swift 6.4 (Xcode 27) warns when a throwing `Task` is created and its value is dropped, because the error disappears:
+
+```swift
+Task { try await save() }               // ⚠️ unstructured throwing task ... is not used
+Task {                                   // ✅ handled inside
+    do { try await save() } catch { report(error) }
+}
+_ = Task { try await save() }            // ✅ silent on purpose
+```
+
+Prefer the second form. The warning is about behavior that was always there, so treat each one as a possible lost error rather than silencing it with `_ =`.
 
 ### Awaiting results
 
@@ -568,7 +600,7 @@ await withTaskGroup(of: Image.self) { group in
 Create timeout wrapper using task groups:
 
 ```swift
-func withTimeout<T>(
+func withTimeout<T: Sendable>(
     _ duration: Duration,
     operation: @Sendable @escaping () async throws -> T
 ) async throws -> T {

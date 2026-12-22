@@ -50,7 +50,7 @@ Swift creates only as many threads as CPU cores. Tasks share these threads effic
 4. **Resumption**: Task resumes on any available thread (not necessarily the same one)
 
 ```swift
-func example() async {
+func example() async throws {
     // Started on some thread in the cooperative pool
     
     try await Task.sleep(for: .seconds(1))
@@ -264,7 +264,7 @@ func updateUI() {
 
 ```swift
 @MainActor
-func updateUI() {
+func updateUI() async {
     // Main thread
     
     await backgroundTask() // Switches to background
@@ -442,11 +442,9 @@ Since tasks move between threads unpredictably:
 
 ```swift
 func example() async {
-    print("Thread 1: \(Thread.current)")
-    
+    // Runs on one thread of the pool
     await someWork()
-    
-    print("Thread 2: \(Thread.current)") // Different thread
+    // May continue on another. `Thread.current` is unavailable here, so inspect threads in the debugger.
 }
 ```
 

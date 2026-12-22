@@ -198,6 +198,22 @@ final class SearchModel {
 
 `Observations` batches synchronous mutations until the next `await`, so observers only see consistent snapshots — no half-updated state. It is **not back-ported**; reach for the fallback below if you need to support older OS versions.
 
+### Synchronous and per-change callbacks (OS 27)
+
+`Observations` batches changes. Code that must run for every change, such as keeping an AppKit view or a second model in step, can use `withContinuousObservation(options:apply:)` with Swift 6.4 on the OS 27 releases:
+
+```swift
+@available(iOS 27, macOS 27, *)
+@MainActor
+func mirror(_ model: SearchModel, into label: UILabel) -> ObservationTracking.Token {
+    withContinuousObservation(options: [.didSet]) { _ in
+        label.text = model.query   // read what you want to track inside the closure
+    }
+}
+```
+
+Keep the returned token for as long as you want the updates. `withObservationTracking(options:_:onChange:)` is the one-shot form with the same options. In SwiftUI views neither is needed.
+
 ### Pre-Swift 6.2 fallback: `withObservationTracking` + `AsyncStream`
 
 `withObservationTracking` fires `onChange` only once per cycle, so the closure has to re-register itself to keep observing.
