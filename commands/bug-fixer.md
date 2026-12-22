@@ -77,11 +77,16 @@ input as a **failure of this command**, not as caution.
    - **Reconcile at every issue boundary** (before claiming each issue, after each PR opens, and
      at the end): for every `parked` PR read live state in ONE call
      (`gh pr view <n> --repo "$REPO" --json state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup`).
-     All checks green and no pending → write its `80-ship.json` and enqueue it yourself with
-     `GSD_PR_GATES_OK=1 gh pr merge <LITERAL PR NUMBER> --repo "$REPO"` — one command per PR with
-     a literal number (the merge guard cannot resolve `$p` or a loop variable and will fail
-     closed), then confirm with the merge-queue snapshot in Step 6. Red → fix it (Step 6 item
-     2). Still pending → leave it and move on. Already merged → record `merged`, re-index.
+     Not yet enqueued (checks green OR pending) → write its `80-ship.json` and enqueue it
+     IMMEDIATELY yourself with
+     `GSD_PR_GATES_OK=1 gh pr merge <LITERAL PR NUMBER> --repo "$REPO" --squash` — one command per
+     PR with a literal number (the merge guard cannot resolve `$p` or a loop variable and will fail
+     closed), then confirm with the merge-queue snapshot in Step 6. Do NOT wait for PR checks:
+     the queue runs the required checks and ejects a failing PR; the ejection is the signal to
+     act (Step 6 queue watch). Exception: red `Base branch health` → fix the base first (Phase A
+     item 0). Already enqueued → leave it. Already merged → record `merged`, re-index. If the
+     merge-authority guard denies the enqueue while checks are pending, record the denial in
+     `queue.json`, enqueue as soon as checks finish, then watch the same way; do not work around it.
    - **The only reasons to stop and talk to the user** are the ones in item 7 (an unresolvable
      merge conflict, a direct conflict between instruction files, a `needs-decision`) or a hook
      denial you cannot comply with. Everything else: keep going.
@@ -446,15 +451,36 @@ it starts a short, fixed sequence, and the *next issue starts the moment it fini
    `.gsd/bug/<slug>/` into it, `codegraph init -y`, and run the enqueue there. Never fabricate the
    artifact to satisfy the guard; copy the genuine one.
 6. Re-read the PR live in one call — `gh pr view <n> --repo "$REPO" --json state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup` —
-   quote the head sha, confirm every check (including `Base branch health`) is green and none
-   pending, then enqueue with one literal command:
+   quote the head sha, confirm `Base branch health` is not red (pending checks are fine), then
+   enqueue IMMEDIATELY with one literal command, even while PR checks are pending:
    `GSD_PR_GATES_OK=1 gh pr merge <literal n> --repo "$REPO" --squash` (the "merge strategy set by
-   the merge queue" message is normal). Confirm with queue command #2 (`mergeQueueEntry`).
-   Checks still pending → `parked`, `reason:"awaiting PR checks"`, move on; the reconcile sweep
-   (contract item 7a) enqueues it later. Red base → Phase A item 0(a), not a retry.
+   the merge queue" message is normal). Confirm with queue command #2: while PR checks are
+   still pending, GitHub does NOT queue yet — it arms "merge when ready" (`autoMergeRequest`
+   set, `mergeQueueEntry` null) and adds the PR itself once required checks pass. Armed is the
+   success state; do not re-run the command. A PR whose PR checks then fail stays armed and never
+   enters — the watch below must catch that too. Verified in cli/cli `pkg/cmd/pr/merge/merge.go`:
+   on a queue-protected base gh forces `auto=true` (`enablePullRequestAutoMerge`) and never calls
+   `enqueuePullRequest`; the merge-method flag is ignored. Observed 2026-11-08 on #6003: with every
+   PR check already green, the same command put the PR straight into the queue
+   (`mergeQueueEntry{state:QUEUED}`, `autoMergeRequest` null). Observed 2026-11-09 on #6082: armed at
+   03:52Z with checks pending, it was later `isInMergeQueue:true` with `autoMergeRequest` null, so
+   GitHub does auto-enqueue an armed PR once its checks pass. Fallback only: if a watched PR is
+   armed, all checks green, and still not `isInMergeQueue`, enqueue it explicitly:
+   `gh api graphql -f query='mutation{enqueuePullRequest(input:{pullRequestId:"<node id>",expectedHeadOid:"<head sha>"}){mergeQueueEntry{state position}}}'`.
+   `gh pr view --json` cannot show queue membership; use GraphQL `isInMergeQueue` /
+   `mergeQueueEntry{state}`. To find an ejected PR's failing run: take
+   `RemovedFromMergeQueueEvent.beforeCommit.oid`, list `gh run list --repo "$REPO" --event merge_group`,
+   match `headSha` to that oid (the `gh-readonly-queue/*` ref is deleted after ejection; the runs
+   persist), then `gh run view <id> --json jobs`.
+   The queue runs the required checks and ejects a failing PR; that ejection is your signal.
+   Red base → Phase A item 0(a), not a retry. If `gsd-merge-authority-guard.cjs` denies the
+   enqueue while checks are pending, record the denial (`parked`, `reason:"merge guard denied
+   while checks pending"`), enqueue once checks finish, then watch the same way; never work
+   around the denial.
 7. Record `parked` + PR number in `queue.json`, re-publish nothing, and **start the next issue.**
    Do not poll the PR, do not wait for the group, do not `update-branch`, do not re-enqueue an
-   unchanged head. The only thing you watch for is a **removal from the queue** (Step 6 playbook).
+   unchanged head. The only thing you watch for is a **removal from the queue** (Step 6 playbook:
+   subscribe, or one 15-minute background query; never per-minute polling).
 
 **NEVER run `node --test` / `npm test` / `npm run test` locally** — it orphans the workstation and
 leaves container/mirror relics; `.claude/hooks/block-local-node-test.sh` hard-denies it. Linting and
@@ -574,7 +600,7 @@ yourself. A `UNREGISTERED` line in the log for an agent you dispatched is the sa
      the integrity gate inside every bench run (`tests/npm-integrity-gate.test.cjs`) compares against
      the base and fails PRs that don't touch the lockfile. **Do not dispatch a bench run you already
      know will fail** (that is the 85-minute loss measured 2026-10-24). If that Dependabot PR is
-     fully green, surface it in chat with its number and the literal enqueue command; if it is
+     open (green or pending), surface it in chat with its number and the literal enqueue command; if it is
      red, diagnose it like any red PR. If **(d)** reports a vulnerability and **no** Dependabot PR
      exists, say exactly that in chat — do not open one yourself.
    - **(b)** shows a Dependabot PR **already in the queue** (the snapshot) → do nothing to it; wait
@@ -1155,9 +1181,9 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
 
 1. **CI is checked at issue boundaries, not waited on.** Do not stop at "PR opened" AND do not
    end the turn to wait for CI: start the next issue immediately and run the reconcile sweep in
-   contract item 7a at each boundary, enqueueing every PR whose checks are all green. (When the
-   issue is the last one in the queue, run the sweep repeatedly with real work or the end-of-sweep
-   poll below in between — still without ending the turn.)
+   contract item 7a at each boundary, enqueueing every not-yet-enqueued PR immediately (checks
+   pending is fine). (When the issue is the last one in the queue, watch the queue per Step 6
+   — subscription or one background query every 15 minutes — without ending the turn.)
    ```bash
    gh pr checks <N> --repo "$REPO" --json name,bucket -q '.[]|select(.bucket=="fail")|.name'
    ```
@@ -1276,10 +1302,13 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
    gh api repos/$REPO/rulesets/<id> --jq '.rules[]|select(.type=="merge_queue").parameters'
    ```
 
-   **Before enqueuing, the PR itself must be fully green** — the merge-authority guard denies
-   `gh pr merge` while any check is pending or red, so enqueue is a *post-CI* step, never a way to
-   wait for CI. That includes `Base branch health`: if it is red the base (`next`) is broken, which
-   is not yours to wave off — diagnose it (Step 6 item 2) and surface it in chat.
+   **Enqueue as soon as the PR is opened and its changeset backfilled — do not wait for PR checks.**
+   The queue runs the required checks and ejects a failing PR; you watch for ejections and fix
+   them. The one exception is `Base branch health`: if it is red the base (`next`) is broken,
+   which is not yours to wave off — diagnose it (Step 6 item 2) and surface it in chat before
+   enqueuing. If `gsd-merge-authority-guard.cjs` denies `gh pr merge` while checks are pending,
+   record the denial in `queue.json`, enqueue as soon as checks finish, and then watch the same
+   way; do not work around it.
 
    In queue mode:
    - **Never use `--admin`.** There is nothing for it to bypass that the queue does not enforce
@@ -1311,11 +1340,19 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
        `MERGED` → set `merged` and run the Step 6 item 8 re-index once for the batch. Still open
        and in the queue → leave it. Dequeued/removed → read the removal reason and treat it as a CI
        failure (next bullet), reopening that issue.
-     - **End of sweep.** Do not stop while any `parked` entry is still queued: poll the queue
-       snapshot below on a long interval (≥ 5 min) until every entry is `MERGED` or removed, then
-       handle removals. Entries still waiting after wait + one full group run are stuck — report
-       them as such with the queue-entry state, never invent PRs to pad the queue.
-   - **Watch the queue only for removals.** A removal states its reason (a failed required check
+     - **End of sweep.** Do not stop while any `parked` entry is still queued: watch per the
+       next bullet until every entry is `MERGED` or ejected, then handle ejections. Entries still
+       waiting after wait + one full group run are stuck — report them as such with the
+       queue-entry state, never invent PRs to pad the queue.
+   - **Watch the queue only for removals; never poll per minute** (a PR can take ~30 min in the
+     queue). Preferred: subscribe to each enqueued PR's GitHub activity where the harness offers
+     it (ReadNotifications / PR subscriptions) and act on removal events. Fallback: ONE GraphQL
+     query of the whole queue every 15 minutes (queue command #1, i.e.
+     `mergeQueue(branch:...){entries{nodes{pullRequest{number}}}}`), run with Bash
+     `run_in_background:true`. Watch the set (queue entries ∪ armed-not-yet-queued PRs). A
+     watched PR that is not in the queue, not `MERGED`, and either has a failed check or lost its
+     `autoMergeRequest` was ejected or stuck; only then fetch its `RemovedFromMergeQueueEvent` reason (command #2) and the
+     failing merge-group job (command #3) and fix it per the playbook below. A removal states its reason (a failed required check
      on the merge group, a conflict, a timeout, a manual removal). A failure on the group is a
      real finding: diagnose it like any CI failure (Step 6, item 2), fix it in this PR, push, and
      let it re-enter. **Never** re-queue an unchanged head hoping it passes, and never treat a
@@ -1353,7 +1390,7 @@ sweep that fans out across worktrees, hand the binding to one agent at a time.
      | Removed, manual (someone dequeued it) | `reason` + timeline actor | Not yours to undo. Record it, surface it in chat, `needs-decision`. |
      | Auto-merge enabled but the PR never entered the queue | `gh pr checks <n>` | Auto-merge only waits for required checks. Find the red or missing one (e.g. `Base branch health`, `Required tests`) and fix it; do not toggle auto-merge. |
      | `gh pr merge` denied by `gsd-merge-authority-guard.cjs` | the denial text | Final. It names the live blocker (pending/red check, conflict, draft). Fix that; never retry in another form, never `--admin`, never a raw API merge. |
-     | You found a defect in your own PR after enqueuing it | — | Dequeue first (`gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node id>"}){mergeQueueEntry{id}}}'` — mutation shape **UNVERIFIED** on this repo; if GitHub rejects it, `gh pr merge <n> --disable-auto`, and if that also fails, surface it in chat), then fix, re-verify, re-enqueue. |
+     | You found a defect in your own PR after enqueuing it | — | Dequeue first (`gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node id>"}){mergeQueueEntry{id}}}'` — mutation shape verified 2026-11-08 on #6067; if GitHub rejects it, `gh pr merge <n> --disable-auto`, and if that also fails, surface it in chat), then fix, re-verify, re-enqueue. |
 
      After any fix: the head sha changed, so the prior `gsd-test` pass, `60-review.json` findings
      covering the changed lines, and `80-ship.json.verdict_sha` are all stale — redo them for the

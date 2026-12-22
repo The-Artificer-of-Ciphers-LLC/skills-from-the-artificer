@@ -290,6 +290,44 @@ const verdictLine = combined
 if (verdictLine) process.stdout.write(`${verdictLine}\n`);
 
 const outcome = (verdictLine.match(/"outcome"\s*:\s*"([a-z_]+)"/) || [])[1];
+
+// Run index: record which commit/branch each gsd-test run dir belongs to, so
+// gsd-test-merged-cleanup.cjs can delete the run data once the PR is merged.
+// Never allowed to change the verdict, exit code or recording.
+function writeRunIndex(extra) {
+  try {
+    const os = require('node:os');
+    const ids = new Set();
+    const re = /gsd-test\/runs\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\//g;
+    let m;
+    while ((m = re.exec(combined)) !== null) ids.add(m[1]);
+    if (ids.size === 0) return;
+    const g = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
+    const branch = g.status === 0 && g.stdout ? g.stdout.trim() || null : null;
+    const indexDir = path.join(os.homedir(), '.local', 'state', 'gsd-test', 'run-index');
+    fs.mkdirSync(indexDir, { recursive: true });
+    for (const id of ids) {
+      fs.writeFileSync(
+        path.join(indexDir, `${id}.json`),
+        `${JSON.stringify({
+          run_id: id,
+          head,
+          branch,
+          repo: process.env.GSD_TEST_INDEX_REPO || 'open-gsd/gsd-core',
+          recorded_at: new Date().toISOString(),
+          outcome: outcome || 'unknown',
+          dump: (extra && extra.dump) || null,
+        })}\n`,
+      );
+    }
+  } catch { /* indexing must never change the verdict */ }
+}
+writeRunIndex();
 if (outcome !== 'passed') {
   // Failure forensics: the child's full captured stdout+stderr names the failing
   // phase (local ref-resolve/clone/merge, image pull, per-lane dispatch) — the one
@@ -302,6 +340,7 @@ if (outcome !== 'passed') {
     const dump = path.join(dumpDir, `${head.slice(0, 12)}-${Date.now()}.log`);
     fs.writeFileSync(dump, `# gsd-test ${gtArgs.join(' ')}\n# exit ${r.status}\n${combined}`);
     process.stderr.write(`gsd-verify-and-record: full child output dumped to ${dump}\n`);
+    writeRunIndex({ dump });
   } catch { /* diagnostics must never mask the verdict */ }
   process.stderr.write(
     `gsd-verify-and-record: NOT recording — outcome=${outcome || 'unknown'} (gsd-test exit ${r.status}). Fix or surface the failure; do not ship.\n`,
