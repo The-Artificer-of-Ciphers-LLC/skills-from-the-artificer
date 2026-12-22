@@ -2,7 +2,7 @@
 
 > A rule an agent can read once and forget is not enforced.
 
-The `.claude/hooks/` suite from one real project, copied as-is. Fifteen scripts, each written to
+The `.claude/hooks/` suite from one real project, copied as-is. Sixteen scripts, each written to
 close one specific incident (named, dated, in its own header comment) rather than designed
 speculatively. Full rationale: [`SKILL.md`](SKILL.md).
 
@@ -20,6 +20,7 @@ gsd-core-hooks/
     ├── pre-pr-gate.sh                 PreToolUse(Bash)      — blocks push/PR unless THIS sha has a recorded passing verdict
     ├── record-gsd-verdict.sh          PostToolUse(Bash)     — the one sanctioned writer of that verdict, from a real gsd-test verdict line
     ├── gsd-verify-and-record.cjs      manual CLI            — spawns gsd-test itself and records a pass; works around sub-agent/backgrounded runs never reaching the PostToolUse hook
+    ├── gsd-test-merged-cleanup.cjs    SessionStart, Stop    — once a PR is merged, deletes its test runs, failure dumps, worktree and local branch, plus old gh run logs. See "Cleaning up after a merge"
     ├── gsd-test-clean-tree-guard.sh   PreToolUse(Bash)      — denies a gsd-test dispatch against a dirty working tree (gsd-test is ref-based; uncommitted changes are never tested)
     ├── gsd-test-single-flight-guard.sh PreToolUse(Bash)     — denies a second gsd-test/verify-and-record dispatch while this worktree has one in flight
     ├── gsd-async-poll-guard.sh        PreToolUse(Bash)      — denies dispatching a long remote run through the tool harness's own background/timeout knobs (they silently kill at ~600s with no verdict)
@@ -86,6 +87,12 @@ to what applies to yours:
         "matcher": "Bash",
         "hooks": [{ "type": "command", "command": "~/.claude/hooks/record-gsd-verdict.sh", "timeout": 10 }]
       }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node ~/.claude/hooks/gsd-test-merged-cleanup.cjs", "timeout": 10 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node ~/.claude/hooks/gsd-test-merged-cleanup.cjs", "timeout": 10 }] }
     ]
   }
 }
@@ -96,6 +103,42 @@ to what applies to yours:
 > installing `block-local-node-test.sh`) rather than trusting silence.
 
 Restart Claude Code.
+
+## Cleaning up after a merge
+
+`gsd-test-merged-cleanup.cjs` deletes things, so look before you register it. Run this inside your gsd-core checkout. It
+lists what would go and removes nothing:
+
+```zsh
+node ~/.claude/hooks/gsd-test-merged-cleanup.cjs sweep --force --dry-run
+```
+
+As a hook it returns at once and sweeps in the background, at most every 10 minutes. It logs each removal and each worktree
+it kept, with the reason, to `~/.local/state/gsd-test/merged-cleanup.log`.
+
+| Removes | Only when |
+|---|---|
+| A test run, its index record and its failure dump | GitHub shows a merged PR for that repo and branch, and the run was recorded before the last merge |
+| A worktree in `.claude/worktrees/`, and its local branch | its PR is merged and it has no commits past the merged head, no uncommitted changes and no process working in it. It must also be unlocked and older than the merge |
+| `~/.cache/gh/run-log-*.zip` | older than 7 days |
+| Other failure dumps | older than 7 days, and no index record names them |
+
+It also runs `git gc --auto` past 6,700 loose objects. A `gh` error, a malformed record or a missing `lsof` means keep.
+Ignored files in a removed worktree, such as a local `.env`, go with it.
+
+**Which checkout.** It works on the gsd-core checkout you are in, or the one it is installed in
+(`<gsd-core>/.claude/hooks/`). Anywhere else it does nothing. `GSD_CLEANUP_REPO_ROOT` names a checkout outright, and
+`GSD_CLEANUP_GH_REPO` the GitHub repo whose PRs count (default `open-gsd/gsd-core`).
+
+**Together with [`worktree-reap.sh`](../claude-guards/).** Both can run: whichever comes second finds the worktree gone. They
+differ in two ways. `worktree-reap` acts only on work that reached `main` or `master`, so it leaves PRs merged into `next`,
+and it waits 24 hours after the last activity. This script accepts any merged PR and does not wait, so with both installed a
+merged worktree goes at the next sweep.
+
+**Limit.** Run data is matched by branch name. If someone else's merged PR, from a fork, used the same branch name, runs of
+yours recorded before that merge are deleted too. Worktrees and branches are safe from this, because their commit is checked.
+
+Tests: `bash gsd-core-hooks/hooks/gsd-test-merged-cleanup.test.sh`. They run in a throwaway home folder with a stub `gh`.
 
 ## What to adapt
 
