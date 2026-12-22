@@ -12,22 +12,24 @@ Master iOS Human Interface Guidelines (HIG) and SwiftUI patterns to build polish
 - Designing iOS app interfaces following Apple HIG
 - Building SwiftUI views and layouts
 - Implementing iOS navigation patterns (NavigationStack, TabView, sheets)
-- Creating adaptive layouts for iPhone and iPad
+- Creating adaptive layouts for iPhone, iPhone Duo and iPad
 - Using SF Symbols and system typography
 - Building accessible iOS interfaces
 - Implementing iOS-specific gestures and interactions
 - Designing for Dynamic Type and Dark Mode
+- Moving older SwiftUI screens to Liquid Glass and the iOS 27 SDK
 
 ## Best Practices
 
 1. **Use Semantic Colors**: Always use `.primary`, `.secondary`, `.background` for automatic light/dark mode support
-2. **Embrace SF Symbols**: Use system symbols for consistency and automatic accessibility
+2. **Embrace SF Symbols**: Use system symbols for consistency and scaling, and give each one a text label
 3. **Support Dynamic Type**: Use semantic fonts (`.body`, `.headline`) instead of fixed sizes
-4. **Add Accessibility**: Include `.accessibilityLabel()` and `.accessibilityHint()` modifiers
-5. **Use Safe Areas**: Respect `safeAreaInset` and avoid hardcoded padding at screen edges
+4. **Add Accessibility**: Use real `Button` and `Label` views first; add `.accessibilityLabel()` where the text is missing and `.accessibilityHint()` where the result is not obvious
+5. **Use Safe Areas**: Pin bars with `safeAreaInset` or `safeAreaBar` and avoid hardcoded padding at screen edges
 6. **Implement State Restoration**: Use `@SceneStorage` for preserving user state
-7. **Support iPad Multitasking**: Design for split view and slide over
+7. **Support Resizing**: Lay out by size class and available space, never by device type or orientation. iPad windows, iPhone Mirroring and iPhone Duo all resize a running app
 8. **Test on Device**: Simulator doesn't capture full haptic and performance experience
+9. **Let the System Draw Bars**: Standard bars, sheets and controls take on Liquid Glass by themselves; remove custom bar backgrounds
 
 ## Common Issues
 
@@ -38,18 +40,34 @@ Master iOS Human Interface Guidelines (HIG) and SwiftUI patterns to build polish
 - **Accessibility Failures**: Test with VoiceOver enabled
 - **Memory Leaks**: Watch for strong reference cycles in closures
 
+## Versions and SDK Requirements
+
+Xcode 27.3 and iOS 27.3 are current. Samples here work back to iOS 17 unless a heading or comment says otherwise; newer API sits behind `if #available`.
+
+Building with the iOS 27 SDK changes what an app must do:
+
+- **Launch screen**: Info.plist needs `UILaunchScreen`, `UILaunchScreens`, `UILaunchStoryboardName` or `UILaunchStoryboards`. App Store Connect rejects builds without one.
+- **Scene life cycle**: The app must use scenes or it fails to launch. A SwiftUI `App` already does; a UIKit app delegate that owns the window must migrate.
+- **Resizing**: iPhone apps resize in iPhone Mirroring, on iPad and on iPhone Duo. `UIRequiresFullScreen` no longer opts out of it.
+- **Liquid Glass**: Standard components use it automatically on iOS 26 and later. On iOS 17 and 18 the same code keeps the older look.
+- **iPhone Duo**: Build with Xcode 27.1 or later to fill both displays and get vertical bars.
+
 ## Core Concepts
 
 ### 1. Human Interface Guidelines Principles
 
-**Clarity**: Content is legible, icons are precise, adornments are subtle
-**Deference**: UI helps users understand content without competing with it
-**Depth**: Visual layers and motion convey hierarchy and enable navigation
+Apple's current design principles are purpose, agency, responsibility, familiarity, flexibility, simplicity, craft and delight. In practice:
+
+- **Familiarity**: Use standard components and patterns, and keep behavior consistent across screens
+- **Agency**: Let people skip, go back, undo and leave a flow
+- **Flexibility**: Support every text size, appearance, window size and input method
+- **Simplicity**: Show what the task needs, with a clear hierarchy
 
 **Platform Considerations:**
 
-- **iOS**: Touch-first, compact displays, portrait orientation
-- **iPadOS**: Larger canvas, multitasking, pointer support
+- **iOS**: Touch-first; people switch between portrait and landscape, and windows can resize
+- **iPhone Duo**: Compact width on the outer display, regular width and height inside, a fold in the middle, and bars on the side in some poses
+- **iPadOS**: Larger canvas, freely resized windows, pointer and keyboard support, a menu bar
 - **visionOS**: Spatial computing, eye/hand input
 
 ### 2. SwiftUI Layout System
@@ -71,8 +89,7 @@ HStack {
     Image(systemName: "star.fill")
     Text("Featured")
     Spacer()
-    Text("View All")
-        .foregroundStyle(.blue)
+    Button("View All") { }
 }
 ```
 
@@ -128,25 +145,30 @@ struct ContentView: View {
 
 ```swift
 struct MainTabView: View {
-    @State private var selectedTab = 0
+    enum AppTab: Hashable { case home, profile, search }
+
+    @State private var selectedTab: AppTab = .home
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Home", systemImage: "house", value: 0) {
+            Tab("Home", systemImage: "house", value: .home) {
                 HomeView()
             }
 
-            Tab("Search", systemImage: "magnifyingglass", value: 1) {
-                SearchView()
+            Tab("Profile", systemImage: "person", value: .profile) {
+                ProfileView()
             }
 
-            Tab("Profile", systemImage: "person", value: 2) {
-                ProfileView()
+            // The search role supplies the label and icon and puts the tab at the trailing end.
+            Tab(value: .search, role: .search) {
+                SearchView()
             }
         }
     }
 }
 ```
+
+For iOS 17, use `tabItem` and `tag`; see `references/ios-navigation.md`.
 
 ### 4. System Integration
 
@@ -186,6 +208,32 @@ Text("Custom")
 
 ### 5. Visual Design
 
+**Liquid Glass (iOS 26+):**
+
+Liquid Glass belongs to controls and navigation that float above content. Do not put it on content such as cards or list rows, and use it sparingly on custom controls.
+
+```swift
+struct FloatingAddButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button("Add", systemImage: "plus", action: action)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+        } else {
+            Button("Add", systemImage: "plus", action: action)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+        }
+    }
+}
+```
+
+For custom shapes use `.glassEffect(.regular.interactive(), in: .capsule)` and wrap neighboring glass views in a `GlassEffectContainer`.
+
 **Colors and Materials:**
 
 ```swift
@@ -195,29 +243,22 @@ Text("Primary")
 Text("Secondary")
     .foregroundStyle(.secondary)
 
-// System materials for blur effects
-Rectangle()
-    .fill(.ultraThinMaterial)
-    .frame(height: 100)
-
-// Vibrant materials for overlays
-Text("Overlay")
+// Standard materials separate elements within the content layer
+Text("Caption over a photo")
     .padding()
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    .background(.regularMaterial, in: .rect(cornerRadius: 12))
 ```
 
 **Shadows and Depth:**
 
 ```swift
-// Standard card shadow
+// Content card. A filled background reads in both appearances; a shadow alone vanishes in Dark Mode.
 RoundedRectangle(cornerRadius: 16)
-    .fill(.background)
+    .fill(Color(uiColor: .secondarySystemGroupedBackground))
     .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
-
-// Elevated appearance
-.shadow(radius: 2, y: 1)
-.shadow(radius: 8, y: 4)
 ```
+
+Do not add shadows to bars, sheets or glass controls; the system draws their depth.
 
 ## Quick Start Component
 
@@ -229,13 +270,16 @@ struct FeatureCard: View {
     let description: String
     let systemImage: String
 
+    @ScaledMetric private var iconSize = 44.0
+
     var body: some View {
         HStack(spacing: 16) {
             Image(systemName: systemImage)
-                .font(.title)
-                .foregroundStyle(.blue)
-                .frame(width: 44, height: 44)
-                .background(.blue.opacity(0.1), in: Circle())
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .frame(width: iconSize, height: iconSize)
+                .background(.tint.opacity(0.1), in: .circle)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
@@ -243,18 +287,30 @@ struct FeatureCard: View {
                 Text(description)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
 
             Spacer()
 
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.forward")
                 .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
         .padding()
-        .background(.background, in: RoundedRectangle(cornerRadius: 12))
-        .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
     }
+}
+
+#Preview {
+    // Wrap the card in a control so it is reachable with VoiceOver and Voice Control.
+    Button { } label: {
+        FeatureCard(
+            title: "Offline Maps",
+            description: "Download an area before you travel.",
+            systemImage: "map"
+        )
+    }
+    .buttonStyle(.plain)
+    .padding()
 }
 ```
 
@@ -262,8 +318,8 @@ struct FeatureCard: View {
 
 Longer pattern catalogs, each opening with a contents list; read only the section you need:
 
-- [`references/hig-patterns.md`](references/hig-patterns.md): layout and spacing, typography, color, navigation, toolbars, feedback, accessibility, error UI
-- [`references/ios-navigation.md`](references/ios-navigation.md): NavigationStack, NavigationSplitView, sheets, tabs, deep linking, coordinator pattern, iOS 18 transitions
+- [`references/hig-patterns.md`](references/hig-patterns.md): layout and spacing, resizing and iPhone Duo, typography, color, navigation, toolbars, menus, feedback, accessibility, error UI
+- [`references/ios-navigation.md`](references/ios-navigation.md): NavigationStack, NavigationSplitView, sheets, tabs, deep linking, coordinator pattern, transitions
 - [`references/swiftui-components.md`](references/swiftui-components.md): lists, forms, buttons, sheets, loading states, async content, animations, gestures
 
 ## Resources

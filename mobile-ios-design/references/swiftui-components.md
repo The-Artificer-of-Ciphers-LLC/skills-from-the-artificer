@@ -52,17 +52,65 @@ struct SectionedListView: View {
     var body: some View {
         List {
             ForEach(groupedItems.keys.sorted(), id: \.self) { key in
-                Section(header: Text(key)) {
+                // iOS 26+ shows headers as written, not in capitals. Use title-style capitalization.
+                Section(key) {
                     ForEach(groupedItems[key] ?? []) { item in
                         ItemRow(item: item)
                     }
                 }
             }
         }
-        .listStyle(.sidebar)
+        .listStyle(.insetGrouped)
     }
 }
 ```
+
+### Swipe Actions and Reordering Outside List (iOS 27+)
+
+```swift
+@available(iOS 27.0, *)
+struct CustomStackView: View {
+    @State private var items: [Item] = []
+
+    var body: some View {
+        ScrollView {
+            LazyVStack {
+                ForEach(items) { item in
+                    ItemRow(item: item)
+                        .swipeActions {
+                            Button("Delete", systemImage: "trash", role: .destructive) {
+                                items.removeAll { $0.id == item.id }
+                            }
+                        }
+                }
+                .reorderable()
+            }
+            .reorderContainer(for: Item.self) { difference in
+                move(difference)
+            }
+        }
+        // Keeps one row open at a time and closes it on scroll
+        .swipeActionsContainer()
+    }
+
+    private func move(
+        _ difference: ReorderDifference<Item.ID, ReorderableSingleCollectionIdentifier>
+    ) {
+        let moved = difference.sources.compactMap { id in items.first { $0.id == id } }
+        items.removeAll { difference.sources.contains($0.id) }
+
+        switch difference.destination.position {
+        case .before(let id):
+            let index = items.firstIndex { $0.id == id } ?? items.endIndex
+            items.insert(contentsOf: moved, at: index)
+        case .end:
+            items.append(contentsOf: moved)
+        }
+    }
+}
+```
+
+`Item.ID` must be `Sendable`. On earlier versions keep these rows in a `List`, with `swipeActions` and `onMove`.
 
 ### Search Integration
 
@@ -71,17 +119,22 @@ struct SearchableListView: View {
     @State private var searchText = ""
     @State private var items: [Item] = []
 
-    var filteredItems: [Item] {
+    private var filteredItems: [Item] {
         if searchText.isEmpty {
             return items
         }
-        return items.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        return items.filter { $0.name.localizedStandardContains(searchText) }
     }
 
     var body: some View {
         NavigationStack {
             List(filteredItems) { item in
                 ItemRow(item: item)
+            }
+            .overlay {
+                if filteredItems.isEmpty && !searchText.isEmpty {
+                    ContentUnavailableView.search
+                }
             }
             .searchable(text: $searchText, prompt: "Search items")
             .searchSuggestions {
@@ -112,6 +165,7 @@ struct SettingsView: View {
             Section("Account") {
                 TextField("Username", text: $username)
                     .textContentType(.username)
+                    .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
 
@@ -129,9 +183,7 @@ struct SettingsView: View {
             Section("About") {
                 LabeledContent("Version", value: "1.0.0")
 
-                Link(destination: URL(string: "https://example.com/privacy")!) {
-                    Text("Privacy Policy")
-                }
+                Link("Privacy Policy", destination: URL(string: "https://example.com/privacy")!)
             }
         }
         .navigationTitle("Settings")
@@ -145,51 +197,54 @@ struct SettingsView: View {
 struct ValidatedTextField: View {
     let title: String
     @Binding var text: String
+    let errorMessage: String
     let validation: (String) -> Bool
 
-    @State private var isValid = true
-    @FocusState private var isFocused: Bool
+    private var showsError: Bool {
+        !text.isEmpty && !validation(text)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.caption)
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true) // The field already carries the title
 
             TextField(title, text: $text)
-                .textFieldStyle(.roundedBorder)
-                .focused($isFocused)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(borderColor, lineWidth: 1)
-                )
-                .onChange(of: text) { _, newValue in
-                    isValid = validation(newValue)
-                }
+                .systemBorder()
 
-            if !isValid && !text.isEmpty {
-                Text("Invalid input")
-                    .font(.caption)
+            if showsError {
+                // Symbol and text, so the error does not depend on color
+                Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                    .font(.footnote)
                     .foregroundStyle(.red)
             }
         }
     }
+}
 
-    private var borderColor: Color {
-        if isFocused {
-            return isValid ? .blue : .red
+extension View {
+    /// `.roundedBorder` is deprecated in favor of `.bordered` on iOS 27.
+    @ViewBuilder
+    func systemBorder() -> some View {
+        if #available(iOS 27.0, *) {
+            textFieldStyle(.bordered)
+        } else {
+            textFieldStyle(.roundedBorder)
         }
-        return .clear
     }
 }
 ```
+
+On iOS 27+, `textInputBorderShape(_:)` changes the shape of the border. Say what to fix in the message ("Use at least 8 characters"), not only that the input is wrong.
 
 ## Buttons and Actions
 
 ### Button Styles
 
 ```swift
-// Primary filled button
+// Main action. Keep to one or two prominent buttons per screen.
 Button("Continue") {
     // action
 }
@@ -197,7 +252,7 @@ Button("Continue") {
 .controlSize(.large)
 
 // Secondary button
-Button("Cancel") {
+Button("Not Now") {
     // action
 }
 .buttonStyle(.bordered)
@@ -210,26 +265,58 @@ Button("Delete", role: .destructive) {
 
 // Custom button style
 struct ScaleButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.95 : 1)
             .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 ```
 
+### Liquid Glass Buttons (iOS 26+)
+
+```swift
+struct MapControls: View {
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            // A container lets nearby glass shapes blend and draws them faster
+            GlassEffectContainer(spacing: 12) {
+                VStack(spacing: 12) { controls }
+                    .buttonStyle(.glass)
+            }
+        } else {
+            VStack(spacing: 12) { controls }
+                .buttonStyle(.bordered)
+                .background(.regularMaterial, in: .rect(cornerRadius: 12))
+        }
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        Button("Current Location", systemImage: "location") { }
+            .labelStyle(.iconOnly)
+        Button("Map Layers", systemImage: "square.3.layers.3d") { }
+            .labelStyle(.iconOnly)
+    }
+}
+```
+
+Use `.glass` and `.glassProminent` for controls that float over content. Inside lists, forms and cards, keep `.bordered` and `.borderedProminent`. Toolbar buttons get glass from the system, so give them no style.
+
 ### Menu and Context Menu
 
 ```swift
-// Menu button
-Menu {
+// Menu button. The title is read by VoiceOver even when only the symbol shows.
+Menu("More", systemImage: "ellipsis") {
     Button("Edit", systemImage: "pencil") { }
-    Button("Duplicate", systemImage: "doc.on.doc") { }
+    Button("Duplicate", systemImage: "plus.square.on.square") { }
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) { }
-} label: {
-    Image(systemName: "ellipsis.circle")
 }
+.labelStyle(.iconOnly)
 
 // Context menu on any view
 Text("Long press me")
@@ -241,6 +328,10 @@ Text("Long press me")
     }
 ```
 
+- A context menu is hidden until someone looks for it. Offer the same actions somewhere visible.
+- In a toolbar on iOS 27+, use `ToolbarOverflowMenu` instead of an ellipsis `Menu`.
+- iPadOS 27 and macOS 27 hide SF Symbols in the menu bar, and macOS 27 in context menus. See the menu rules in `hig-patterns.md`.
+
 ## Sheets and Modals
 
 ### Sheet Presentation
@@ -251,8 +342,13 @@ struct ParentView: View {
     @State private var selectedItem: Item?
 
     var body: some View {
-        VStack {
-            Button("Settings") {
+        List(items) { item in
+            Button(item.name) {
+                selectedItem = item
+            }
+        }
+        .toolbar {
+            Button("Settings", systemImage: "gearshape") {
                 showSettings = true
             }
         }
@@ -264,7 +360,6 @@ struct ParentView: View {
         .sheet(item: $selectedItem) { item in
             ItemDetailSheet(item: item)
                 .presentationDetents([.height(300), .large])
-                .presentationCornerRadius(24)
         }
     }
 }
@@ -276,8 +371,14 @@ struct SettingsSheet: View {
         NavigationStack {
             SettingsContent()
                 .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", role: .cancel) {
+                            dismiss()
+                        }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
+                            save()
                             dismiss()
                         }
                     }
@@ -287,31 +388,64 @@ struct SettingsSheet: View {
 }
 ```
 
+With the iOS 27 SDK, `controlSize` and button border settings on the presenting view no longer reach the sheet. Set them inside it.
+
 ### Confirmation Dialog
 
 ```swift
-struct DeleteConfirmationView: View {
-    @State private var showConfirmation = false
+struct DeleteItemButton: View {
+    let item: Item
+    @State private var itemToDelete: Item?
 
     var body: some View {
-        Button("Delete Account", role: .destructive) {
-            showConfirmation = true
+        Button("Delete", systemImage: "trash", role: .destructive) {
+            itemToDelete = item
         }
+        // Item-bound form: build with Xcode 27 or later, runs on iOS 15 and later.
         .confirmationDialog(
-            "Delete Account",
-            isPresented: $showConfirmation,
+            "Delete this item?",
+            item: $itemToDelete,
             titleVisibility: .visible
-        ) {
+        ) { item in
             Button("Delete", role: .destructive) {
-                deleteAccount()
+                delete(item)
             }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("This action cannot be undone.")
+            // The system adds Cancel
+        } message: { item in
+            Text("\(item.name) will be removed from all your devices.")
         }
     }
 }
 ```
+
+With an older Xcode, use `isPresented:` with `presenting:`. Attach the dialog to the control that opens it, as here: on iOS 26+ it appears from that control. A button inside `ToolbarOverflowMenu` is the exception; attach that dialog to a view outside the menu.
+
+### Alert
+
+```swift
+struct SaveView: View {
+    @State private var saveError: SaveError? // enum SaveError: LocalizedError
+
+    var body: some View {
+        Button("Save") {
+            do {
+                try save()
+            } catch {
+                saveError = .couldNotSave
+            }
+        }
+        // Title comes from errorDescription. Xcode 27+, iOS 15+.
+        .alert(error: $saveError) { _ in
+            Button("Try Again") { }
+            Button("Cancel", role: .cancel) { }
+        } message: { error in
+            Text(error.recoverySuggestion ?? "")
+        }
+    }
+}
+```
+
+Use an alert for something people must know now. Use a confirmation dialog for choices about an action they just started. Name buttons after what they do; keep OK for alerts that only inform.
 
 ## Loading and Progress
 
@@ -320,70 +454,64 @@ struct DeleteConfirmationView: View {
 ```swift
 // Indeterminate spinner
 ProgressView()
-    .progressViewStyle(.circular)
 
 // Determinate progress
 ProgressView(value: downloadProgress, total: 1.0) {
-    Text("Downloading...")
+    Text("Downloading")
 } currentValueLabel: {
-    Text("\(Int(downloadProgress * 100))%")
+    Text(downloadProgress, format: .percent.precision(.fractionLength(0)))
 }
 
-// Custom loading view
+// Loading view for work that blocks the whole screen
 struct LoadingOverlay: View {
     let message: String
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.4)
+            Rectangle()
+                .fill(.black.opacity(0.4))
                 .ignoresSafeArea()
 
             VStack(spacing: 16) {
                 ProgressView()
-                    .scaleEffect(1.5)
-                    .tint(.white)
+                    .controlSize(.large)
 
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(.white)
             }
             .padding(24)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isModal)
     }
 }
 ```
+
+Prefer to load in place and leave the rest of the screen usable. Use a determinate indicator whenever the amount of work is known.
 
 ### Skeleton Loading
 
 ```swift
-struct SkeletonRow: View {
-    @State private var isAnimating = false
+struct SkeletonList: View {
+    let items: [Item]?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(.gray.opacity(0.3))
-                .frame(width: 44, height: 44)
-
-            VStack(alignment: .leading, spacing: 8) {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(0.3))
-                    .frame(height: 14)
-                    .frame(maxWidth: 200)
-
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(.gray.opacity(0.2))
-                    .frame(height: 12)
-                    .frame(maxWidth: 150)
-            }
+        if let items {
+            List(items) { ItemRow(item: $0) }
+        } else {
+            // Real rows with sample data, drawn as placeholders
+            List(Item.samples) { ItemRow(item: $0) }
+                .redacted(reason: .placeholder)
+                .disabled(true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Loading")
         }
-        .opacity(isAnimating ? 0.5 : 1.0)
-        .animation(.easeInOut(duration: 0.8).repeatForever(), value: isAnimating)
-        .onAppear { isAnimating = true }
     }
 }
 ```
+
+Redacted rows keep the size of the real ones, so the list does not jump when the content arrives.
 
 ## Async Content Loading
 
@@ -397,7 +525,7 @@ AsyncImage(url: imageURL) { phase in
     case .success(let image):
         image
             .resizable()
-            .aspectRatio(contentMode: .fill)
+            .scaledToFill()
     case .failure:
         Image(systemName: "photo")
             .foregroundStyle(.secondary)
@@ -406,51 +534,64 @@ AsyncImage(url: imageURL) { phase in
     }
 }
 .frame(width: 100, height: 100)
-.clipShape(RoundedRectangle(cornerRadius: 8))
+.clipShape(.rect(cornerRadius: 8))
 ```
+
+On iOS 27 `AsyncImage` follows the server's HTTP cache headers, in every app. Apps built with Xcode 27 can also pass a `URLRequest` with `AsyncImage(request:)`, or a session with `asyncImageURLSession(_:)`, on iOS 27+. Before iOS 27 it keeps nothing between appearances.
 
 ### Task-Based Loading
 
 ```swift
 struct AsyncContentView: View {
-    @State private var items: [Item] = []
-    @State private var isLoading = true
-    @State private var error: Error?
+    enum LoadState {
+        case loading
+        case loaded([Item])
+        case failed(any Error)
+    }
+
+    @State private var state = LoadState.loading
 
     var body: some View {
         Group {
-            if isLoading {
-                ProgressView("Loading...")
-            } else if let error {
-                ContentUnavailableView(
-                    "Failed to Load",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(error.localizedDescription)
-                )
-            } else if items.isEmpty {
+            switch state {
+            case .loading:
+                ProgressView("Loading")
+            case .failed(let error):
+                ContentUnavailableView {
+                    Label("Unable to Load", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error.localizedDescription)
+                } actions: {
+                    Button("Try Again") {
+                        Task { await loadItems() }
+                    }
+                }
+            case .loaded(let items) where items.isEmpty:
                 ContentUnavailableView(
                     "No Items",
                     systemImage: "tray",
                     description: Text("Add your first item to get started.")
                 )
-            } else {
+            case .loaded(let items):
                 List(items) { item in
                     ItemRow(item: item)
                 }
             }
         }
+        // Cancelled automatically when the view goes away
         .task {
             await loadItems()
         }
     }
 
     private func loadItems() async {
+        state = .loading
         do {
-            items = try await api.fetchItems()
-            isLoading = false
+            state = .loaded(try await api.fetchItems())
+        } catch is CancellationError {
+            // The view went away. Nothing to show.
         } catch {
-            self.error = error
-            isLoading = false
+            state = .failed(error)
         }
     }
 }
@@ -463,24 +604,30 @@ struct AsyncContentView: View {
 ```swift
 struct AnimatedCard: View {
     @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack {
-            Text("Tap to expand")
-
-            if isExpanded {
-                Text("Additional content here")
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-        .onTapGesture {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+        Button {
+            withAnimation(.snappy) {
                 isExpanded.toggle()
             }
+        } label: {
+            VStack {
+                Text("Tap to expand")
+
+                if isExpanded {
+                    Text("Additional content here")
+                        .transition(
+                            reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
+                        )
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity)
+            .background(.tint.opacity(0.1), in: .rect(cornerRadius: 12))
         }
+        .buttonStyle(.plain)
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
 }
 ```
@@ -488,6 +635,20 @@ struct AnimatedCard: View {
 ### Custom Transitions
 
 ```swift
+// iOS 17+: conform to Transition
+struct ScaleAndFadeTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .scaleEffect(phase.isIdentity ? 1 : 0.8)
+            .opacity(phase.isIdentity ? 1 : 0)
+    }
+}
+
+extension Transition where Self == ScaleAndFadeTransition {
+    static var scaleAndFade: Self { Self() }
+}
+
+// Built-in transitions combine without a new type
 extension AnyTransition {
     static var slideAndFade: AnyTransition {
         .asymmetric(
@@ -495,29 +656,32 @@ extension AnyTransition {
             removal: .move(edge: .leading).combined(with: .opacity)
         )
     }
-
-    static var scaleAndFade: AnyTransition {
-        .scale(scale: 0.8).combined(with: .opacity)
-    }
 }
 ```
 
 ### Phase Animator (iOS 17+)
 
 ```swift
-struct PulsingButton: View {
+struct FavoriteButton: View {
+    @State private var favoriteCount = 0
+
     var body: some View {
-        Button("Tap Me") { }
-            .buttonStyle(.borderedProminent)
-            .phaseAnimator([false, true]) { content, phase in
-                content
-                    .scaleEffect(phase ? 1.05 : 1.0)
-            } animation: { _ in
-                .easeInOut(duration: 0.5)
-            }
+        Button("Favorite", systemImage: "heart") {
+            favoriteCount += 1
+        }
+        .buttonStyle(.borderedProminent)
+        // Runs when the count changes. Without a trigger it repeats forever.
+        .phaseAnimator([false, true], trigger: favoriteCount) { content, phase in
+            content
+                .scaleEffect(phase ? 1.1 : 1.0)
+        } animation: { _ in
+            .snappy(duration: 0.2)
+        }
     }
 }
 ```
+
+When Reduce Motion is on, avoid repeating, scaling and sliding effects; fade instead.
 
 ## Gestures
 
@@ -530,7 +694,7 @@ struct DraggableCard: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 16)
-            .fill(.blue)
+            .fill(.tint)
             .frame(width: 200, height: 150)
             .offset(offset)
             .scaleEffect(isDragging ? 1.05 : 1.0)
@@ -541,7 +705,7 @@ struct DraggableCard: View {
                         isDragging = true
                     }
                     .onEnded { _ in
-                        withAnimation(.spring()) {
+                        withAnimation(.spring) {
                             offset = .zero
                             isDragging = false
                         }
@@ -555,24 +719,25 @@ struct DraggableCard: View {
 
 ```swift
 struct ZoomableImage: View {
-    @State private var scale: CGFloat = 1.0
-    @State private var lastScale: CGFloat = 1.0
+    @State private var scale = 1.0
+    @State private var lastScale = 1.0
 
     var body: some View {
         Image("photo")
             .resizable()
-            .aspectRatio(contentMode: .fit)
+            .scaledToFit()
             .scaleEffect(scale)
+            // MagnifyGesture (iOS 17+) replaces the deprecated MagnificationGesture
             .gesture(
-                MagnificationGesture()
+                MagnifyGesture()
                     .onChanged { value in
-                        scale = lastScale * value
+                        scale = lastScale * value.magnification
                     }
                     .onEnded { _ in
                         lastScale = scale
                     }
             )
-            .gesture(
+            .simultaneousGesture(
                 TapGesture(count: 2)
                     .onEnded {
                         withAnimation {
@@ -584,3 +749,7 @@ struct ZoomableImage: View {
     }
 }
 ```
+
+- Give every gesture another way to do the same thing, such as a button or an accessibility action.
+- With the iOS 27 SDK, `Text` with `.textSelection(.enabled)` has system selection gestures. Add your own with `.highPriorityGesture()` if it must win.
+- Use `Button`, not `onTapGesture`, for anything people tap once.

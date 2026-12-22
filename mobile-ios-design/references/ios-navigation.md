@@ -60,7 +60,7 @@ struct ProgrammaticNavigationView: View {
                 case .profile:
                     ProfileView()
                 case .itemDetail(let id):
-                    ItemDetailView(itemId: id)
+                    ItemDetailView(itemID: id)
                 }
             }
         }
@@ -97,6 +97,7 @@ struct PersistentNavigationView: View {
     }
 
     private func savePath(_ path: NavigationPath) {
+        // codable is nil unless every value in the path is Codable
         guard let representation = path.codable else { return }
         pathData = try? JSONEncoder().encode(representation)
     }
@@ -112,27 +113,27 @@ struct PersistentNavigationView: View {
 }
 ```
 
+Keep the path in the scene, not in a singleton. An app can have two windows on iPad and on iPhone Duo's inner display, and each needs its own.
+
 ## NavigationSplitView
 
 ### Two-Column Layout
 
 ```swift
 struct TwoColumnView: View {
-    @State private var selectedCategory: Category?
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var selectedCategoryID: ItemCategory.ID?
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             // Sidebar
-            List(categories, selection: $selectedCategory) { category in
-                NavigationLink(value: category) {
-                    Label(category.name, systemImage: category.icon)
-                }
+            List(categories, selection: $selectedCategoryID) { category in
+                Label(category.name, systemImage: category.icon)
             }
             .navigationTitle("Categories")
         } detail: {
             // Detail
-            if let category = selectedCategory {
+            if let category = categories.first(where: { $0.id == selectedCategoryID }) {
                 CategoryDetailView(category: category)
             } else {
                 ContentUnavailableView(
@@ -141,7 +142,6 @@ struct TwoColumnView: View {
                 )
             }
         }
-        .navigationSplitViewStyle(.balanced)
     }
 }
 ```
@@ -150,44 +150,50 @@ struct TwoColumnView: View {
 
 ```swift
 struct ThreeColumnView: View {
-    @State private var selectedFolder: Folder?
-    @State private var selectedDocument: Document?
+    @State private var selectedFolderID: Folder.ID?
+    @State private var selectedNoteID: Note.ID?
+
+    private var selectedFolder: Folder? {
+        folders.first { $0.id == selectedFolderID }
+    }
+
+    private var selectedNote: Note? {
+        selectedFolder?.notes.first { $0.id == selectedNoteID }
+    }
 
     var body: some View {
         NavigationSplitView {
             // Sidebar
-            List(folders, selection: $selectedFolder) { folder in
-                NavigationLink(value: folder) {
-                    Label(folder.name, systemImage: "folder")
-                }
+            List(folders, selection: $selectedFolderID) { folder in
+                Label(folder.name, systemImage: "folder")
             }
             .navigationTitle("Folders")
         } content: {
             // Content column
-            if let folder = selectedFolder {
-                List(folder.documents, selection: $selectedDocument) { document in
-                    NavigationLink(value: document) {
-                        DocumentRow(document: document)
-                    }
+            if let selectedFolder {
+                List(selectedFolder.notes, selection: $selectedNoteID) { note in
+                    NoteRow(note: note)
                 }
-                .navigationTitle(folder.name)
+                .navigationTitle(selectedFolder.name)
             } else {
-                Text("Select a folder")
+                ContentUnavailableView("Select a Folder", systemImage: "folder")
             }
         } detail: {
             // Detail column
-            if let document = selectedDocument {
-                DocumentDetailView(document: document)
+            if let selectedNote {
+                NoteDetailView(note: selectedNote)
             } else {
-                ContentUnavailableView(
-                    "Select a Document",
-                    systemImage: "doc"
-                )
+                ContentUnavailableView("Select a Note", systemImage: "note.text")
             }
         }
     }
 }
 ```
+
+- Columns collapse into one stack in compact width, so no separate iPhone layout is needed.
+- Attach each toolbar to the column it controls. On iPhone Duo only the detail column's items move to the side.
+- Do not name a model `Document`. iOS 27 adds a SwiftUI protocol with that name.
+- On iOS 26+, `.backgroundExtensionEffect()` on one hero image extends it under the sidebar.
 
 ## Sheet Navigation
 
@@ -201,7 +207,7 @@ struct SheetNavigationView: View {
 
     var body: some View {
         NavigationStack {
-            ContentView()
+            ItemList(onEdit: { editingItem = $0 })
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Add", systemImage: "plus") {
@@ -209,7 +215,7 @@ struct SheetNavigationView: View {
                         }
                     }
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Settings", systemImage: "gear") {
+                        Button("Settings", systemImage: "gearshape") {
                             showSettings = true
                         }
                     }
@@ -231,48 +237,69 @@ struct SheetNavigationView: View {
 }
 ```
 
+Show one sheet at a time. Use a full-screen cover for media or long, multistep work.
+
 ### Sheet with Navigation
 
 ```swift
-struct NavigableSheet: View {
-    @Environment(\.dismiss) private var dismiss
+enum SettingsPage: Hashable {
+    case account, notifications, privacy
+}
 
+struct NavigableSheet: View {
     var body: some View {
         NavigationStack {
             Form {
                 Section("General") {
-                    NavigationLink("Account") {
-                        AccountSettingsView()
-                    }
-                    NavigationLink("Notifications") {
-                        NotificationSettingsView()
-                    }
+                    NavigationLink("Account", value: SettingsPage.account)
+                    NavigationLink("Notifications", value: SettingsPage.notifications)
                 }
 
                 Section("Advanced") {
-                    NavigationLink("Privacy") {
-                        PrivacySettingsView()
-                    }
+                    NavigationLink("Privacy", value: SettingsPage.privacy)
                 }
             }
             .navigationTitle("Settings")
+            .navigationDestination(for: SettingsPage.self) { page in
+                switch page {
+                case .account: AccountSettingsView()
+                case .notifications: NotificationSettingsView()
+                case .privacy: PrivacySettingsView()
+                }
+            }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
+                ToolbarItem(placement: .cancellationAction) {
+                    CloseButton()
                 }
             }
         }
     }
 }
+
+/// The standard close button on iOS 26+, a titled button before that.
+struct CloseButton: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Button(role: .close) { dismiss() }
+        } else {
+            Button("Close") { dismiss() }
+        }
+    }
+}
 ```
+
+When a sheet edits something, use two buttons: Cancel on the leading side with `.cancellationAction`, and Done or Save on the trailing side with `.confirmationAction`. A Done button alone suggests there is no way out without saving. On iOS 26+ `Button(role: .cancel)` and `Button(role: .confirm)` supply the standard labels.
 
 ### Sheet Customization
 
 ```swift
 struct CustomSheetView: View {
+    let hasUnsavedChanges: Bool
+
     @State private var showSheet = false
+    @State private var selectedDetent: PresentationDetent = .medium
 
     var body: some View {
         Button("Show Sheet") {
@@ -280,169 +307,223 @@ struct CustomSheetView: View {
         }
         .sheet(isPresented: $showSheet) {
             SheetContent()
-                // Available detents
-                .presentationDetents([
-                    .medium,
-                    .large,
-                    .height(200),
-                    .fraction(0.75)
-                ])
-                // Selected detent binding
+                // Heights, and the one in use. Also: .height(200), .fraction(0.75)
                 .presentationDetents([.medium, .large], selection: $selectedDetent)
-                // Drag indicator visibility
+                // Grabber, for any sheet with more than one height
                 .presentationDragIndicator(.visible)
-                // Corner radius
-                .presentationCornerRadius(24)
-                // Background interaction
+                // Lets people use the content behind the sheet at medium height
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-                // Prevent interactive dismiss
+                // Prevent swipe to dismiss while there are unsaved changes
                 .interactiveDismissDisabled(hasUnsavedChanges)
         }
     }
 }
 ```
 
+- Leave `presentationCornerRadius` and `presentationBackground` unset on iOS 26+. The system rounds sheets to match the display and gives partial-height sheets Liquid Glass.
+- iOS 27+: `.presentationPlacement(.trailing)` keeps the content behind a sheet visible on wide windows and on iPhone Duo's inner display. `.navigationTransition(.crossFade)` on the sheet's content fades it in.
+- For a settings or detail panel beside content, use `inspector(isPresented:content:)` (iOS 17+). It becomes a sheet in compact width.
+
 ## Tab Navigation
 
 ### Basic TabView (iOS 18+)
 
 ```swift
+enum AppTab: Hashable {
+    case home, cart, profile, search
+}
+
 struct MainTabView: View {
-    @State private var selectedTab = 0
+    let cartCount: Int
+    @State private var selectedTab: AppTab = .home
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Home", systemImage: "house", value: 0) {
-                HomeView()
+            Tab("Home", systemImage: "house", value: .home) {
+                NavigationStack { HomeView() }
             }
 
-            Tab("Search", systemImage: "magnifyingglass", value: 1) {
-                SearchView()
+            Tab("Cart", systemImage: "cart", value: .cart) {
+                NavigationStack { CartView() }
+            }
+            .badge(cartCount) // 0 shows no badge
+
+            Tab("Profile", systemImage: "person", value: .profile) {
+                NavigationStack { ProfileView() }
             }
 
-            Tab("Profile", systemImage: "person", value: 2) {
-                ProfileView()
+            // The system supplies the title and symbol, and sets this tab apart from the others.
+            Tab(value: .search, role: .search) {
+                NavigationStack { SearchView() }
             }
-            .badge(unreadCount)
         }
     }
 }
 ```
 
-### Tab with Custom Badge (iOS 18+)
+Give each tab its own `NavigationStack` inside the tab, so every tab keeps its place.
+
+### Adaptive Tabs and Bar Behavior
 
 ```swift
-struct BadgedTabView: View {
-    @State private var selectedTab: AppTab = .home
-    @State private var cartCount = 3
+struct AdaptiveTabView: View {
+    var body: some View {
+        TabView {
+            Tab("Browse", systemImage: "square.grid.2x2") { BrowseView() }
 
-    enum AppTab: String, CaseIterable {
-        case home, search, cart, profile
-
-        var icon: String {
-            switch self {
-            case .home: return "house"
-            case .search: return "magnifyingglass"
-            case .cart: return "cart"
-            case .profile: return "person"
+            // Sections show in the sidebar form
+            TabSection("Collections") {
+                Tab("Favorites", systemImage: "star") { FavoritesView() }
+                Tab("Recent", systemImage: "clock") { RecentView() }
             }
+        }
+        // iPad: people can switch between a tab bar and a sidebar. iOS 18+.
+        .tabViewStyle(.sidebarAdaptable)
+        .minimizesTabBarOnScroll()
+        .prefersSidebarOnWidePhones()
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func minimizesTabBarOnScroll() -> some View {
+        if #available(iOS 26.0, *) {
+            tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
         }
     }
 
+    /// iPhone does not convert tabs to a sidebar unless asked. No effect on iPad.
+    @ViewBuilder
+    func prefersSidebarOnWidePhones() -> some View {
+        if #available(iOS 27.0, *) {
+            defaultTabBarPlacement(.sidebar)
+        } else {
+            self
+        }
+    }
+}
+```
+
+- iOS 26+: `tabViewBottomAccessory { }` holds a persistent control such as a mini player. Read `@Environment(\.tabViewBottomAccessoryPlacement)` to fit it to the space.
+- iOS 27+: `role: .prominent` sets one tab apart at the trailing end, for example a cart. Without one, the search tab may get that place.
+
+### iOS 17 Fallback
+
+```swift
+struct RootView: View {
+    @State private var selectedTab: AppTab = .home
+
     var body: some View {
-        TabView(selection: $selectedTab) {
-            ForEach(AppTab.allCases, id: \.self) { tab in
-                Tab(tab.rawValue.capitalized, systemImage: tab.icon, value: tab) {
-                    NavigationStack {
-                        contentView(for: tab)
-                    }
-                }
-                .badge(tab == .cart ? cartCount : 0)
+        if #available(iOS 18.0, *) {
+            MainTabView(cartCount: 3)
+        } else {
+            TabView(selection: $selectedTab) {
+                NavigationStack { HomeView() }
+                    .tabItem { Label("Home", systemImage: "house") }
+                    .tag(AppTab.home)
+
+                NavigationStack { CartView() }
+                    .tabItem { Label("Cart", systemImage: "cart") }
+                    .tag(AppTab.cart)
+                    .badge(3)
             }
         }
     }
 }
 ```
+
+Mark `MainTabView` with `@available(iOS 18.0, *)` when the deployment target is lower. `tabItem` is deprecated; use it only in this branch.
 
 ## Deep Linking
 
 ### URL-Based Navigation
 
 ```swift
-struct DeepLinkableApp: App {
-    @StateObject private var router = NavigationRouter()
-
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .environmentObject(router)
-                .onOpenURL { url in
-                    router.handle(url: url)
-                }
-        }
-    }
+enum Destination: Hashable {
+    case settings
+    case itemDetail(id: Int)
 }
 
-class NavigationRouter: ObservableObject {
-    @Published var path = NavigationPath()
-    @Published var selectedTab: Tab = .home
+@MainActor
+@Observable
+final class NavigationRouter {
+    var homePath = NavigationPath()
+    var profilePath = NavigationPath()
+    var selectedTab: AppTab = .home
 
     func handle(url: URL) {
-        guard url.scheme == "myapp" else { return }
+        // Custom scheme: myapp://item/123. Universal link: https://example.com/item/123
+        let parts = if url.scheme == "myapp" {
+            [url.host() ?? ""] + url.pathComponents.filter { $0 != "/" }
+        } else {
+            url.pathComponents.filter { $0 != "/" }
+        }
 
-        switch url.host {
+        switch parts.first {
         case "item":
-            if let id = Int(url.lastPathComponent) {
-                selectedTab = .home
-                path = NavigationPath()
-                path.append(Destination.itemDetail(id: id))
-            }
+            guard let id = parts.dropFirst().first.flatMap({ Int($0) }) else { return }
+            selectedTab = .home
+            homePath = NavigationPath([Destination.itemDetail(id: id)])
         case "settings":
             selectedTab = .profile
-            path = NavigationPath()
-            path.append(Destination.settings)
+            profilePath = NavigationPath([Destination.settings])
         default:
             break
         }
     }
 }
-```
 
-### Universal Links
-
-```swift
-struct UniversalLinkHandler: View {
-    @EnvironmentObject private var router: NavigationRouter
+struct RootWindow: View {
+    // One router per window
+    @State private var router = NavigationRouter()
 
     var body: some View {
         ContentView()
-            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                guard let url = activity.webpageURL else { return }
-                handleUniversalLink(url)
+            .environment(router)
+            .onOpenURL { url in
+                router.handle(url: url)
             }
     }
+}
 
-    private func handleUniversalLink(_ url: URL) {
-        // Parse URL path and navigate accordingly
-        let pathComponents = url.pathComponents
-
-        if pathComponents.contains("product"),
-           let idString = pathComponents.last,
-           let id = Int(idString) {
-            router.navigate(to: .product(id: id))
+@main
+struct DeepLinkableApp: App {
+    var body: some Scene {
+        WindowGroup {
+            RootWindow()
         }
     }
 }
 ```
 
+Views read the router with `@Environment(NavigationRouter.self)`. To bind to it, declare `@Bindable var router = router` in `body` and pass `$router.homePath`.
+
+### Universal Links
+
+SwiftUI delivers universal links to `onOpenURL` too, so the handler above covers both. Do not wait for them in `onContinueUserActivity`; that modifier is for other activities, such as Handoff.
+
+```swift
+ContentView()
+    .onContinueUserActivity("com.example.viewItem") { activity in
+        guard let id = activity.userInfo?["itemID"] as? Int else { return }
+        router.homePath.append(Destination.itemDetail(id: id))
+    }
+```
+
+- Prefer universal links to a custom scheme. They cannot be claimed by another app, and `canOpenURL(_:)` is deprecated in iOS 27.
+- Check every value in a link before acting on it. Anyone can open one.
+
 ## Navigation Coordinator Pattern
 
 ```swift
 @MainActor
-class NavigationCoordinator: ObservableObject {
-    @Published var path = NavigationPath()
-    @Published var sheet: Sheet?
-    @Published var fullScreenCover: FullScreenCover?
+@Observable
+final class NavigationCoordinator {
+    var path = NavigationPath()
+    var sheet: Sheet?
+    var fullScreenCover: FullScreenCover?
 
     enum Sheet: Identifiable {
         case settings
@@ -451,23 +532,18 @@ class NavigationCoordinator: ObservableObject {
 
         var id: String {
             switch self {
-            case .settings: return "settings"
-            case .newItem: return "newItem"
-            case .editItem(let item): return "editItem-\(item.id)"
+            case .settings: "settings"
+            case .newItem: "newItem"
+            case .editItem(let item): "editItem-\(item.id)"
             }
         }
     }
 
-    enum FullScreenCover: Identifiable {
+    enum FullScreenCover: String, Identifiable {
         case onboarding
         case camera
 
-        var id: String {
-            switch self {
-            case .onboarding: return "onboarding"
-            case .camera: return "camera"
-            }
-        }
+        var id: String { rawValue }
     }
 
     func push(_ destination: Destination) {
@@ -483,39 +559,54 @@ class NavigationCoordinator: ObservableObject {
         path = NavigationPath()
     }
 
-    func present(_ sheet: Sheet) {
-        self.sheet = sheet
-    }
-
-    func presentFullScreen(_ cover: FullScreenCover) {
-        self.fullScreenCover = cover
-    }
-
     func dismiss() {
         if fullScreenCover != nil {
             fullScreenCover = nil
-        } else if sheet != nil {
+        } else {
             sheet = nil
         }
     }
 }
+
+struct CoordinatedView: View {
+    @State private var coordinator = NavigationCoordinator()
+
+    var body: some View {
+        // @State gives bindings to the properties of an observable object
+        NavigationStack(path: $coordinator.path) {
+            HomeView()
+                .navigationDestination(for: Destination.self) { DestinationView($0) }
+        }
+        .sheet(item: $coordinator.sheet) { SheetView($0) }
+        .fullScreenCover(item: $coordinator.fullScreenCover) { CoverView($0) }
+        .environment(coordinator)
+    }
+}
 ```
+
+Use this only when several screens must drive navigation. For most apps, `@State` in the root view is enough. On iOS 16 and earlier, use `ObservableObject` with `@Published`, `@StateObject` and `import Combine`.
 
 ## Navigation Transitions (iOS 18+)
 
-### Custom Navigation Transitions
+### Zoom Transition
 
 ```swift
-struct CustomTransitionView: View {
+struct ZoomTransitionView: View {
     @Namespace private var namespace
 
     var body: some View {
         NavigationStack {
-            List(items) { item in
-                NavigationLink(value: item) {
-                    ItemRow(item: item)
-                        .matchedTransitionSource(id: item.id, in: namespace)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))]) {
+                    ForEach(items) { item in
+                        NavigationLink(value: item) {
+                            ItemCard(item: item)
+                                .matchedTransitionSource(id: item.id, in: namespace)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding()
             }
             .navigationDestination(for: Item.self) { item in
                 ItemDetailView(item: item)
@@ -526,40 +617,54 @@ struct CustomTransitionView: View {
 }
 ```
 
-### Hero Transitions
+The same pair works for sheets and full-screen covers. On iOS 26+, a `ToolbarItem` can also be a `matchedTransitionSource`.
+
+### Hero Transitions Within One Screen
+
+Use `matchedGeometryEffect` only when the detail replaces the grid in the same view. It gives no back gesture, so provide a close button.
 
 ```swift
 struct HeroTransitionView: View {
     @Namespace private var animation
     @State private var selectedItem: Item?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             ScrollView {
-                LazyVGrid(columns: columns) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))]) {
                     ForEach(items) { item in
-                        if selectedItem?.id != item.id {
+                        Button { select(item) } label: {
                             ItemCard(item: item)
-                                .matchedGeometryEffect(id: item.id, in: animation)
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.3)) {
-                                        selectedItem = item
-                                    }
-                                }
                         }
+                        .buttonStyle(.plain)
+                        .matchedGeometryEffect(
+                            id: item.id,
+                            in: animation,
+                            isSource: selectedItem?.id != item.id
+                        )
+                        .opacity(selectedItem?.id == item.id ? 0 : 1)
                     }
                 }
             }
+            .accessibilityHidden(selectedItem != nil)
 
             if let item = selectedItem {
                 ItemDetailView(item: item)
                     .matchedGeometryEffect(id: item.id, in: animation)
-                    .onTapGesture {
-                        withAnimation(.spring(response: 0.3)) {
-                            selectedItem = nil
-                        }
+                    .overlay(alignment: .topTrailing) {
+                        Button("Close", systemImage: "xmark") { select(nil) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.bordered)
+                            .padding()
                     }
             }
+        }
+    }
+
+    private func select(_ item: Item?) {
+        withAnimation(reduceMotion ? nil : .snappy) {
+            selectedItem = item
         }
     }
 }
