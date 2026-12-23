@@ -26,8 +26,19 @@ When asked to create a Swift MCP server, work through this list and tick each it
 - [ ] Public APIs carry doc comments; Swift naming conventions (camelCase / PascalCase)
 - [ ] A test per tool, resource and prompt in `ServerTests.swift`, through the in-memory client
 - [ ] `swift build` and `swift test` run clean before handing over; report their output
+- [ ] The safety points below hold for every tool that was added
 
 If the user wants something the templates do not cover, adapt the closest template rather than inventing a different project shape.
+
+## Safety
+
+An MCP server runs with the user's permissions, and its caller is a model that may have read hostile text. Build it for that:
+
+- **Arguments are untrusted.** Check them in the handler. Resolve a file path and make sure it stays inside the folder you serve. Never put an argument into a shell command string: use `Process` with an argument list, or no shell at all.
+- **Read-only first.** A tool that writes, deletes, sends or spends needs the user's request for that tool, a description that says so, and `annotations` that mark it as destructive.
+- **No secrets in the project.** Read them from the environment or the Keychain. Do not log them or return them in a result.
+- **Dependencies:** the three packages in the template, from the addresses given there. Ask before adding another, and commit `Package.resolved`.
+- **Installing is the user's step.** Stay inside the project folder. Ask before copying the binary to `/usr/local/bin` or registering the server with an agent, because it then starts by itself.
 
 ## Project structure
 
@@ -88,12 +99,14 @@ swift test
 # Release build
 swift build -c release
 
-# Install
+# Install (ask first: this writes outside the project)
 swift build -c release
 cp .build/release/MyMCPServer /usr/local/bin/
 ```
 
 ## Connecting it to an agent
+
+Show these to the user, or run them after their yes.
 
 Claude Code: `claude mcp add my-mcp-server -- /path/to/MyMCPServer`. Codex: `codex mcp add my-mcp-server -- /path/to/MyMCPServer`.
 
