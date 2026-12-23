@@ -92,7 +92,7 @@ Those were checked against Apple's documentation: name, argument labels, OS vers
 | Multi-locale scripts in `asc-shots-pipeline` | Run in zsh, with stand-ins for `asc` and `simctl` |
 
 Most samples in the reference files are fragments that need surrounding code. For those the compiler can only confirm the syntax.
-The `asc` commands were checked against the CLI's source and never run. The repo's 21 test suites pass before and after.
+The `asc` commands were checked against the CLI's source and never run. The repo's 21 test suites passed before and after; with the one that pull request 53 added, all 22 pass.
 
 ## Check the SwiftUI samples on a Mac
 
