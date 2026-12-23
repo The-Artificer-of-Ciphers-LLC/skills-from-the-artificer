@@ -5,110 +5,98 @@
 - [Camera Preview Implementation](#camera-preview-implementation)
 - [Common Issues and Solutions](#common-issues-and-solutions)
 - [Debugging with Console.app](#debugging-with-consoleapp)
-- [Camera + Audio Conflict](#camera-audio-conflict)
+- [Camera + Audio Conflict](#camera--audio-conflict)
 
 ## Camera Preview Implementation
 
 ### Complete Working Example
 
+Needs iOS 17 and compiles in the Swift 6 language mode. It has the shape of Apple's AVCam sample: an actor owns the session, and a main-actor model tells the UI what happened. A `@MainActor` class that starts the session from `DispatchQueue.global()` does not compile in Swift 6 mode, because `AVCaptureSession` is not `Sendable`.
+
 ```swift
 import SwiftUI
 import AVFoundation
-import os
 
-private let logger = Logger(subsystem: "com.app", category: "Camera")
+// MARK: - Session
 
-// MARK: - Session Manager
-
-@MainActor
-final class CameraSessionManager: ObservableObject {
-    @Published private(set) var isRunning = false
-    @Published private(set) var error: CameraError?
-
-    let session = AVCaptureSession()
-    private var videoInput: AVCaptureDeviceInput?
-
+actor CameraService {
     enum CameraError: LocalizedError {
-        case noCamera
-        case setupFailed(String)
-        case permissionDenied
+        case noCamera, cannotAddInput, permissionDenied
 
         var errorDescription: String? {
             switch self {
-            case .noCamera: return "No camera available"
-            case .setupFailed(let reason): return "Setup failed: \(reason)"
-            case .permissionDenied: return "Camera permission denied"
+            case .noCamera: "No camera available"
+            case .cannotAddInput: "The camera cannot be used in this session"
+            case .permissionDenied: "Camera permission denied"
             }
         }
     }
 
-    func start() async {
-        logger.info("start() called, isRunning=\(self.isRunning)")
-        guard !isRunning else { return }
+    // startRunning() blocks, so this actor runs on its own queue instead of the shared thread pool.
+    private let queue = DispatchSerialQueue(label: "com.app.camera-session")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-        // Check permission
-        guard await requestPermission() else {
-            error = .permissionDenied
-            return
-        }
+    // The preview layer needs the session on the main actor. It only displays it:
+    // every change to the session stays inside this actor.
+    nonisolated(unsafe) let session = AVCaptureSession()
+    private var isConfigured = false
 
-        // Get camera
-        guard let device = AVCaptureDevice.default(
-            .builtInWideAngleCamera,
-            for: .video,
-            position: .front
-        ) else {
-            logger.error("No front camera available")
-            error = .noCamera
-            return
-        }
-
-        // Configure session
-        session.beginConfiguration()
-        session.sessionPreset = .high
-
-        do {
-            let input = try AVCaptureDeviceInput(device: device)
-            if session.canAddInput(input) {
-                session.addInput(input)
-                videoInput = input
-            }
-            session.commitConfiguration()
-
-            // Start on background thread
-            await withCheckedContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                    self?.session.startRunning()
-                    DispatchQueue.main.async {
-                        self?.isRunning = true
-                        logger.info("Camera session started")
-                        continuation.resume()
-                    }
-                }
-            }
-        } catch {
-            session.commitConfiguration()
-            self.error = .setupFailed(error.localizedDescription)
-        }
+    func start() async throws {
+        guard await isAuthorized else { throw CameraError.permissionDenied }
+        if !isConfigured { try configure() }
+        if !session.isRunning { session.startRunning() }
     }
 
     func stop() {
-        guard isRunning else { return }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.session.stopRunning()
-            DispatchQueue.main.async {
-                self?.isRunning = false
+        if session.isRunning { session.stopRunning() }
+    }
+
+    private func configure() throws {
+        guard let device = AVCaptureDevice.default(
+            .builtInWideAngleCamera, for: .video, position: .front
+        ) else { throw CameraError.noCamera }
+        let input = try AVCaptureDeviceInput(device: device)
+
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        session.sessionPreset = .high
+        guard session.canAddInput(input) else { throw CameraError.cannotAddInput }
+        session.addInput(input)
+        isConfigured = true
+    }
+
+    private var isAuthorized: Bool {
+        get async {
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: true
+            case .notDetermined: await AVCaptureDevice.requestAccess(for: .video)
+            default: false
             }
         }
     }
+}
 
-    private func requestPermission() async -> Bool {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized: return true
-        case .notDetermined:
-            return await AVCaptureDevice.requestAccess(for: .video)
-        default: return false
+// MARK: - Model for the UI
+
+@MainActor @Observable
+final class CameraModel {
+    private(set) var isRunning = false
+    private(set) var errorMessage: String?
+    let service = CameraService()
+
+    func start() async {
+        do {
+            try await service.start()
+            isRunning = true
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
         }
+    }
+
+    func stop() async {
+        await service.stop()
+        isRunning = false
     }
 }
 
@@ -159,24 +147,22 @@ final class CameraPreviewUIView: UIView {
 // MARK: - Usage in SwiftUI
 
 struct ContentView: View {
-    @StateObject private var cameraManager = CameraSessionManager()
+    @State private var camera = CameraModel()
 
     var body: some View {
         ZStack {
             // CRITICAL: Use GeometryReader for proper sizing
             GeometryReader { geo in
-                CameraPreviewView(session: cameraManager.session)
+                CameraPreviewView(session: camera.service.session)
                     .frame(width: geo.size.width, height: geo.size.height)
             }
             .ignoresSafeArea()
 
             // Overlay content here
         }
-        .onAppear {
-            Task { await cameraManager.start() }
-        }
+        .task { await camera.start() }
         .onDisappear {
-            cameraManager.stop()
+            Task { await camera.stop() }
         }
     }
 }
@@ -261,15 +247,17 @@ connection.isVideoMirrored = true
 
 ### Issue: Swift 6 concurrency errors with AVCaptureSession
 
-**Error**: "cannot access property 'session' with non-Sendable type from nonisolated deinit"
+**Errors**: "main actor-isolated property 'session' can not be referenced from a Sendable closure", or "cannot access property 'session' with non-Sendable type from nonisolated deinit"
 
-**Solution**: Don't access session in deinit. Use explicit stop() call:
-```swift
-deinit {
-    // Don't access session here
-    // Cleanup handled by stop() call from view
-}
-```
+**Cause**: `AVCaptureSession` is not `Sendable`, so it cannot be passed between the main actor and a background queue.
+
+**Solution**: Give the session to one actor, as in the example above, and stop it with an explicit `stop()` call instead of from `deinit`. With an iOS 16 deployment target, leave out `queue` and `unownedExecutor` (both need iOS 17) and use `ObservableObject` for the model.
+
+### Issue: Preview is rotated or stretched
+
+**Cause**: The angle was fixed for one orientation. iPad windows and iPhone Duo change shape while the app runs.
+
+**Solution**: Use `AVCaptureDevice.RotationCoordinator` (iOS 17) with the device and the preview layer, observe `videoRotationAngleForHorizonLevelPreview`, and set it as the connection's `videoRotationAngle`. `videoOrientation` is deprecated.
 
 ## Debugging with Console.app
 
@@ -278,13 +266,7 @@ deinit {
 3. Filter by:
    - Subsystem: `com.yourapp`
    - Category: `Camera`
-4. Look for the log sequence:
-   ```
-   start() called, isRunning=false
-   Permission granted
-   Found front camera: Front Camera
-   Camera session started
-   ```
+4. Log each step of `start()` (permission result, device found, input added, session running) and look for the first one that is missing.
 
 ## Camera + Audio Conflict
 
