@@ -61,6 +61,16 @@ pass-marker file under `<git-common-dir>/gsd-passes/`, Memtrace (or CodeGraph) a
 these unedited against a different project will produce confident denials referencing tools you do
 not have.
 
+**Installing is the user's decision.** A registered hook runs by itself, with the user's own permissions, on every matching tool
+call in every session. So, as the agent:
+
+- Read each script before proposing it, and say in a line what it blocks, records or deletes.
+- Show the exact files to copy and the `settings.json` change, and wait for a yes. Keep a backup of `settings.json`, and merge
+  into it instead of replacing it.
+- Install only the hooks the user picked. The full list in `README.md` is a menu, not a default.
+- Get the yes for `gsd-test-merged-cleanup.cjs` separately, after the user has seen its dry run.
+- When a hook denies something, report it. Do not edit, unregister or work around a guard to get past a denial.
+
 Full per-hook breakdown, what each one assumes, and what to repoint: [`README.md`](README.md).
 
 ## When to reach for this vs. `artifact-gates/`

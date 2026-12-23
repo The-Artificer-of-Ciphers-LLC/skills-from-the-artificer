@@ -38,6 +38,9 @@ gsd-core-hooks/
 
 ## Install
 
+Read the scripts first: once registered they run with your permissions on every matching tool call. Back up `settings.json`, and
+register only the ones you want. An agent should show you both changes and wait for your yes.
+
 ```bash
 mkdir -p ~/.claude/hooks
 cp gsd-core-hooks/hooks/*.sh gsd-core-hooks/hooks/*.cjs ~/.claude/hooks/
