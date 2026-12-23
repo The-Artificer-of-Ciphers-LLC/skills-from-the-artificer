@@ -11,9 +11,9 @@
 
 ## The Problem
 
-Testing `@MainActor` classes like `ObservableObject` controllers in Swift 6 is challenging because:
+Testing `@MainActor` classes, such as `@Observable` or `ObservableObject` controllers, in Swift 6 is challenging because:
 
-1. `setUp()` and `tearDown()` are nonisolated
+1. XCTest's synchronous `setUp()` and `tearDown()` are nonisolated, so an override cannot touch main-actor state, even in a `@MainActor` test class
 2. Properties with `private(set)` can't be set from tests
 3. Direct property access from tests triggers concurrency errors
 
@@ -41,6 +41,30 @@ final class TrainingSessionController: ObservableObject {
 
 ## Test Class Structure
 
+### Swift Testing (preferred for new tests)
+
+A `@MainActor` suite makes a fresh instance for each test, so there is no setup problem to solve:
+
+```swift
+import Testing
+@testable import YourApp
+
+@MainActor
+struct TrainingSessionControllerTests {
+    let controller = TrainingSessionController()
+
+    @Test func configureResetsFailedState() {
+        controller.setStateForTesting(.failed("Recording too short"))
+        controller.configure(with: PhaseConfig.default)
+        #expect(controller.state == .idle)
+    }
+}
+```
+
+### XCTest
+
+Use the `async throws` versions of the setup methods. The synchronous ones fail with "main actor-isolated property 'controller' can not be mutated from a nonisolated context":
+
 ```swift
 import XCTest
 @testable import YourApp
@@ -50,14 +74,12 @@ final class TrainingSessionControllerTests: XCTestCase {
 
     var controller: TrainingSessionController!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
         controller = TrainingSessionController()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         controller = nil
-        super.tearDown()
     }
 
     func testConfigureFromFailedStateAutoResets() {
@@ -131,7 +153,7 @@ func testAllTerminalStatesAreRecoverable() {
         controller.configure(with: PhaseConfig.default)
 
         // Verify recovery
-        XCTAssertTrue(canConfigure(),
+        XCTAssertTrue(controller.canStart,
             "\(state) should be recoverable via configure()")
     }
 }
@@ -139,17 +161,17 @@ func testAllTerminalStatesAreRecoverable() {
 
 ## Why This Pattern Works
 
-1. **`#if DEBUG`**: Method only exists in test builds, zero production overhead
+1. **`#if DEBUG`**: Method only exists in Debug builds, zero production overhead
 2. **Explicit method**: Makes test-only state manipulation obvious and searchable
 3. **MainActor compatible**: Method is part of the @MainActor class
 4. **Swift 6 safe**: Avoids concurrency errors by staying on the main actor
 
 ## Alternative: Internal Setter
 
-If you prefer, you can use `internal(set)` instead of `private(set)`:
+If you prefer, drop `private(set)`, so that `@testable import` can set the property:
 
 ```swift
-@Published internal(set) var state: TrainingState = .idle
+@Published var state: TrainingState = .idle
 ```
 
-However, this is redundant since properties are already internal by default. The `setStateForTesting()` pattern is more explicit about test-only intent.
+Every file in the app can then set it too. The `setStateForTesting()` pattern is more explicit about test-only intent.

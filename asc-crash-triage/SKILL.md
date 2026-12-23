@@ -10,42 +10,42 @@ Use this skill to fetch, analyze, and summarize TestFlight crash reports, beta f
 ## Workflow
 
 1. Resolve the app ID if not provided (use `asc apps list`).
-2. Fetch data with the appropriate command.
+2. Fetch data with the appropriate command, with `--output json` when the result is parsed.
 3. Parse JSON output and present a human-readable summary.
 
 ## TestFlight crash reports
 
 List recent crashes (newest first):
 
-- `asc crashes --app "APP_ID" --sort -createdDate --limit 10`
-- Filter by build: `asc crashes --app "APP_ID" --build "BUILD_ID" --sort -createdDate --limit 10`
-- Filter by device/OS: `asc crashes --app "APP_ID" --device-model "iPhone16,2" --os-version "18.0"`
-- All crashes: `asc crashes --app "APP_ID" --paginate`
-- Table view: `asc crashes --app "APP_ID" --sort -createdDate --limit 10 --output table`
+- `asc testflight crashes list --app "APP_ID" --sort -createdDate --limit 10`
+- Filter by build: `asc testflight crashes list --app "APP_ID" --build-id "BUILD_ID" --sort -createdDate --limit 10`
+- Filter by device/OS: `asc testflight crashes list --app "APP_ID" --device-model "iPhone16,2" --os-version "18.0"`
+- All crashes: `asc testflight crashes list --app "APP_ID" --paginate`
+- Table view: `asc testflight crashes list --app "APP_ID" --sort -createdDate --limit 10 --output table`
 
 ## TestFlight beta feedback
 
 List recent feedback (newest first):
 
-- `asc feedback --app "APP_ID" --sort -createdDate --limit 10`
-- With screenshots: `asc feedback --app "APP_ID" --sort -createdDate --limit 10 --include-screenshots`
-- Filter by build: `asc feedback --app "APP_ID" --build "BUILD_ID" --sort -createdDate`
-- All feedback: `asc feedback --app "APP_ID" --paginate`
+- `asc testflight feedback list --app "APP_ID" --sort -createdDate --limit 10`
+- With screenshots: `asc testflight feedback list --app "APP_ID" --sort -createdDate --limit 10 --include-screenshots`
+- Filter by build: `asc testflight feedback list --app "APP_ID" --build-id "BUILD_ID" --sort -createdDate`
+- All feedback: `asc testflight feedback list --app "APP_ID" --paginate`
 
 ## Performance diagnostics (hangs, disk writes, launches)
 
-Requires a build ID. Resolve via `asc builds latest --app "APP_ID" --platform IOS` or `asc builds list --app "APP_ID" --sort -uploadedDate --limit 5`.
+Requires a build ID. For a released version, use the build linked to that version, not the newest upload, which may be a TestFlight build: `asc versions list --app "APP_ID" --platform IOS --include build --output json`, then read `relationships.build.data.id`. For the newest upload, use `asc builds info --app "APP_ID" --latest --platform IOS`.
 
-- List diagnostic signatures: `asc performance diagnostics list --build "BUILD_ID"`
-- Filter by type: `asc performance diagnostics list --build "BUILD_ID" --diagnostic-type "HANGS"`
+- List diagnostic signatures: `asc performance diagnostics list --build-id "BUILD_ID"`
+- Filter by type: `asc performance diagnostics list --build-id "BUILD_ID" --diagnostic-type "HANGS"`
   - Types: `HANGS`, `DISK_WRITES`, `LAUNCHES`
-- Get logs for a signature: `asc performance diagnostics get --id "SIGNATURE_ID"`
-- Download all metrics: `asc performance download --build "BUILD_ID" --output ./metrics.json`
+- Get logs for a signature: `asc performance diagnostics view --id "SIGNATURE_ID"`
+- Download all metrics: `asc performance download --build-id "BUILD_ID" --output ./metrics.json`
 
 ## Resolving IDs
 
 - App ID from name: `asc apps list --name "AppName"` or `asc apps list --bundle-id "com.example.app"`
-- Latest build ID: `asc builds latest --app "APP_ID" --platform IOS`
+- Latest build ID: `asc builds info --app "APP_ID" --latest --platform IOS`
 - Recent builds: `asc builds list --app "APP_ID" --sort -uploadedDate --limit 5`
 - Set default: `export ASC_APP_ID="APP_ID"`
 
@@ -63,7 +63,7 @@ For performance diagnostics, highlight the highest-weight signatures first.
 
 ## Notes
 
-- Default output is JSON; use `--output table` or `--output markdown` for quick human review.
+- Output is a table in a terminal and JSON in a pipe or CI; use `--output table` or `--output markdown` for quick human review.
 - Use `--paginate` to fetch all pages when doing a full analysis.
 - Use `--pretty` with JSON for debugging command output.
 - Crash data from App Store Connect may have 24-48h delay.

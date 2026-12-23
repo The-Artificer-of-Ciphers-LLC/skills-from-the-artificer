@@ -24,8 +24,12 @@ You are a StoreKit 2 expert. Enforce correct in-app purchase patterns and preven
 | Non-consumable | Purchased once, permanent (premium unlock) |
 | Auto-renewable subscription | Recurring until cancelled |
 | Non-renewing subscription | Fixed duration |
+| Subscription bundle (OS 27) | One purchase that covers subscriptions from one or more apps |
+| Subscription suite (OS 27) | One subscription used across several of your apps |
 
 ## Purchase Flow
+
+In SwiftUI, buy with the `purchase` environment action; in UIKit and AppKit, with `purchase(confirmIn:options:)`. StoreKit views do it for you.
 
 ```swift
 let result = try await product.purchase()
@@ -46,7 +50,7 @@ case .pending: break  // Ask to Buy or SCA
 
 ### Listen at App Launch
 ```swift
-Task.detached {
+Task(priority: .background) {
     for await result in Transaction.updates {
         let transaction = try checkVerified(result)
         await updateEntitlements(for: transaction)
@@ -63,16 +67,27 @@ for await result in Transaction.currentEntitlements {
 }
 ```
 
+Call `AppStore.sync()` only from a Restore Purchases button, because it asks for the App Store password.
+
 ## Subscriptions
 
 Check all states: `.subscribed`, `.expired`, `.revoked`, `.inBillingRetryPeriod`, `.inGracePeriod`
 
-Grace period users should retain access. Billing retry users may get access depending on policy.
+Grace period users should retain access. Users in billing retry are not entitled unless your policy says so.
+
+### Newer Subscription Features
+
+- **Monthly billing with a 12-month commitment (OS 26.4):** read `subscription.pricingTerms`, show the commitment, buy with the `.billingPlanType(_:)` option.
+- **Bundles and suites (OS 27):** `currentEntitlements` still returns your own subscription, with `bundleProductID` set. Finish the transaction only after the customer can use the service.
+- **Offer codes (OS 27):** `offerCodeRedemption(options:isPresented:onCompletion:)` and `AppStore.presentOfferCodeRedeemSheet(from:options:)` return a `VerificationResult<Transaction>`. Verify, deliver and finish it. The versions without a result are deprecated.
+- **Volume purchases (OS 27):** transactions for a Managed Apple Account have `ownershipType == .assigned`.
+- **Multiseat (OS 27.3):** check `supportsMultiSeatPurchase`. The invitation and consent sheets take the original transaction ID.
 
 ## SwiftUI Integration
 
 ```swift
-SubscriptionStoreView(groupID: "com.example.premium") { /* marketing header */ }
+// groupID is the subscription group ID from App Store Connect
+SubscriptionStoreView(groupID: "21370221") { /* marketing header */ }
     .subscriptionStoreControlStyle(.prominentPicker)
 
 ProductView(id: "com.example.removeads") { Image(systemName: "xmark.circle") }
@@ -87,6 +102,8 @@ if transaction.revocationDate != nil {
 }
 ```
 
+From OS 26.4, `revocationType` says why: full or prorated refund, Family Sharing, or a removed assignment.
+
 ## Common Mistakes
 
 1. Not finishing transactions (queue up, re-deliver on launch)
@@ -96,7 +113,7 @@ if transaction.revocationDate != nil {
 5. Hardcoding prices (use `product.displayPrice`)
 6. Not handling pending (Ask to Buy) state
 7. Ignoring grace periods
-8. Delivering content before finishing (crash = double delivery)
+8. Finishing before the content is delivered (crash = paid but not delivered)
 
 ## Review Checklist
 

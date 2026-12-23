@@ -3,6 +3,7 @@
 ## Contents
 
 - [iOS 17 vs iOS 16 API Differences](#ios-17-vs-ios-16-api-differences)
+- [iOS 26 and iOS 27](#ios-26-and-ios-27)
 - [Conditional Compilation](#conditional-compilation)
 - [Minimum Deployment Targets by Feature](#minimum-deployment-targets-by-feature)
 
@@ -86,7 +87,7 @@ class ViewModel {
 }
 
 struct ContentView: View {
-    var viewModel = ViewModel()
+    @State private var viewModel = ViewModel()
     var body: some View {
         Text("\(viewModel.count)")
     }
@@ -98,7 +99,7 @@ class ViewModel: ObservableObject {
 }
 
 struct ContentView: View {
-    @StateObject var viewModel = ViewModel()
+    @StateObject private var viewModel = ViewModel()
     var body: some View {
         Text("\(viewModel.count)")
     }
@@ -151,6 +152,33 @@ class Item {
 // Realm: Object subclass with @Persisted properties
 ```
 
+## iOS 26 and iOS 27
+
+### What changes with the SDK, not with the deployment target
+
+These apply as soon as the app is built with Xcode 27, whatever its minimum iOS version is:
+
+- `@State` is a macro. A class used as its default value is created once, also on iOS 17. A property with a default value can no longer be assigned in `init`.
+- `PreviewProvider`, `FileDocument` and `ReferenceFileDocument` are deprecated in favor of `#Preview`, and `Document` or `ReadableDocument` (iOS 27).
+- Standard bars, sheets and controls use Liquid Glass on iOS 26 and later. The `UIDesignRequiresCompatibility` key that turned it off is ignored by the iOS 27 SDK.
+
+### What needs an availability check
+
+```swift
+extension View {
+    @ViewBuilder
+    func glassCard() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular, in: .rect(cornerRadius: 16))
+        } else {
+            background(.regularMaterial, in: .rect(cornerRadius: 16))
+        }
+    }
+}
+```
+
+For rules on using these APIs, see the `swiftui-expert-skill` and `swiftui-pro` skills.
+
 ## Conditional Compilation
 
 For features that must use iOS 17 APIs when available:
@@ -194,3 +222,7 @@ extension View {
 | ContentUnavailableView | 17.0 |
 | SwiftData | 17.0 |
 | .onChange (dual param) | 17.0 |
+| `Tab` in TabView, `sidebarAdaptable` | 18.0 |
+| glassEffect, GlassEffectContainer, tabBarMinimizeBehavior, WebView | 26.0 |
+| ToolbarOverflowMenu, reorderable(), dragContainer | 27.0 |
+| onHingeChange (iPhone Duo) | 27.1 |

@@ -12,33 +12,39 @@ Use this skill to map names to IDs needed by other commands.
   - `asc apps list --bundle-id "com.example.app"`
   - `asc apps list --name "My App"`
 - Fetch everything:
-  - `asc apps --paginate`
+  - `asc apps list --paginate`
 - Set default:
   - `ASC_APP_ID=...`
 
 ## Build ID
 - Latest build:
-  - `asc builds latest --app "APP_ID" --version "1.2.3" --platform IOS`
+  - `asc builds info --app "APP_ID" --latest --version "1.2.3" --platform IOS`
 - Recent builds:
   - `asc builds list --app "APP_ID" --sort -uploadedDate --limit 5`
 
 ## Version ID
 - `asc versions list --app "APP_ID" --paginate`
 
+## In-app purchase and subscription version IDs
+These are separate from the product, subscription and group IDs. Localizations and review items use the version ID.
+- `asc iap versions list --iap-id "IAP_ID" --paginate`
+- `asc subscriptions versions list --subscription-id "SUB_ID" --paginate`
+- `asc subscriptions groups versions list --group-id "GROUP_ID" --paginate`
+
 ## TestFlight IDs
 - Groups:
-  - `asc beta-groups list --app "APP_ID" --paginate`
+  - `asc testflight groups list --app "APP_ID" --paginate`
 - Testers:
-  - `asc beta-testers list --app "APP_ID" --paginate`
+  - `asc testflight testers list --app "APP_ID" --paginate`
 
 ## Pre-release version IDs
-- `asc pre-release-versions list --app "APP_ID" --platform IOS --paginate`
+- `asc testflight pre-release list --app "APP_ID" --platform IOS --paginate`
 
 ## Review submission IDs
 - `asc review submissions-list --app "APP_ID" --paginate`
 
 ## Output tips
-- JSON is default; use `--pretty` for debug.
+- Output is a table in a terminal and JSON in a pipe or CI. Pass `--output json` when parsing; add `--pretty` for debug.
 - For human viewing, use `--output table` or `--output markdown`.
 
 ## Guardrails

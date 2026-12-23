@@ -10,7 +10,7 @@ Use this skill when you need to create or renew signing assets for iOS/macOS app
 ## Preconditions
 - Auth is configured (`asc auth login` or `ASC_*` env vars).
 - You know the bundle identifier and target platform.
-- You have a CSR file for certificate creation.
+- You have a CSR file for certificate creation, or let `asc certificates create --generate-csr` make one.
 
 ## Workflow
 1. Create or find the bundle ID:
@@ -20,7 +20,7 @@ Use this skill when you need to create or renew signing assets for iOS/macOS app
    - `asc bundle-ids capabilities list --bundle "BUNDLE_ID"`
    - `asc bundle-ids capabilities add --bundle "BUNDLE_ID" --capability ICLOUD`
    - Add capability settings when required:
-     - `--settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_13","enabled":true}]}]'`
+     - `--settings '[{"key":"ICLOUD_VERSION","options":[{"key":"XCODE_6","enabled":true}]}]'`
 3. Create a signing certificate:
    - `asc certificates list --certificate-type IOS_DISTRIBUTION`
    - `asc certificates create --certificate-type IOS_DISTRIBUTION --csr "./cert.csr"`

@@ -101,7 +101,8 @@ counts of 80 in the tables above were measured before that. A few short passages
 agents) match text in those skills. They came with the MIT-licensed Techopolis agents, unchanged; which project had them first was not
 established.
 
-None of the others were refreshed from upstream: that would replace local restructuring and deserves its own review.
+None of the others were refreshed from upstream: that would replace local restructuring and deserves its own review. That review followed
+with the OS 27 update: see [apple-os-27-skills-2026-12.md](apple-os-27-skills-2026-12.md).
 
 ## CodeGraph as the stand-in for Memtrace
 

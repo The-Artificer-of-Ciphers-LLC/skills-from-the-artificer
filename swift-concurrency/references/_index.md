@@ -10,6 +10,7 @@ Quick navigation for the Swift Concurrency skill.
 | `tasks.md` | `Task`, cancellation, task groups, structured vs unstructured work |
 | `actors.md` | actor isolation, `@MainActor`, reentrancy, isolated conformances |
 | `sendable.md` | `Sendable`, `@Sendable`, region isolation, escape hatches |
+| `swift-6-3-6-4.md` | Swift 6.3 and 6.4 additions (Xcode 26.4 to 27.3) and the OS version each needs |
 | `threading.md` | execution model, suspension points, Swift 6.2 isolation behavior |
 
 ## Streams
@@ -27,6 +28,7 @@ Quick navigation for the Swift Concurrency skill.
 | `performance.md` | Instruments workflow, actor hops, suspension cost |
 | `memory-management.md` | retain cycles, long-lived tasks, cleanup |
 | `core-data.md` | `NSManagedObjectID`, `perform`, default isolation conflicts |
+| `observation.md` | `@Observable` with `@MainActor`, cross-isolation access, Sendable constraints |
 
 ## Migration and Tooling
 
@@ -48,3 +50,4 @@ Quick navigation for the Swift Concurrency skill.
 - "I need to migrate to Swift 6" → `migration.md`
 - "I need to test async code" → `testing.md`
 - "I need to optimize slow async code" → `performance.md`
+- "I need to use @Observable safely with actors" → `observation.md`

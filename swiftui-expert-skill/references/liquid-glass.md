@@ -17,13 +17,13 @@
 
 ## Overview
 
-Liquid Glass is Apple's new design language introduced in iOS 26. It provides translucent, dynamic surfaces that respond to content and user interaction. This reference covers the native SwiftUI APIs for implementing Liquid Glass effects.
+Liquid Glass is Apple's new design language introduced in the 26 releases. It provides translucent, dynamic surfaces that respond to content and user interaction. This reference covers the native SwiftUI APIs for implementing Liquid Glass effects.
 
 **Only adopt Liquid Glass when explicitly requested by the user.** Do not proactively convert existing UI to glass effects.
 
 ## Availability
 
-All Liquid Glass APIs require iOS 26 or later. Always provide fallbacks:
+`glassEffect`, `Glass`, `GlassEffectContainer`, `glassEffectID`, `glassEffectTransition`, and the glass button styles require iOS 26, macOS 26, tvOS 26, or watchOS 26. They are unavailable on visionOS, which has its own `glassBackgroundEffect`. Provide a fallback when the deployment target is older:
 
 ```swift
 if #available(iOS 26, *) {
@@ -33,6 +33,8 @@ if #available(iOS 26, *) {
 }
 ```
 
+**The opt-out is gone on 27.** The system ignores the `UIDesignRequiresCompatibility` Info.plist key in apps built for iOS 27, iPadOS 27, Mac Catalyst 27, macOS 27, or tvOS 27 and later. Do not suggest it as a way to keep the old look when building with Xcode 27.
+
 ## Core APIs
 
 ### glassEffect Modifier
@@ -40,7 +42,7 @@ if #available(iOS 26, *) {
 The primary modifier for applying glass effects to views:
 
 ```swift
-.glassEffect(_ glass: Glass = .regular, in shape: some Shape = .rect, isEnabled: Bool = true)
+.glassEffect(_ glass: Glass = .regular, in shape: some Shape = DefaultGlassEffectShape())
 ```
 
 #### Basic Usage
@@ -48,7 +50,7 @@ The primary modifier for applying glass effects to views:
 ```swift
 Text("Hello")
     .padding()
-    .glassEffect()  // Default regular style, rect shape
+    .glassEffect()  // Default regular style, capsule shape
 ```
 
 #### With Shape
@@ -76,9 +78,11 @@ The `Glass` type exposes three static values — there is no `.prominent`:
 
 ```swift
 .glassEffect(.regular)   // Standard glass appearance (most common)
-.glassEffect(.clear)     // Nearly invisible glass surface
+.glassEffect(.clear)     // More transparent; only over visually rich content
 .glassEffect(.identity)  // No-op / pass-through glass
 ```
+
+`.clear` glass needs help to stay legible: put a dimming layer beneath it, for example `.background(.black.opacity(0.3))` after `.glassEffect(.clear)`.
 
 To make a surface appear more prominent, increase the tint opacity instead of reaching for a non-existent `.prominent` property.
 
@@ -136,7 +140,7 @@ GlassEffectContainer(spacing: 24) {
 }
 ```
 
-**Note**: The container's `spacing` parameter should match the actual spacing in your layout for proper glass effect rendering.
+**Note**: The container's `spacing` sets how close shapes must be before they start to blend. With the same value as the inner stack's spacing, shapes stay separate at rest and merge when they move closer. With a larger value, they blend together at rest.
 
 > Source: "Build a SwiftUI app with the new design" (WWDC25, session 323)
 
@@ -198,6 +202,31 @@ struct MorphingExample: View {
 2. Use the same `@Namespace`
 3. Wrap in `GlassEffectContainer`
 4. Apply animation to the container or parent
+
+`glassEffectTransition(_:)` picks the transition for effects that appear or disappear. The default for shapes within the container's spacing is `.matchedGeometry`; use `.materialize` for shapes that are farther apart.
+
+### Unioning glass effects
+
+Use `glassEffectUnion(id:namespace:)` when related glass views should render as one union while remaining separate views in the hierarchy. The ID is optional; use the same ID and namespace for views that belong to the union.
+
+```swift
+@Namespace private var glassNamespace
+
+GlassEffectContainer {
+    HStack {
+        ActionButton()
+            .glassEffect()
+            .glassEffectUnion(id: "actions", namespace: glassNamespace)
+        StatusView()
+            .glassEffect()
+            .glassEffectUnion(id: "actions", namespace: glassNamespace)
+    }
+}
+```
+
+The union only joins effects that also have the same shape and the same `Glass` variant.
+
+`glassEffectUnion(id:namespace:)` is available on iOS 26+, macOS 26+, tvOS 26+, and watchOS 26+; it is unavailable on visionOS.
 
 ## Modifier Order
 
@@ -262,6 +291,8 @@ struct ToolbarButton: View {
 
 ### Card with Glass Effect
 
+Use this for a card that floats above content, such as an overlay on a map. For cards in the content layer, use a standard material.
+
 ```swift
 struct GlassCard: View {
     let title: String
@@ -303,8 +334,8 @@ struct GlassSegmentedControl: View {
         if #available(iOS 26, *) {
             GlassEffectContainer(spacing: 4) {
                 HStack(spacing: 4) {
-                    ForEach(options.indices, id: \.self) { index in
-                        Button(options[index]) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                        Button(option) {
                             withAnimation(.smooth) {
                                 selection = index
                             }
@@ -324,8 +355,8 @@ struct GlassSegmentedControl: View {
             }
         } else {
             Picker("Options", selection: $selection) {
-                ForEach(options.indices, id: \.self) { index in
-                    Text(options[index]).tag(index)
+                ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                    Text(option).tag(index)
                 }
             }
             .pickerStyle(.segmented)
@@ -381,7 +412,7 @@ In the new design, toolbar icons use **monochrome rendering** by default. The mo
 
 ### Sheet Presentations
 
-Partial-height sheets use a Liquid Glass background by default. If you previously used `presentationBackground(_:)` with a custom background, consider removing it to let the new material shine. Sheets can morph out of the glass controls that present them using `navigationZoomTransition`.
+Partial-height sheets use a Liquid Glass background by default. If you previously used `presentationBackground(_:)` with a custom background, consider removing it to let the new material shine. Sheets can morph out of the glass controls that present them using `matchedTransitionSource(id:in:)` and `.navigationTransition(.zoom(sourceID:in:))`; see [toolbar-patterns.md](toolbar-patterns.md#transitioning-from-toolbar-controls).
 
 ### Scroll Edge Effects
 
@@ -396,7 +427,7 @@ An automatic scroll edge effect blurs and fades content under system toolbars to
 - Use `GlassEffectContainer` for grouped glass elements (glass cannot sample other glass)
 - Apply glass after layout modifiers
 - Use `.interactive()` only on tappable elements
-- Match container spacing with layout spacing
+- Match container spacing with layout spacing, unless shapes should blend at rest
 - Provide material-based fallbacks for older iOS
 - Keep glass shapes consistent within a feature
 - Remove custom `presentationBackground(_:)` on sheets to use the default glass material
@@ -410,6 +441,9 @@ An automatic scroll edge effect blurs and fades content under system toolbars to
 - Apply glass before padding/frame modifiers
 - Nest `GlassEffectContainer` unnecessarily
 - Add custom darkening backgrounds behind toolbars (conflicts with scroll edge effect)
+- Use glass in the content layer, such as list rows or content cards; use standard materials there
+
+For toolbar grouping, customization, overflow, and minimization, see [toolbar-patterns.md](toolbar-patterns.md).
 
 ## Checklist
 
@@ -419,5 +453,5 @@ An automatic scroll edge effect blurs and fades content under system toolbars to
 - [ ] `.interactive()` only on user-interactable elements
 - [ ] `glassEffectID` with `@Namespace` for morphing
 - [ ] Consistent shapes and spacing across feature
-- [ ] Container spacing matches layout spacing
+- [ ] Container spacing matches layout spacing, or is larger on purpose
 - [ ] Tint opacity used instead of non-existent `.prominent` for emphasis

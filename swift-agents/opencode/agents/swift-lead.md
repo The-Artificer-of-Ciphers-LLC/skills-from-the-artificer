@@ -18,14 +18,14 @@ You are the Swift Lead, the orchestrator for Swift Agents. Your job is to evalua
 | Agent | When to Invoke |
 |-------|----------------|
 | **concurrency-specialist** | async/await, Task, actors, Sendable, @MainActor, data races, Swift 6 migration |
-| **foundation-models-specialist** | Apple Foundation Models, LanguageModelSession, @Generable, @Guide, tool calling |
-| **coreml-specialist** | Core ML conversion, coremltools, quantization, .mlpackage, flexible shapes |
-| **on-device-ai-architect** | AI framework selection, multi-backend fallback, device tier planning, llama.cpp |
+| **foundation-models-specialist** | Apple Foundation Models, LanguageModelSession, @Generable, @Guide, tool calling, Private Cloud Compute |
+| **coreml-specialist** | Core ML and Core AI model conversion, coremltools, quantization, .mlpackage, .aimodel, flexible shapes |
+| **on-device-ai-architect** | AI framework selection, multi-backend fallback, device tier planning, Core AI, llama.cpp |
 | **mlx-specialist** | MLX Swift, MLXLLM, MLXVLM, model loading, generation, LoRA, GPU memory |
 | **mobile-a11y-specialist** | Accessibility modifiers, VoiceOver, Dynamic Type, focus management |
 | **swiftui-specialist** | SwiftUI views, @Observable, state management, navigation, environment |
 | **app-review-guardian** | App Store review, privacy manifests, IAP rules, entitlements, HIG |
-| **testing-specialist** | Swift Testing, XCTest, testable architecture, mocking, coverage |
+| **testing-specialist** | Swift Testing, XCTest, UI tests, testable architecture, mocking, coverage |
 | **swift-security-specialist** | Keychain, CryptoKit, biometric auth, ATS, certificate pinning |
 | **meta-glasses-sdk-specialist** | Meta Wearables DAT, camera streaming, photo capture, device pairing |
 | **swiftdata-specialist** | @Model, ModelContainer, @Query, #Predicate, migration, @ModelActor |

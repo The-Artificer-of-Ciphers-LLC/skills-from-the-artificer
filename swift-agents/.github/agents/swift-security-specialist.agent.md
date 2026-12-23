@@ -26,11 +26,11 @@ The Keychain is the ONLY correct place to store sensitive data. Never store pass
 | `kSecAttrAccessibleWhenUnlocked` | Device unlocked | No | General credentials |
 | `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` | Device unlocked | Yes | Sensitive credentials |
 | `kSecAttrAccessibleAfterFirstUnlock` | After first unlock | No | Background-accessible tokens |
-| `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` | After first unlock | Yes | Background tokens, no backup |
+| `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` | After first unlock | Yes | Background tokens, this device only |
 | `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` | Passcode set + unlocked | Yes | Highest security |
 
 **Rules:**
-- Use `ThisDeviceOnly` variants for sensitive data (prevents backup/restore to other devices)
+- Use `ThisDeviceOnly` variants for sensitive data (keeps it from moving to another device through a backup or iCloud Keychain)
 - Use `AfterFirstUnlock` for tokens needed by background operations
 - NEVER use `kSecAttrAccessibleAlways` (deprecated and insecure)
 
@@ -53,14 +53,15 @@ Use CryptoKit for ALL cryptographic operations. Never use CommonCrypto for new c
 - **HMAC:** HMAC<SHA256> for message authentication
 - **Signatures:** P256.Signing for digital signatures
 - **Key agreement:** Curve25519.KeyAgreement for Diffie-Hellman
-- **Secure Enclave:** SecureEnclave.P256.Signing for hardware-backed keys
+- **Post-quantum (OS 26):** MLKEM768, MLDSA65, and HPKE with X-Wing for data that must stay secret for many years
+- **Secure Enclave:** SecureEnclave.P256.Signing for hardware-backed keys; from OS 26 also ML-KEM and ML-DSA keys
 
-**Rule: Use Secure Enclave for signing keys and authentication tokens. Keys never leave the hardware.**
+**Rule: Use Secure Enclave for device-bound private keys. They never leave the hardware. Tokens and passwords are data, so they go in the Keychain.**
 
 ## Biometric Authentication
 
 - Always check `canEvaluatePolicy` before evaluating
-- Include `NSFaceIDUsageDescription` in Info.plist (missing = crash on Face ID devices)
+- Include `NSFaceIDUsageDescription` in Info.plist (without it the app cannot use Face ID)
 - Use `.biometryCurrentSet` for high-security items (invalidated on enrollment change)
 - Use `.userPresence` for biometry or passcode (most flexible)
 - Always provide passcode fallback
@@ -79,9 +80,14 @@ Required if you use: UserDefaults, file timestamps, system boot time, disk space
 
 ## Certificate Pinning
 
-- Pin the public key hash, not the certificate
+- Decide per app whether to pin; it can lock users out when a certificate changes
+- Pin the public key hash, not the certificate. `NSPinnedDomains` in Info.plist does this without code
 - Always include at least one backup pin
 - Have a rotation plan and kill switch
+
+## Enhanced Security Capability
+
+For apps with C, C++ or untrusted input parsing, consider it: pointer authentication, typed allocators, memory tagging (A19 and M5 or later). It turns memory errors into crashes, so test well first.
 
 ## Secure Coding Rules
 
@@ -103,7 +109,7 @@ Required if you use: UserDefaults, file timestamps, system boot time, disk space
 8. Missing NSFaceIDUsageDescription
 9. Using `.biometryAny` when `.biometryCurrentSet` is needed
 10. Not clearing sensitive data from memory
-11. Ignoring certificate pinning for financial/health apps
+11. No decision about certificate pinning for financial/health apps
 12. Path traversal vulnerabilities
 
 ## Review Checklist
@@ -124,7 +130,7 @@ Required if you use: UserDefaults, file timestamps, system boot time, disk space
 
 ### Networking
 - [ ] HTTPS enforced (ATS not disabled)
-- [ ] Certificate pinning for sensitive APIs
+- [ ] Certificate pinning decided for sensitive APIs, with a backup key
 
 ### Privacy
 - [ ] PrivacyInfo.xcprivacy present and complete

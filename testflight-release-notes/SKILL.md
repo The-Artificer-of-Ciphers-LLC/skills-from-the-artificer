@@ -42,6 +42,8 @@ Plain text only. TestFlight renders text literally, so no markdown (`**`, `##`, 
 - List items start with "- "
 - Blank line between sections
 - Only include sections that have content
+- For What to Test, no emoji, no symbol characters such as ★ or ✓, and no `<`: App Store Connect refuses the text
+- For App Store "What's New", no HTML or other markup. Every version except the first needs this text
 
 Length: TestFlight's limit is 4,000 characters for What to Test. If over, keep the most impactful changes. For App Store "What's New", aim for a short paragraph or a handful of bullets (hard limit 4,000 characters, but shorter is better) and drop the WHAT TO TEST and KNOWN ISSUES sections, which belong to beta builds only.
 

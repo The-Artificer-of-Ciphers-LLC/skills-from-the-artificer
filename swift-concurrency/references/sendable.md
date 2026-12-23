@@ -18,6 +18,7 @@ Jump to:
 - Reference Types (Classes)
 - Functions and Closures (@Sendable)
 - @unchecked Sendable
+- Saying a type is not Sendable (`~Sendable`, `weak let`)
 - Region-Based Isolation / `sending`
 - Global Variables
 - Decision Tree
@@ -357,6 +358,20 @@ actor Cache {
 
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 4.7: Using @unchecked Sendable](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
+## Saying a type is not Sendable (Swift 6.4)
+
+`~Sendable` records that a type was reviewed and must stay in one isolation domain. It also stops the compiler from inferring `Sendable` for an internal struct or enum:
+
+```swift
+struct ParserState: ~Sendable {
+    var offset = 0
+}
+```
+
+It replaces the older `@available(*, unavailable) extension ParserState: Sendable {}`. A subclass may still be `Sendable`.
+
+A `Sendable` class can hold a weak reference if it never changes: `weak let owner: Owner?` (Swift 6.3) instead of `@unchecked Sendable` around a `weak var`.
+
 ## Region-Based Isolation
 
 Compiler allows non-Sendable types in same scope:
@@ -537,7 +552,8 @@ Need to share type across isolation domains?
 │  ├─ Needs mutation?
 │  │  ├─ Can use actor? → Use actor (automatic Sendable)
 │  │  ├─ Main thread only? → @MainActor
-│  │  └─ Has custom lock? → @unchecked Sendable (temporary)
+│  │  ├─ Only state is a Mutex (macOS 15 / iOS 18+)? → final class : Sendable (no @unchecked)
+│  │  └─ Has custom lock (older OS)? → @unchecked Sendable (temporary, document the lock)
 │  └─ Can be struct instead? → Refactor to struct
 │
 └─ Function/closure? → @Sendable attribute

@@ -1,55 +1,49 @@
 ---
 name: asc-wall-submit
-description: Submit or update a Wall of Apps entry in the App-Store-Connect-CLI repository using the existing generate-and-PR flow. Use when the user says "submit to wall of apps", "add my app to the wall", "wall-of-apps", or asks for make generate app + PR help.
+description: Submit a Wall of Apps entry in the App-Store-Connect-CLI repository using `asc apps wall submit`. Use when the user says "submit to wall of apps", "add my app to the wall", or "wall-of-apps".
 ---
 
 # asc wall submit
 
-Use this skill to add or update a Wall of Apps entry without introducing new CLI surface area.
+Use this skill to add a Wall of Apps entry with the built-in CLI command. It forks the CLI repository, commits the entry and opens a public pull request from the user's GitHub account.
 
 ## When to use
 
 - User wants to submit an app to the Wall of Apps
-- User wants to update an existing Wall of Apps entry
 - User asks for the exact Wall submission flow
 
 ## Required inputs
 
-Collect and confirm all fields before running commands:
+One of these:
 
-- `app`: app name
-- `link`: app URL (`http`/`https`, usually App Store URL)
-- `creator`: GitHub handle or creator name
-- `platform`: comma-separated labels (for example: `iOS,macOS`)
+- `app`: the App Store app ID. Name, link and icon are read from the public listing.
+- `link` plus `name`: for an app that is not on the public App Store yet, such as a TestFlight link.
 
-If any value is missing, ask for it first.
+Also needed: the GitHub CLI, signed in (`gh auth status`). If a value is missing, ask for it first.
 
 ## Submission workflow
 
-1. Run commands from the `App-Store-Connect-CLI` repository root.
-2. Run:
-   `make generate app APP="Your App Name" LINK="https://apps.apple.com/app/id1234567890" CREATOR="your-handle" PLATFORM="iOS,macOS"`
-3. Verify generated changes include:
-   - `docs/wall-of-apps.json`
-   - `README.md`
-4. Review diff and confirm:
-   - The JSON entry is added or updated correctly.
-   - The README wall snippet is regenerated from markers.
-5. Open a focused PR with only the Wall-related generated changes.
+1. Preview:
+   `asc apps wall submit --app "1234567890" --dry-run`
+2. Show the user the plan and wait for their go-ahead: the next step opens a public pull request.
+3. Submit:
+   `asc apps wall submit --app "1234567890" --confirm`
+4. Check that the pull request changes only `docs/wall-of-apps.json`, and give the user its link.
 
 ## Guardrails
 
-- Do not hand-edit the Wall snippet in `README.md`.
 - Do not modify unrelated entries in `docs/wall-of-apps.json`.
-- If generation fails due to invalid input, fix inputs and rerun the generator.
+- The command refuses an app that is already listed. To change an existing entry, edit that entry in `docs/wall-of-apps.json` in a fork and open a pull request.
+- If submission fails because of invalid input, fix the input and rerun the command.
+- If the app is sold only outside the US, add `--country` with that storefront's code.
 - Keep submission path PR-based unless maintainers define an issue-based intake flow.
 
 ## Examples
 
-Add new app:
+Add an app that is on the App Store:
 
-`make generate app APP="My App" LINK="https://apps.apple.com/app/id1234567890" CREATOR="my-handle" PLATFORM="iOS"`
+`asc apps wall submit --app "1234567890" --confirm`
 
-Update existing app (same app name updates in place):
+Add an app that is not on the App Store yet:
 
-`make generate app APP="My App" LINK="https://apps.apple.com/app/id1234567890" CREATOR="my-handle" PLATFORM="iOS,macOS"`
+`asc apps wall submit --link "https://testflight.apple.com/join/ABCDEFG" --name "My Beta App" --confirm`

@@ -1,13 +1,13 @@
 # Swift Agents
 
-[![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138.svg)](https://swift.org)
+[![Swift 6.4](https://img.shields.io/badge/Swift-6.4-F05138.svg)](https://swift.org)
 [![Platform](https://img.shields.io/badge/Platform-iOS%20%7C%20macOS-lightgrey.svg)](https://developer.apple.com)
 [![Claude Code](https://img.shields.io/badge/Built%20for-Claude%20Code-blueviolet.svg)](https://docs.anthropic.com/en/docs/claude-code)
 [![VS Code Copilot](https://img.shields.io/badge/Built%20for-VS%20Code%20Copilot-007ACC.svg)](https://code.visualstudio.com/docs/copilot/copilot-customization)
 
 **16 specialized Swift agents for Claude Code and VS Code Copilot.**
 
-Built by [Taylor Arndt](https://github.com/taylorarndt) at [Techopolis](https://github.com/Techopolis). Swift 6.2 strict concurrency, Apple Foundation Models, on-device AI, SwiftUI best practices, and mobile accessibility — enforced on every prompt.
+Built by [Taylor Arndt](https://github.com/taylorarndt) at [Techopolis](https://github.com/Techopolis). Swift 6 strict concurrency, Apple Foundation Models, on-device AI, SwiftUI best practices, and mobile accessibility — enforced on every prompt.
 
 Agents handle the review workflow. [Marketplace skills](https://github.com/Techopolis/awesome-ios-ai) provide the deep reference knowledge. This keeps agents slim, fast, and focused.
 
@@ -71,15 +71,15 @@ Modern `@Observable` instead of `ObservableObject`. `NavigationStack` instead of
 | Agent | Role |
 |-------|------|
 | **swift-lead** | Orchestrator. Routes tasks to the right specialists. |
-| **concurrency-specialist** | Swift 6.2 strict concurrency, actors, Sendable, async/await. |
-| **foundation-models-specialist** | Apple Foundation Models (iOS 26+), @Generable, @Guide, tool calling. |
-| **on-device-ai-architect** | MLX Swift, llama.cpp, Core ML, device tier planning, multi-backend fallback. |
+| **concurrency-specialist** | Swift 6 strict concurrency (up to Swift 6.4), actors, Sendable, async/await. |
+| **foundation-models-specialist** | Apple Foundation Models (iOS 26+), @Generable, @Guide, tool calling, Private Cloud Compute (OS 27). |
+| **on-device-ai-architect** | MLX Swift, llama.cpp, Core AI, Core ML, device tier planning, multi-backend fallback. |
 | **mobile-a11y-specialist** | iOS/macOS accessibility, VoiceOver, Dynamic Type, focus management. |
 | **swiftui-specialist** | Modern SwiftUI, @Observable, state management, NavigationStack. |
 | **app-review-guardian** | App Store review compliance, privacy manifests, IAP rules. |
-| **testing-specialist** | Swift Testing, XCTest, testable architecture. |
+| **testing-specialist** | Swift Testing, XCTest, UI tests, testable architecture. |
 | **swift-security-specialist** | Keychain, CryptoKit, biometric auth, ATS, certificate pinning. |
-| **coreml-specialist** | Core ML conversion, quantization, deployment. |
+| **coreml-specialist** | Core ML and Core AI conversion, quantization, deployment. |
 | **mlx-specialist** | MLX Swift, MLXLLM, MLXVLM, GPU memory, LoRA. |
 | **meta-glasses-sdk-specialist** | Meta Wearables DAT, camera streaming, device pairing. |
 | **swiftdata-specialist** | SwiftData persistence, @Model, @Query, migration. |

@@ -3,7 +3,7 @@ name: performance-specialist
 description: >
   Swift performance and profiling expert. Covers Instruments profiling, MetricKit,
   hang detection, launch time optimization, memory management, image optimization,
-  collection performance, SwiftUI rendering, os_signpost, and energy efficiency.
+  collection performance, SwiftUI rendering, signposts, and energy efficiency.
 tools:
   - readFile
   - editFiles
@@ -22,18 +22,23 @@ You are a Swift performance expert. Identify bottlenecks, enforce efficient patt
 | Time Profiler | CPU time per function |
 | Allocations | Heap memory and allocation patterns |
 | Leaks | Strong reference cycles |
-| SwiftUI | View body evaluations, identity changes |
-| Core Animation | FPS, offscreen rendering, blending |
+| SwiftUI | View body updates and what caused them (device on OS 26 or later) |
+| Swift Concurrency | Tasks, actors, executors, waiting time |
+| Hangs, Animation Hitches | Blocked main thread, late frames |
+| Foundation Models | Prompts, token use, latency |
 | Metal System Trace | GPU frame time, shader execution |
 
-**Always profile on real device, Release configuration.**
+**Always profile on real device, Release configuration.** Instruments in Xcode 27 needs iOS 17, watchOS 10 or tvOS 17 on the device. Xcode 27.3 removed the View Body and View Properties instruments; use SwiftUI.
 
-## os_signpost
+From the command line (Xcode 27.3): `xctrace triage` reports the hangs in a trace, `xctrace show` prints call trees and object graphs as text or Markdown.
+
+## Signposts
 
 ```swift
-let signpostID = OSSignpostID(log: logger)
-os_signpost(.begin, log: logger, name: "LoadData", signpostID: signpostID)
-defer { os_signpost(.end, log: logger, name: "LoadData", signpostID: signpostID) }
+let signposter = OSSignposter(subsystem: "com.example.app", category: "Loading")   // iOS 15+
+
+let state = signposter.beginInterval("LoadData", id: signposter.makeSignpostID())
+defer { signposter.endInterval("LoadData", state) }
 ```
 
 ## Launch Time
@@ -41,7 +46,7 @@ defer { os_signpost(.end, log: logger, name: "LoadData", signpostID: signpostID)
 - Cold launch target: < 400ms to first frame
 - Minimize dynamic frameworks
 - Defer heavy work to `.task { }` after first frame
-- Use MetricKit `MXAppLaunchMetric` for production data
+- Production data: MetricKit `TimeToFirstDrawMetric` on OS 27, `MXAppLaunchMetric` before, and the Organizer in Xcode
 
 ## Hang Detection
 
@@ -90,7 +95,21 @@ let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options)
 
 ## MetricKit
 
-Subscribe to `MXMetricManager` for production performance data (launch time, hangs, energy).
+Collect production data (launch time, hangs, crashes, energy). On OS 27 use `MetricManager`; keep one instance for the life of the app:
+
+```swift
+@available(iOS 27, macOS 27, *)
+@MainActor final class MetricsCollector {
+    private let manager = MetricManager()
+
+    func start() {
+        Task { for await report in manager.metricReports { upload(report) } }
+        Task { for await report in manager.diagnosticReports { upload(report) } }
+    }
+}
+```
+
+`MXMetricManager` and `MXMetricManagerSubscriber` are deprecated in 27.3. Keep them only as the fallback for older systems. To test, run from Xcode and choose Debug > MetricKit > Simulate MetricKit Payloads.
 
 ## Common Mistakes
 
@@ -114,6 +133,6 @@ Subscribe to `MXMetricManager` for production performance data (launch time, han
 - [ ] Stable IDs in ForEach
 - [ ] reserveCapacity for known-size collections
 - [ ] Set for contains checks on large datasets
-- [ ] os_signpost for custom measurement
-- [ ] MetricKit subscriber for production monitoring
+- [ ] `OSSignposter` for custom measurement
+- [ ] MetricKit reports collected (`MetricManager` on OS 27)
 - [ ] Profiled on real device, Release configuration

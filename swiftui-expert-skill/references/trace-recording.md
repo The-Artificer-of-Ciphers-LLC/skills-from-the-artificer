@@ -10,9 +10,25 @@ The bundled `scripts/record_trace.py` wraps `xctrace record` with:
 - **Manual stop** via Ctrl+C, a stop-file, or `--time-limit`.
 - JSON discovery for devices and templates.
 - Normal Python exit codes so an agent can orchestrate.
+- Redacted command logging for values passed through `--env`.
+- An explicit acknowledgement gate for system-wide recordings.
+
+## Privacy and consent
+
+Prefer `--attach` or `--launch`, which limits collection to the app being
+diagnosed. A system-wide recording can capture activity and metadata from
+unrelated applications. Before using `--all-processes`, explain that scope to
+the user and obtain their explicit approval. Then pass
+`--allow-system-wide-recording` to record that acknowledgement in the command.
+
+Values passed through `--env KEY=VALUE` are forwarded to `xctrace`, but the
+wrapper redacts each value from its displayed command. Avoid placing secrets on
+command lines when a safer launch configuration is available, because other
+local process-inspection tools may still expose process arguments.
 
 ## Contents
 
+- [Privacy and consent](#privacy-and-consent)
 - [Typical flows](#typical-flows)
 - [Discovery helpers](#discovery-helpers)
 - [Picking a template](#picking-a-template)
@@ -40,6 +56,10 @@ python3 "${SKILL_DIR}/scripts/record_trace.py" \
   --launch "/path/to/App.app" \
   --output ~/Desktop/launch.trace
 ```
+
+On a simulator, pass the bundle ID to `--launch` instead. A `.app` path from
+DerivedData can run in the background while the simulator stays on the home
+screen, so the trace contains no real interaction.
 
 Useful for diagnosing cold-start hitches and view-creation cost.
 
@@ -93,9 +113,9 @@ plug them in before recording.
 > real device — a physical iOS/iPadOS device or the host Mac. On the iOS
 > Simulator it records but the SwiftUI lane comes back empty.** If the
 > chosen UDID falls under the `simulators` kind from `--list-devices`,
-> switch to `Time Profiler`. It still gives you Time Profiler + Hangs +
-> Animation Hitches, which `analyze_trace.py` analyses and correlates
-> normally; only the `swiftui` lane will report `available: false`.
+> switch to `Time Profiler`. It gives you Time Profiler + Hangs, which
+> `analyze_trace.py` analyses and correlates normally; the `hitches` and
+> `swiftui` lanes will report `available: false`.
 
 Decision flow:
 
@@ -105,6 +125,11 @@ Decision flow:
 | Host Mac (macOS app, `--all-processes`, etc.)| `SwiftUI` (default)  |
 | iOS / iPadOS / watchOS / tvOS Simulator      | `Time Profiler`      |
 
+The SwiftUI instrument needs iOS 26, macOS 26, or the aligned releases on the
+target. For an older OS, use `Time Profiler`. Xcode 27.3 removed the older `View
+Body` and `View Properties` instruments, so don't pass them to `--instrument`.
+Instruments in Xcode 27 also requires iOS 17, watchOS 10, or tvOS 17 on the device.
+
 Always confirm the target kind with `--list-devices` before starting a
 recording: entries under `simulators` mean you must switch to Time
 Profiler; entries under `devices` (both connected devices and the host
@@ -113,6 +138,28 @@ the user to connect/unlock/trust the device before recording.
 
 For ad-hoc hang hunting on any target, `Time Profiler` or
 `Animation Hitches` alone may be enough.
+
+Hang reporting starts at 250 ms by default. To capture shorter delays, lower the
+threshold with recording options (Xcode 27+). `record_trace.py` doesn't forward
+them, so call `xctrace` directly:
+
+```bash
+# 1. Print the template's options as JSON.
+xcrun xctrace record --template "Time Profiler" --show-recording-options > options.json
+# 2. Lower the Hangs threshold in options.json. Read the key name from the file.
+# 3. Record with the edited options.
+xcrun xctrace record --no-prompt --template "Time Profiler" \
+  --recording-options options.json --device "<UDID>" --time-limit 60s \
+  --output ~/Desktop/hangs.trace --launch -- com.example.MyApp
+```
+
+For an explicitly approved system-wide recording:
+
+```bash
+python3 "${SKILL_DIR}/scripts/record_trace.py" \
+  --all-processes --allow-system-wide-recording \
+  --time-limit 30s --output ~/Desktop/system-wide.trace
+```
 
 ## Chaining into analysis
 
@@ -137,6 +184,14 @@ If the user wanted a specific scope, combine with `--list-logs` /
   a new `--output` or delete the existing bundle.
 - **App not running (for `--attach`)** — xctrace exits with an error;
   fall back to `--launch` or tell the user to open the app first.
+- **`Cannot find process matching name`** — `--attach` matches the name
+  Instruments shows for the process, which can differ from the scheme or
+  executable name. An app whose executable is `MyApp` but whose display name
+  is `Trails` attaches as `--attach Trails`.
+- **`Cannot find process for provided pid`** — before Xcode 27.3, `--attach` with a
+  PID failed when `--device` was a UDID. Update Xcode, or attach by name.
+- **A simulator recording never starts** — fixed in the Xcode 27 release. Update
+  Xcode.
 - **Signing / trust on device** — iOS requires a development build
   signed with the user's team. If xctrace returns a signing error, point
   the user to trust the developer profile on the device.

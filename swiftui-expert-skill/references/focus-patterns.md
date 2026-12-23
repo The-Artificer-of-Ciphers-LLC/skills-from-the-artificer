@@ -75,7 +75,7 @@ struct HighlightWrapper: View {
 
 ### `.focusable(_:)`
 
-Makes a non-text-input view participate in the focus system. Focused views can respond to keyboard events via `onKeyPress` and menu commands like Edit > Delete via `onDeleteCommand`.
+Makes a non-text-input view participate in the focus system. Available on iOS 17+, macOS 12+, tvOS 15+, watchOS 8+, and visionOS 1+. Focused views can respond to keyboard events via `onKeyPress` (iOS 17+, macOS 14+, tvOS 17+, visionOS 1+; not watchOS). On macOS they can also respond to menu commands like Edit > Delete via `onDeleteCommand`, which exists only there.
 
 ```swift
 struct SelectableCard: View {
@@ -86,25 +86,25 @@ struct SelectableCard: View {
             .focusable()
             .focused($isFocused)
             .border(isFocused ? Color.accentColor : .clear)
-            .onDeleteCommand { deleteCard() }
+            .onDeleteCommand { deleteCard() }  // macOS only
     }
 }
 ```
 
-### `.focusable(_:interactions:)` (iOS 17+)
+### `.focusable(_:interactions:)` (iOS 17+, macOS 14+)
 
 Controls which focus-driven interactions the view supports via `FocusInteractions`:
 
 - `.activate` -- Button-like: only focusable when system-wide keyboard navigation is on (macOS/iOS)
 - `.edit` -- Captures keyboard/Digital Crown input
-- `.automatic` -- Platform default (both activate and edit)
+- `.automatic` -- Whatever is expected for interactive content on the current platform
 
 ```swift
 MyTapGestureView(...)
     .focusable(interactions: .activate)
 ```
 
-Use `.activate` for custom button-like views that should match system keyboard-navigation behavior.
+Use `.activate` for custom button-like views that should match system keyboard-navigation behavior. In apps built with the macOS 14 SDK or later, custom views are always focusable unless you restrict the interactions this way.
 
 ## Focused Values for Commands and Menus
 
@@ -114,11 +114,11 @@ Focused values let parent views (App, Scene, Commands) read state from whichever
 
 ```swift
 extension FocusedValues {
-    @Entry var selectedDocument: Binding<Document>?
+    @Entry var selectedDocument: Binding<NoteDocument>?
 }
 ```
 
-Focused values are typically optional (default is `nil` when no view publishes them), but you can also use non-optional entries when you have a sensible default value.
+Focused `@Entry` values must be optional and use the implicit `nil` default, representing that no focused view currently publishes the value.
 
 ### Publish from views
 
@@ -167,9 +167,11 @@ For `ObservableObject` types. The view invalidates when the focused object chang
 
 Scene-scoped variant: `.focusedSceneObject(_:)`.
 
+For `@Observable` types (iOS 17+, macOS 14+), publish with `.focusedValue(model)` or `.focusedSceneValue(model)` and read with `@FocusedValue(MyModel.self) private var model: MyModel?`.
+
 ## Default Focus
 
-### `.defaultFocus(_:_:priority:)` (iOS 17+, macOS 13+, tvOS 16+)
+### `.defaultFocus(_:_:priority:)` (iOS 17+, macOS 13+, tvOS 16+, watchOS 9+)
 
 Prefer `.defaultFocus` over setting `@FocusState` in `onAppear` for initial focus placement.
 
@@ -225,9 +227,9 @@ Without `.focusSection()`, swiping right from buttons 1/2 finds nothing. With it
 
 ## Focus Effects
 
-### `.focusEffectDisabled(_:)`
+### `.focusEffectDisabled(_:)` (iOS 17+, macOS 14+)
 
-Suppresses the system focus ring (macOS) or hover effect. Use when providing custom focus visuals.
+Suppresses the system focus ring (macOS) or hover effect. Use when providing custom focus visuals. If an outer view disables the effect, an inner `.focusEffectDisabled(false)` cannot turn it back on.
 
 ```swift
 MyCustomCard()
@@ -240,7 +242,7 @@ MyCustomCard()
 
 ## Search Focus
 
-### `.searchFocused(_:)` / `.searchFocused(_:equals:)`
+### `.searchFocused(_:)` / `.searchFocused(_:equals:)` (iOS 18+, macOS 15+, visionOS 2+)
 
 Bind focus state to the search field associated with the nearest `.searchable` modifier. Works like `.focused` but targets the search bar.
 

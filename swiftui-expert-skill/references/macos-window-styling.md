@@ -20,14 +20,15 @@
 | API | Availability | macOS-Only? | Usage |
 |-----|-------------|:-----------:|-------|
 | `windowToolbarStyle(_:)` | macOS 11.0+ | Yes | Sets toolbar style: `.unified`, `.unifiedCompact`, `.expanded` |
-| `windowStyle(_:)` | macOS 11.0+ | No | Supports `.hiddenTitleBar` for chromeless windows |
+| `windowStyle(_:)` | macOS 11.0+ | No (also visionOS) | Supports `.hiddenTitleBar` for chromeless windows |
 | `windowResizability(_:)` | macOS 13.0+ | No | Controls resize handle and green zoom button behavior |
 | `defaultSize(width:height:)` | macOS 13.0+ | No | Initial frame size when user creates a new window |
-| `defaultPosition(_:)` | macOS 13.0+ | No | Initial window position on screen |
-| `windowIdealPlacement(_:)` | macOS 15.0+ | No | Closure with display geometry for precise window positioning |
+| `defaultPosition(_:)` | macOS 13.0+ | Yes | Initial window position on screen |
+| `defaultWindowPlacement(_:)` | macOS 15.0+ | No (also visionOS) | Closure that computes a new window's initial size and position |
+| `windowIdealPlacement(_:)` | macOS 15.0+ | Yes | Closure that computes the size and position when a window zooms |
 | `menuBarExtraStyle(_:)` | macOS 13.0+ | Yes | Sets MenuBarExtra to `.menu` or `.window` style |
 | `NavigationSplitView` | macOS 13.0+ | No | Columns always visible side-by-side on macOS; translucent sidebar |
-| `Inspector` | macOS 14.0+ | No | Trailing-edge sidebar panel; resizable by dragging |
+| `inspector(isPresented:content:)` | macOS 14.0+ | No | Trailing-edge sidebar panel; resizable by dragging |
 
 ---
 
@@ -140,9 +141,9 @@ WindowGroup {
 
 | Value | Behavior |
 |-------|----------|
-| `.automatic` | System decides resize behavior |
-| `.contentSize` | Fixed to content size; no user resize; zoom button disabled |
-| `.contentMinSize` | Resizable with minimum based on content's `minWidth`/`minHeight` |
+| `.automatic` | `.contentSize` for `Settings` windows, `.contentMinSize` for the rest |
+| `.contentSize` | Window minimum and maximum follow the content's minimum and maximum size; resizable only between them |
+| `.contentMinSize` | Window minimum follows the content's minimum size; no maximum |
 
 **`defaultPosition` options:** `.center`, `.topLeading`, `.top`, `.topTrailing`, `.leading`, `.trailing`, `.bottomLeading`, `.bottom`, `.bottomTrailing`
 
@@ -151,15 +152,27 @@ WindowGroup {
 - Use `.defaultSize()` for initial dimensions (larger than minimums)
 - `defaultSize` also accepts `CGSize`
 
-### windowIdealPlacement (macOS 15.0+)
+### defaultWindowPlacement and windowIdealPlacement (macOS 15.0+)
 
-For precise programmatic positioning, use a closure with display geometry:
+Both take a closure with two parameters: a proxy for the window's content and a context with display geometry. Use `defaultWindowPlacement` for the initial size and position of a new window:
 
 ```swift
-.windowIdealPlacement { context in
-    let screen = context.defaultDisplay.visibleArea
-    return WindowPlacement(x: screen.midX, y: screen.midY,
-                           width: screen.width / 2, height: screen.height)
+.defaultWindowPlacement { content, context in
+    let bounds = context.defaultDisplay.visibleRect
+    let size = content.sizeThatFits(.unspecified)
+    let position = CGPoint(x: bounds.midX - size.width / 2,
+                           y: bounds.maxY - size.height - 140)
+    return WindowPlacement(position, size: size)
+}
+```
+
+Use `windowIdealPlacement` for the size and position that a window takes when the user zooms it:
+
+```swift
+.windowIdealPlacement { content, context in
+    let bounds = context.defaultDisplay.visibleRect
+    let size = content.sizeThatFits(ProposedViewSize(width: nil, height: bounds.height))
+    return WindowPlacement(width: size.width, height: size.height)
 }
 ```
 
@@ -189,7 +202,7 @@ MenuBarExtra("Status", systemImage: "chart.bar") {
 
 ### NavigationSplitView
 
-On macOS, `NavigationSplitView` displays columns side-by-side (never overlaid). The sidebar gets a translucent material background. Columns support variable-width resizing by the user.
+On macOS, `NavigationSplitView` displays columns side by side, with system sidebar styling. People can resize columns within the limits you set.
 
 ```swift
 NavigationSplitView {
@@ -238,7 +251,7 @@ struct ContentView: View {
 
 ### Commands, CommandGroup, CommandMenu
 
-Define menu bar commands. On macOS, these populate the menu bar directly. On iOS, they create key commands.
+Define menu bar commands. On macOS, these populate the menu bar directly. On iPadOS, they appear in the menu bar (iPadOS 26+) and in the shortcut list shown while the Command key is held.
 
 ```swift
 .commands {
@@ -254,9 +267,20 @@ Define menu bar commands. On macOS, these populate the menu bar directly. On iOS
 
 **`CommandGroup` placement options:** `.replacing(_:)` replaces a system group, `.before(_:)` / `.after(_:)` inserts adjacent to it. Common placements: `.newItem`, `.saveItem`, `.help`, `.toolbar`, `.sidebar`.
 
+**Menu icons (macOS 27, iPadOS 27):** the menu bar, and context menus on macOS, hide menu item symbol images by default. Non-symbol images stay visible, and SwiftUI still shows icons for some system items such as Settings, Share, and Print. Give an item an icon only when it stands for an object or concept, not an action, and force it with `.labelStyle(.titleAndIcon)`:
+
+```swift
+Button { open(project) } label: {
+    Label(project.name, systemImage: "folder")
+}
+.labelStyle(.titleAndIcon)
+```
+
+In apps built with the 27 SDKs, a `LabeledContent` inside a `Menu` shows its value as the item's subtitle.
+
 ### KeyboardShortcut
 
-On macOS, shortcuts are displayed alongside menu items and in button tooltips on hover.
+On macOS, shortcuts are displayed alongside menu items. When several controls share a shortcut, SwiftUI uses the first one it finds: key window, then main window, then command groups.
 
 ```swift
 Button("Save") {
@@ -276,6 +300,7 @@ Programmatically open a window. If the target window is already open, brings it 
 
 ```swift
 struct ToolbarActions: View {
+    let message: Message
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -298,6 +323,6 @@ struct ToolbarActions: View {
 - **Set min frame sizes on content** and use `.windowResizability(.contentMinSize)` to enforce them
 - **Always provide `defaultSize`** so new windows start at a reasonable size
 - **Use `NavigationSplitView`** for sidebar navigation — not `HSplitView`
-- **Use `Inspector`** for supplementary panels — it integrates with the toolbar automatically
+- **Use `.inspector(isPresented:)`** for supplementary panels — it integrates with the toolbar automatically
 - **Define `Commands`** for all repeatable actions — users expect keyboard shortcuts on macOS
 - **Use `#if os(macOS)`** to wrap macOS-only window configuration in multiplatform projects

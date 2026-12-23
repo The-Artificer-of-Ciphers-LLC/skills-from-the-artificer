@@ -21,6 +21,8 @@ A collection of agent skills for [Claude Code](https://code.claude.com/docs/en/o
 
 Some of these originate upstream (e.g. the `swiftui-*` and `asc-*` sets); they're collected here so one install covers every machine. The Dimillian/Skills set (`swiftui-ui-patterns`, `swiftui-liquid-glass`, `swiftui-performance-audit`, `ios-debugger-agent`, …) is deliberately not vendored — install it from [upstream](https://github.com/Dimillian/Skills).
 
+The Mac and Swift skills were checked against Xcode 27.3 and Swift 6.4 in December 2026: [what changed and what could not be verified](docs/research/apple-os-27-skills-2026-12.md).
+
 `apple-on-device-ai`, `ios-accessibility` and `swiftdata` are not in this collection either. They come from [dpearson2699/swift-ios-skills](https://github.com/dpearson2699/swift-ios-skills), under the PolyForm Perimeter License 1.0.0, not MIT. Read that licence, then install them from there under the same names:
 
 ```zsh
@@ -40,24 +42,24 @@ npx skills add dpearson2699/swift-ios-skills -g \
 | [`asc-metadata-sync/`](asc-metadata-sync/) | Sync and validate App Store metadata and localizations with asc, including legacy metadata format migration. Use when updating metadata or… |
 | [`asc-notarization/`](asc-notarization/) | Archive, export, and notarize macOS apps using xcodebuild and asc. Use when you need to prepare a macOS app for distribution outside the… |
 | [`asc-ppp-pricing/`](asc-ppp-pricing/) | Set territory-specific pricing for subscriptions and in-app purchases using current asc setup, pricing summary, price import, and price… |
-| [`asc-release-flow/`](asc-release-flow/) | End-to-end release workflows for TestFlight and App Store using asc publish, builds, versions, and submit commands. Use when asked to… |
+| [`asc-release-flow/`](asc-release-flow/) | End-to-end release workflows for TestFlight and App Store using asc publish, builds, versions, and review commands. Use when asked to… |
 | [`asc-revenuecat-catalog-sync/`](asc-revenuecat-catalog-sync/) | Reconcile App Store Connect subscriptions and in-app purchases with RevenueCat products, entitlements, offerings, and packages using asc… |
-| [`asc-shots-pipeline/`](asc-shots-pipeline/) | Orchestrate iOS screenshot automation with xcodebuild/simctl for build-run, AXe for UI actions, JSON settings and plan files, Go-based… |
+| [`asc-shots-pipeline/`](asc-shots-pipeline/) | Orchestrate iOS screenshot automation with xcodebuild/simctl for build-run, AXe for UI actions, JSON settings and plan files, Koubou-based… |
 | [`asc-signing-setup/`](asc-signing-setup/) | Set up bundle IDs, capabilities, signing certificates, and provisioning profiles with the asc cli. Use when onboarding a new app or… |
 | [`asc-submission-health/`](asc-submission-health/) | Preflight App Store submissions, submit builds, and monitor review status with asc. Use when shipping or troubleshooting review submissions. |
 | [`asc-subscription-localization/`](asc-subscription-localization/) | Bulk-localize subscription and in-app purchase display names across all App Store locales using asc. Use when you want to fill in… |
 | [`asc-testflight-orchestration/`](asc-testflight-orchestration/) | Orchestrate TestFlight distribution, groups, testers, and What to Test notes using asc. Use when rolling out betas. |
-| [`asc-wall-submit/`](asc-wall-submit/) | Submit or update a Wall of Apps entry in the App-Store-Connect-CLI repository using the existing generate-and-PR flow. Use when the user… |
+| [`asc-wall-submit/`](asc-wall-submit/) | Submit a Wall of Apps entry in the App-Store-Connect-CLI repository using `asc apps wall submit`. Use when the user says "submit to wall… |
 | [`asc-workflow/`](asc-workflow/) | Define, validate, and run repo-local multi-step automations with `asc workflow` and `.asc/workflow.json`. Use when migrating from lane… |
 | [`asc-xcode-build/`](asc-xcode-build/) | Build, archive, and export iOS/macOS apps with xcodebuild before uploading to App Store Connect. Use when you need to create an IPA or PKG… |
-| [`developing-ios-apps/`](developing-ios-apps/) | Develops iOS/macOS applications with XcodeGen, SwiftUI, and SPM. Handles Apple Developer signing, notarization, and CI/CD pipelines.… |
+| [`developing-ios-apps/`](developing-ios-apps/) | Builds and ships iOS/macOS apps with XcodeGen, SwiftUI and SPM. Use for XcodeGen project.yml setup, "Library not loaded @rpath" crashes, a… |
 | [`mobile-ios-design/`](mobile-ios-design/) | Master iOS Human Interface Guidelines and SwiftUI patterns for building native iOS apps. Use when designing iOS interfaces, implementing… |
 | [`swift-concurrency/`](swift-concurrency/) | Diagnose Swift Concurrency issues, refactor callback-based code to async/await, and guide Swift 6 migration when working with tasks,… |
 | [`swift-mcp-server-generator/`](swift-mcp-server-generator/) | Generate a complete Model Context Protocol server project in Swift using the official MCP Swift SDK package. |
 | [`swift-testing-expert/`](swift-testing-expert/) | Expert guidance for Swift Testing: test structure, #expect/#require macros, traits and tags, parameterized tests, test plans, parallel… |
-| [`swiftui-expert-skill/`](swiftui-expert-skill/) | Use when writing, reviewing, or refactoring SwiftUI code for iOS or macOS, including state management, view composition, performance,… |
+| [`swiftui-expert-skill/`](swiftui-expert-skill/) | Use when writing, reviewing, or refactoring SwiftUI code for iOS or macOS, including state and `@Observable` data flow, view composition,… |
 | [`swiftui-pro/`](swiftui-pro/) | Comprehensively reviews SwiftUI code for best practices on modern APIs, maintainability, and performance. Use when reading, writing, or… |
-| [`xcodebuildmcp-cli/`](xcodebuildmcp-cli/) | Official skill for the XcodeBuildMCP CLI. Use when doing iOS/macOS/watchOS/tvOS/visionOS work (build, test, run, debug, log, UI automation). |
+| [`xcodebuildmcp-cli/`](xcodebuildmcp-cli/) | Official skill for the MobileBuildMCP CLI (named XcodeBuildMCP up to version 2.7.0). Use when doing iOS/macOS/watchOS/tvOS/visionOS work… |
 | [`test-orphan-guard/`](test-orphan-guard/) | Reaps orphaned test-runner processes left behind by agent test runs; ships a guarded test wrapper, a Stop-hook entry, and shell integration. |
 | [`no-defer/`](no-defer/) | Prevents an agent from deferring, postponing, or skipping parts of a task — every item must be completed before reporting done. |
 | [`qa-test-architect/`](qa-test-architect/) | Risk-first test planning and authoring for any codebase: risk assessment, test-case design (happy / boundary / negative / independence), then implementation in the project's own stack with a verified run. |
@@ -74,7 +76,7 @@ npx skills add dpearson2699/swift-ios-skills -g \
 | [`work-journal/`](work-journal/) | Record and recall per-branch session decisions across sessions and agent worktrees using an append-only local markdown journal. Use at the end of… |
 | [`testflight-publish/`](testflight-publish/) | Orchestrates an end-to-end TestFlight release: pre-flight checks, archive, upload to App Store Connect, waiting for build processing, distributing to… |
 | [`testflight-release-notes/`](testflight-release-notes/) | Writes tester-facing TestFlight "What to Test" notes and App Store "What's New" release notes from raw developer input such as a git log since the… |
-| [`money-boundary-judgment/`](money-boundary-judgment/) | How to cross an API that forces Double (framework parameters, chart plot values, any Double-only library) without breaking a "Decimal for money"… |
+| [`money-boundary-judgment/`](money-boundary-judgment/) | How to cross an API that forces Double (framework parameters, progress values, any Double-only library) without breaking a "Decimal for money"… |
 | [`ios-simulator-boot-health/`](ios-simulator-boot-health/) | Diagnose and handle iOS simulator boot failures ("PosterBoard status -5", no healthy simulator, a shard that ran no tests) on a shared Mac: what the failure is, safe vs unsafe `simctl` commands, and judging a test run by its log and xcresult instead of an exit status. Written for Coincert's `scripts/test-ios.sh`; adapt the UDIDs and env vars. |
 
 ## Not a skill

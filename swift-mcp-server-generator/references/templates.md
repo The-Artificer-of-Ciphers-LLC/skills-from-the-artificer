@@ -1,7 +1,8 @@
 # Swift MCP Server Templates
 
 Complete file templates for the `swift-mcp-server-generator` skill. Copy the section you need and
-rename `MyMCPServer`. All templates target swift-tools-version 6.0 and the official MCP Swift SDK.
+rename `MyMCPServer` and `my-mcp-server`. The templates use the MCP Swift SDK 1.x
+(`modelcontextprotocol/swift-sdk`), which needs Swift 6.2.3 or later and macOS 15 or later, or Linux.
 
 ## Contents
 
@@ -20,31 +21,16 @@ rename `MyMCPServer`. All templates target swift-tools-version 6.0 and the offic
 ## Package.swift Template
 
 ```swift
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
 let package = Package(
     name: "MyMCPServer",
-    platforms: [
-        .macOS(.v13),
-        .iOS(.v16),
-        .watchOS(.v9),
-        .tvOS(.v16),
-        .visionOS(.v1)
-    ],
+    platforms: [.macOS(.v15)],
     dependencies: [
-        .package(
-            url: "https://github.com/modelcontextprotocol/swift-sdk.git",
-            from: "0.10.0"
-        ),
-        .package(
-            url: "https://github.com/apple/swift-log.git",
-            from: "1.5.0"
-        ),
-        .package(
-            url: "https://github.com/swift-server/swift-service-lifecycle.git",
-            from: "2.0.0"
-        )
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "1.0.0"),
+        .package(url: "https://github.com/apple/swift-log.git", from: "1.5.0"),
+        .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.3.0"),
     ],
     targets: [
         .executableTarget(
@@ -52,95 +38,81 @@ let package = Package(
             dependencies: [
                 .product(name: "MCP", package: "swift-sdk"),
                 .product(name: "Logging", package: "swift-log"),
-                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle")
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
             ]
         ),
         .testTarget(
             name: "MyMCPServerTests",
-            dependencies: ["MyMCPServer"]
-        )
+            dependencies: [
+                "MyMCPServer",
+                .product(name: "MCP", package: "swift-sdk"),
+            ]
+        ),
     ]
 )
 ```
 
 ## main.swift Template
 
+`addTool` and the other `add...` methods are the high-level API of SDK 1.x. Code written for 0.x used
+`withMethodHandler`, which is gone: the low-level form is now `setHandler(for:_:)`.
+
 ```swift
-import MCP
+import Foundation
 import Logging
+import MCP
 import ServiceLifecycle
 
 struct MCPService: Service {
     let server: Server
-    let transport: Transport
-    
+
     func run() async throws {
-        try await server.start(transport: transport) { clientInfo, capabilities in
-            logger.info("Client connected", metadata: [
-                "name": .string(clientInfo.name),
-                "version": .string(clientInfo.version)
-            ])
+        try await server.start(transport: StdioTransport())
+        try await withTaskCancellationOrGracefulShutdownHandler {
+            // Returns when the client closes the connection or `stop()` was called.
+            try await server.waitUntilFinished()
+        } onCancelOrGracefulShutdown: {
+            Task { await server.stop() }
         }
-        
-        // Keep service running
-        try await Task.sleep(for: .days(365 * 100))
-    }
-    
-    func shutdown() async throws {
-        logger.info("Shutting down MCP server")
-        await server.stop()
     }
 }
 
-var logger = Logger(label: "com.example.mcp-server")
-logger.logLevel = .info
+// stdout carries the protocol, so every log line goes to stderr.
+let logLevel = ProcessInfo.processInfo.environment["LOG_LEVEL"].flatMap { Logger.Level($0) } ?? .info
+LoggingSystem.bootstrap { label in
+    var handler = StreamLogHandler.standardError(label: label)
+    handler.logLevel = logLevel
+    return handler
+}
 
-do {
-    let server = await createServer()
-    let transport = StdioTransport(logger: logger)
-    let service = MCPService(server: server, transport: transport)
-    
-    let serviceGroup = ServiceGroup(
+let service = ServiceGroupConfiguration.ServiceConfiguration(
+    service: MCPService(server: try await makeServer()),
+    // A client that disconnects is a normal end, not a failure.
+    successTerminationBehavior: .gracefullyShutdownGroup
+)
+let serviceGroup = ServiceGroup(
+    configuration: ServiceGroupConfiguration(
         services: [service],
-        configuration: .init(
-            gracefulShutdownSignals: [.sigterm, .sigint]
-        ),
-        logger: logger
+        gracefulShutdownSignals: [.sigterm, .sigint],
+        logger: Logger(label: "com.example.mcp-server")
     )
-    
-    try await serviceGroup.run()
-} catch {
-    logger.error("Fatal error", metadata: ["error": .string("\(error)")])
-    throw error
-}
+)
+try await serviceGroup.run()
 ```
 
 ## Server.swift Template
 
 ```swift
 import MCP
-import Logging
 
-func createServer() async -> Server {
-    let server = Server(
-        name: "MyMCPServer",
-        version: "1.0.0",
-        capabilities: .init(
-            prompts: .init(listChanged: true),
-            resources: .init(subscribe: true, listChanged: true),
-            tools: .init(listChanged: true)
-        )
-    )
-    
-    // Register tool handlers
-    await registerToolHandlers(server: server)
-    
-    // Register resource handlers
-    await registerResourceHandlers(server: server)
-    
-    // Register prompt handlers
-    await registerPromptHandlers(server: server)
-    
+/// Builds the server with every tool, resource and prompt registered.
+///
+/// Leave `capabilities` out: the SDK derives them from what is registered.
+func makeServer() async throws -> Server {
+    let server = Server(name: "my-mcp-server", version: "1.0.0")
+    await registerTools(on: server)
+    try await registerResources(on: server)
+    await registerPrompts(on: server)
     return server
 }
 ```
@@ -150,151 +122,77 @@ func createServer() async -> Server {
 ```swift
 import MCP
 
-func getToolDefinitions() -> [Tool] {
-    [
-        Tool(
-            name: "greet",
-            description: "Generate a greeting message",
-            inputSchema: .object([
-                "type": .string("object"),
-                "properties": .object([
-                    "name": .object([
-                        "type": .string("string"),
-                        "description": .string("Name to greet")
-                    ])
-                ]),
-                "required": .array([.string("name")])
-            ])
-        ),
-        Tool(
-            name: "calculate",
-            description: "Perform mathematical calculations",
-            inputSchema: .object([
-                "type": .string("object"),
-                "properties": .object([
-                    "operation": .object([
-                        "type": .string("string"),
-                        "enum": .array([
-                            .string("add"),
-                            .string("subtract"),
-                            .string("multiply"),
-                            .string("divide")
-                        ]),
-                        "description": .string("Operation to perform")
-                    ]),
-                    "a": .object([
-                        "type": .string("number"),
-                        "description": .string("First operand")
-                    ]),
-                    "b": .object([
-                        "type": .string("number"),
-                        "description": .string("Second operand")
-                    ])
-                ]),
-                "required": .array([
-                    .string("operation"),
-                    .string("a"),
-                    .string("b")
-                ])
-            ])
-        )
+let greetTool = Tool(
+    name: "greet",
+    description: "Generate a greeting message",
+    inputSchema: [
+        "type": "object",
+        "properties": [
+            "name": ["type": "string", "description": "Name to greet"]
+        ],
+        "required": ["name"],
     ]
-}
+)
+
+let calculateTool = Tool(
+    name: "calculate",
+    description: "Add, subtract, multiply or divide two numbers",
+    inputSchema: [
+        "type": "object",
+        "properties": [
+            "operation": [
+                "type": "string",
+                "enum": ["add", "subtract", "multiply", "divide"],
+                "description": "Operation to perform",
+            ],
+            "a": ["type": "number", "description": "First operand"],
+            "b": ["type": "number", "description": "Second operand"],
+        ],
+        "required": ["operation", "a", "b"],
+    ]
+)
 ```
 
 ## ToolHandlers.swift Template
 
 ```swift
 import MCP
-import Logging
 
-private let logger = Logger(label: "com.example.mcp-server.tools")
+struct GreetArguments: Decodable, Sendable {
+    let name: String
+}
 
-func registerToolHandlers(server: Server) async {
-    await server.withMethodHandler(ListTools.self) { _ in
-        logger.debug("Listing available tools")
-        return .init(tools: getToolDefinitions())
+struct CalculateArguments: Decodable, Sendable {
+    enum Operation: String, Decodable, Sendable {
+        case add, subtract, multiply, divide
     }
-    
-    await server.withMethodHandler(CallTool.self) { params in
-        logger.info("Tool called", metadata: ["name": .string(params.name)])
-        
-        switch params.name {
-        case "greet":
-            return handleGreet(params: params)
-            
-        case "calculate":
-            return handleCalculate(params: params)
-            
-        default:
-            logger.warning("Unknown tool requested", metadata: ["name": .string(params.name)])
-            return .init(
-                content: [.text("Unknown tool: \(params.name)")],
-                isError: true
-            )
-        }
+
+    let operation: Operation
+    let a: Double
+    let b: Double
+}
+
+/// Arguments that do not decode become an `isError` result, so the model can correct its call.
+func registerTools(on server: Server) async {
+    await server.addTool(greetTool, arguments: GreetArguments.self) { arguments, _ in
+        .text("Hello, \(arguments.name)! Welcome to MCP.")
+    }
+    await server.addTool(calculateTool, arguments: CalculateArguments.self) { arguments, _ in
+        calculate(arguments)
     }
 }
 
-private func handleGreet(params: CallTool.Params) -> CallTool.Result {
-    guard let name = params.arguments?["name"]?.stringValue else {
-        return .init(
-            content: [.text("Missing 'name' parameter")],
-            isError: true
-        )
+func calculate(_ arguments: CalculateArguments) -> CallTool.Result {
+    let (a, b) = (arguments.a, arguments.b)
+    switch arguments.operation {
+    case .add: return .text("\(a + b)")
+    case .subtract: return .text("\(a - b)")
+    case .multiply: return .text("\(a * b)")
+    case .divide:
+        // The tool ran and failed: return an error result. Throw `MCPError` for a wrong request.
+        guard b != 0 else { return .error("Division by zero") }
+        return .text("\(a / b)")
     }
-    
-    let greeting = "Hello, \(name)! Welcome to MCP."
-    logger.debug("Generated greeting", metadata: ["name": .string(name)])
-    
-    return .init(
-        content: [.text(greeting)],
-        isError: false
-    )
-}
-
-private func handleCalculate(params: CallTool.Params) -> CallTool.Result {
-    guard let operation = params.arguments?["operation"]?.stringValue,
-          let a = params.arguments?["a"]?.doubleValue,
-          let b = params.arguments?["b"]?.doubleValue else {
-        return .init(
-            content: [.text("Missing or invalid parameters")],
-            isError: true
-        )
-    }
-    
-    let result: Double
-    switch operation {
-    case "add":
-        result = a + b
-    case "subtract":
-        result = a - b
-    case "multiply":
-        result = a * b
-    case "divide":
-        guard b != 0 else {
-            return .init(
-                content: [.text("Division by zero")],
-                isError: true
-            )
-        }
-        result = a / b
-    default:
-        return .init(
-            content: [.text("Unknown operation: \(operation)")],
-            isError: true
-        )
-    }
-    
-    logger.debug("Calculation performed", metadata: [
-        "operation": .string(operation),
-        "result": .string("\(result)")
-    ])
-    
-    return .init(
-        content: [.text("Result: \(result)")],
-        isError: false
-    )
 }
 ```
 
@@ -303,99 +201,51 @@ private func handleCalculate(params: CallTool.Params) -> CallTool.Result {
 ```swift
 import MCP
 
-func getResourceDefinitions() -> [Resource] {
-    [
-        Resource(
-            name: "Example Data",
-            uri: "resource://data/example",
-            description: "Example resource data",
-            mimeType: "application/json"
-        ),
-        Resource(
-            name: "Configuration",
-            uri: "resource://config",
-            description: "Server configuration",
-            mimeType: "application/json"
-        )
-    ]
-}
+let configResource = Resource(
+    name: "Configuration",
+    uri: "resource://config",
+    description: "Server configuration",
+    mimeType: "application/json"
+)
+
+let noteTemplate = Resource.Template(
+    uriTemplate: "note://{id}",
+    name: "Note",
+    description: "A note by its id",
+    mimeType: "text/plain"
+)
 ```
 
 ## ResourceHandlers.swift Template
 
 ```swift
 import MCP
-import Logging
-import Foundation
 
-private let logger = Logger(label: "com.example.mcp-server.resources")
+/// Shared mutable state lives in an actor.
+actor NoteStore {
+    private var notes = ["welcome": "Notes added at runtime show up here."]
 
-actor ResourceState {
-    private var subscriptions: Set<String> = []
-    
-    func addSubscription(_ uri: String) {
-        subscriptions.insert(uri)
-    }
-    
-    func removeSubscription(_ uri: String) {
-        subscriptions.remove(uri)
-    }
-    
-    func isSubscribed(_ uri: String) -> Bool {
-        subscriptions.contains(uri)
-    }
+    func note(id: String) -> String? { notes[id] }
+    func save(_ text: String, id: String) { notes[id] = text }
 }
 
-private let state = ResourceState()
+func registerResources(on server: Server, notes: NoteStore = NoteStore()) async throws {
+    await server.addResource(configResource) { _ in
+        [
+            .text(
+                #"{"serverName": "my-mcp-server", "version": "1.0.0"}"#,
+                uri: configResource.uri,
+                mimeType: "application/json")
+        ]
+    }
 
-func registerResourceHandlers(server: Server) async {
-    await server.withMethodHandler(ListResources.self) { params in
-        logger.debug("Listing available resources")
-        return .init(resources: getResourceDefinitions(), nextCursor: nil)
-    }
-    
-    await server.withMethodHandler(ReadResource.self) { params in
-        logger.info("Reading resource", metadata: ["uri": .string(params.uri)])
-        
-        switch params.uri {
-        case "resource://data/example":
-            let jsonData = """
-            {
-                "message": "Example resource data",
-                "timestamp": "\(Date())"
-            }
-            """
-            return .init(contents: [
-                .text(jsonData, uri: params.uri, mimeType: "application/json")
-            ])
-            
-        case "resource://config":
-            let config = """
-            {
-                "serverName": "MyMCPServer",
-                "version": "1.0.0"
-            }
-            """
-            return .init(contents: [
-                .text(config, uri: params.uri, mimeType: "application/json")
-            ])
-            
-        default:
-            logger.warning("Unknown resource requested", metadata: ["uri": .string(params.uri)])
-            throw MCPError.invalidParams("Unknown resource URI: \(params.uri)")
+    try await server.addResourceTemplate(noteTemplate) { uri, variables, _ in
+        // Template variables come from the client. Before you use one in a file path, resolve
+        // the path and check that it stays inside the folder you serve.
+        guard let id = variables["id"], let text = await notes.note(id: id) else {
+            throw MCPError.resourceNotFound(uri: uri)
         }
-    }
-    
-    await server.withMethodHandler(ResourceSubscribe.self) { params in
-        logger.info("Client subscribed to resource", metadata: ["uri": .string(params.uri)])
-        await state.addSubscription(params.uri)
-        return .init()
-    }
-    
-    await server.withMethodHandler(ResourceUnsubscribe.self) { params in
-        logger.info("Client unsubscribed from resource", metadata: ["uri": .string(params.uri)])
-        await state.removeSubscription(params.uri)
-        return .init()
+        return [.text(text, uri: uri, mimeType: "text/plain")]
     }
 }
 ```
@@ -405,202 +255,155 @@ func registerResourceHandlers(server: Server) async {
 ```swift
 import MCP
 
-func getPromptDefinitions() -> [Prompt] {
-    [
-        Prompt(
-            name: "code-review",
-            description: "Generate a code review prompt",
-            arguments: [
-                .init(name: "language", description: "Programming language", required: true),
-                .init(name: "focus", description: "Review focus area", required: false)
-            ]
-        )
+let codeReviewPrompt = Prompt(
+    name: "code-review",
+    description: "Ask for a code review",
+    arguments: [
+        Prompt.Argument(name: "language", description: "Programming language", isRequired: true),
+        Prompt.Argument(name: "focus", description: "What to look at first"),
     ]
-}
+)
 ```
 
 ## PromptHandlers.swift Template
 
 ```swift
 import MCP
-import Logging
 
-private let logger = Logger(label: "com.example.mcp-server.prompts")
-
-func registerPromptHandlers(server: Server) async {
-    await server.withMethodHandler(ListPrompts.self) { params in
-        logger.debug("Listing available prompts")
-        return .init(prompts: getPromptDefinitions(), nextCursor: nil)
+/// The SDK rejects a call without the required arguments before the handler runs.
+func registerPrompts(on server: Server) async {
+    await server.addPrompt(codeReviewPrompt) { arguments, _ in
+        let language = arguments["language"] ?? ""
+        let focus = arguments["focus"] ?? "correctness"
+        return GetPrompt.Result(
+            messages: [
+                .user("Review this \(language) code. Focus on \(focus)."),
+                .assistant("Paste the code and I will review it."),
+            ],
+            description: "Code review for \(language)")
     }
-    
-    await server.withMethodHandler(GetPrompt.self) { params in
-        logger.info("Getting prompt", metadata: ["name": .string(params.name)])
-        
-        switch params.name {
-        case "code-review":
-            return handleCodeReviewPrompt(params: params)
-            
-        default:
-            logger.warning("Unknown prompt requested", metadata: ["name": .string(params.name)])
-            throw MCPError.invalidParams("Unknown prompt: \(params.name)")
-        }
-    }
-}
-
-private func handleCodeReviewPrompt(params: GetPrompt.Params) -> GetPrompt.Result {
-    guard let language = params.arguments?["language"]?.stringValue else {
-        return .init(
-            description: "Missing language parameter",
-            messages: []
-        )
-    }
-    
-    let focus = params.arguments?["focus"]?.stringValue ?? "general quality"
-    
-    let description = "Code review for \(language) with focus on \(focus)"
-    let messages: [Prompt.Message] = [
-        .user("Please review this \(language) code with focus on \(focus)."),
-        .assistant("I'll review the code focusing on \(focus). Please share the code."),
-        .user("Here's the code to review: [paste code here]")
-    ]
-    
-    logger.debug("Generated code review prompt", metadata: [
-        "language": .string(language),
-        "focus": .string(focus)
-    ])
-    
-    return .init(description: description, messages: messages)
 }
 ```
 
 ## ServerTests.swift Template
 
+The tests talk to the server through a client in the same process, so they cover the schemas and the
+argument decoding as well as the handlers.
+
 ```swift
-import XCTest
+import MCP
+import Testing
+
 @testable import MyMCPServer
 
-final class ServerTests: XCTestCase {
-    func testGreetTool() async throws {
-        let params = CallTool.Params(
-            name: "greet",
-            arguments: ["name": .string("Swift")]
-        )
-        
-        let result = handleGreet(params: params)
-        
-        XCTAssertFalse(result.isError ?? true)
-        XCTAssertEqual(result.content.count, 1)
-        
-        if case .text(let message) = result.content[0] {
-            XCTAssertTrue(message.contains("Swift"))
-        } else {
-            XCTFail("Expected text content")
+/// Runs `body` with a client connected to a fresh server in the same process.
+/// A `Server` accepts one client only, so each test makes its own.
+private func withClient(_ body: (Client) async throws -> Void) async throws {
+    let server = try await makeServer()
+    let (clientTransport, serverTransport) = InMemoryTransport.makePair()
+    // Start the server first: messages sent before it is connected are dropped.
+    try await server.start(transport: serverTransport)
+    let client = Client(name: "test-client", version: "1.0.0")
+    try await client.connect(transport: clientTransport)
+    try await body(client)
+    await client.disconnect()
+    await server.stop()
+}
+
+@Test func greets() async throws {
+    try await withClient { client in
+        let result = try await client.callTool(name: "greet", arguments: ["name": "Swift"])
+        #expect(!result.isError)
+        #expect(result.content == [.text("Hello, Swift! Welcome to MCP.")])
+    }
+}
+
+@Test(arguments: [("add", "7.0"), ("subtract", "3.0"), ("multiply", "10.0"), ("divide", "2.5")])
+func calculates(operation: String, expected: String) async throws {
+    try await withClient { client in
+        let result = try await client.callTool(
+            name: "calculate", arguments: ["operation": .string(operation), "a": 5, "b": 2])
+        #expect(result.content == [.text(expected)])
+    }
+}
+
+@Test func divisionByZeroIsAnErrorResult() {
+    #expect(calculate(CalculateArguments(operation: .divide, a: 1, b: 0)).isError)
+}
+
+@Test func wrongArgumentsAreAnErrorResult() async throws {
+    try await withClient { client in
+        let result = try await client.callTool(name: "calculate", arguments: ["operation": "modulo"])
+        #expect(result.isError)
+    }
+}
+
+@Test func readsResources() async throws {
+    try await withClient { client in
+        let config = try await client.readResource(uri: "resource://config")
+        #expect(config.contents.count == 1)
+        await #expect(throws: MCPError.self) {
+            try await client.readResource(uri: "note://missing")
         }
     }
-    
-    func testCalculateTool() async throws {
-        let params = CallTool.Params(
-            name: "calculate",
-            arguments: [
-                "operation": .string("add"),
-                "a": .number(5),
-                "b": .number(3)
-            ]
-        )
-        
-        let result = handleCalculate(params: params)
-        
-        XCTAssertFalse(result.isError ?? true)
-        XCTAssertEqual(result.content.count, 1)
-        
-        if case .text(let message) = result.content[0] {
-            XCTAssertTrue(message.contains("8"))
-        } else {
-            XCTFail("Expected text content")
+}
+
+@Test func promptNeedsItsRequiredArgument() async throws {
+    try await withClient { client in
+        let prompt = try await client.getPrompt(name: "code-review", arguments: ["language": "Swift"])
+        #expect(prompt.messages.count == 2)
+        await #expect(throws: MCPError.self) {
+            try await client.getPrompt(name: "code-review", arguments: [:])
         }
-    }
-    
-    func testDivideByZero() async throws {
-        let params = CallTool.Params(
-            name: "calculate",
-            arguments: [
-                "operation": .string("divide"),
-                "a": .number(10),
-                "b": .number(0)
-            ]
-        )
-        
-        let result = handleCalculate(params: params)
-        
-        XCTAssertTrue(result.isError ?? false)
     }
 }
 ```
 
 ## README.md Template
 
-```markdown
+````markdown
 # MyMCPServer
 
 A Model Context Protocol server built with Swift.
 
 ## Features
 
-- ✅ Tools: greet, calculate
-- ✅ Resources: example data, configuration
-- ✅ Prompts: code-review
-- ✅ Graceful shutdown with ServiceLifecycle
-- ✅ Structured logging with swift-log
-- ✅ Full test coverage
+- Tools: greet, calculate
+- Resources: configuration, notes by id
+- Prompts: code-review
+- Graceful shutdown with ServiceLifecycle
+- Structured logging with swift-log, on stderr
 
 ## Requirements
 
-- Swift 6.0+
-- macOS 13+, iOS 16+, or Linux
+- Swift 6.2.3 or later (Xcode 26.2 or later)
+- macOS 15 or later, or Linux
 
-## Installation
+## Build and run
 
-```bash
+```sh
 swift build -c release
-```
-
-## Usage
-
-Run the server:
-
-```bash
-swift run
-```
-
-Or with logging:
-
-```bash
-LOG_LEVEL=debug swift run
-```
-
-## Testing
-
-```bash
+swift run                    # speaks MCP on stdin and stdout
+LOG_LEVEL=debug swift run    # more detail on stderr
 swift test
 ```
 
-## Development
+## Project structure
 
-The server uses:
+- `Sources/MyMCPServer/main.swift` - Entry point with ServiceLifecycle
+- `Sources/MyMCPServer/Server.swift` - Registers tools, resources and prompts
+- `Sources/MyMCPServer/Tools/` - Tool definitions and handlers
+- `Sources/MyMCPServer/Resources/` - Resource definitions and handlers
+- `Sources/MyMCPServer/Prompts/` - Prompt definitions and handlers
+- `Tests/` - Tests through an in-memory client
+
+## Dependencies
+
 - [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) - MCP protocol implementation
 - [swift-log](https://github.com/apple/swift-log) - Structured logging
 - [swift-service-lifecycle](https://github.com/swift-server/swift-service-lifecycle) - Graceful shutdown
 
-## Project Structure
-
-- `Sources/MyMCPServer/main.swift` - Entry point with ServiceLifecycle
-- `Sources/MyMCPServer/Server.swift` - Server configuration
-- `Sources/MyMCPServer/Tools/` - Tool definitions and handlers
-- `Sources/MyMCPServer/Resources/` - Resource definitions and handlers
-- `Sources/MyMCPServer/Prompts/` - Prompt definitions and handlers
-- `Tests/` - Unit tests
-
 ## License
 
 MIT
-```
+````

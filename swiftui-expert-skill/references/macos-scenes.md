@@ -21,9 +21,9 @@
 | API | Availability | macOS-Only? | macOS-Specific Behavior |
 |-----|-------------|:-----------:|------------------------|
 | `WindowGroup` | macOS 11.0+ | No | Multiple window instances, tabbed interface, automatic Window menu commands |
-| `Window` | macOS 13.0+ | No | App quits when sole window closes; adds itself to Windows menu |
+| `Window` | macOS 13.0+ (also visionOS 26.0+) | No | App quits when sole window closes; adds itself to Windows menu |
 | `UtilityWindow` | macOS 15.0+ | Yes | Floating tool palette; receives `FocusedValues` from active main window |
-| `Settings` | macOS 11.0+ | Yes | Presents preferences window (Cmd+,) |
+| `Settings` | macOS 11.0+ | Yes | Presents the Settings window (Cmd+,) |
 | `MenuBarExtra` | macOS 13.0+ | Yes | Persistent icon/menu in the system menu bar |
 | `DocumentGroup` | macOS 11.0+ | No | Document-based menu bar commands (File > New/Open/Save); multiple document windows |
 
@@ -31,7 +31,7 @@
 
 ## Settings (macOS-only)
 
-Presents the app's preferences window, accessible via **Cmd+,** or the app menu. SwiftUI automatically enables the Settings menu item and manages the window lifecycle.
+Presents the app's Settings window, accessible via **Cmd+,** or the app menu. SwiftUI automatically enables the Settings menu item and manages the window lifecycle.
 
 ```swift
 Settings {
@@ -44,17 +44,17 @@ Settings {
 }
 ```
 
-Use `TabView` with `Tab` items for multi-pane preferences. Each tab's content is typically a `Form` with `@AppStorage`-backed controls.
+Use `TabView` with `Tab` items (macOS 15.0+; use `tabItem(_:)` before that) for multi-pane settings. Each tab's content is typically a `Form` with `@AppStorage`-backed controls.
 
 ### SettingsLink (macOS 14.0+)
 
-A button that opens the Settings scene. Use for in-app navigation to preferences.
+A button that opens the Settings scene.
 
 ```swift
 struct SidebarFooter: View {
     var body: some View {
         SettingsLink {
-            Label("Preferences", systemImage: "gear")
+            Label("Settings", systemImage: "gear")
         }
     }
 }
@@ -208,9 +208,9 @@ A specialized floating window for tool palettes and inspector panels. Available 
 **Key behaviors:**
 - Receives `FocusedValues` from the focused main scene (like menu bar commands)
 - Floats above main windows (default level: `.floating`)
-- Hides when the app is no longer active
-- Only becomes focused when explicitly needed (e.g., clicking the title bar)
-- Dismissible with the Escape key
+- Hides when it is no longer active
+- Only becomes focused when explicitly needed (e.g., clicking the title bar or a focusable view)
+- Dismissible with the Escape key while it is focused
 - Not minimizable by default
 - Automatically adds a show/hide item to the View menu
 
@@ -229,7 +229,8 @@ struct PhotoBrowser: App {
 }
 
 struct PhotoInfoViewer: View {
-    // Automatically updates based on whichever main window is focused
+    // Automatically updates based on whichever main window is focused.
+    // PhotoSelection is an @Observable class published with .focusedSceneValue(_:)
     @FocusedValue(PhotoSelection.self) private var selectedPhotos
 
     var body: some View {
@@ -254,13 +255,15 @@ Document-based apps with automatic file management. On macOS, provides:
 - **Multiple document windows** simultaneously
 - On iOS, shows a document browser instead
 
+> **SDK 27+:** on iOS 27 / macOS 27 / visionOS 27 and later, prefer the `Document` protocol (`ReadableDocument` / `WritableDocument`) with the closure-based `DocumentGroup` initializer — see `references/document-apps.md`. The rest of this section covers `FileDocument` and `ReferenceFileDocument`, which are soft-deprecated in SDK 27 but remain the compatible option for older deployment targets.
+
 ```swift
 DocumentGroup(newDocument: TextFile()) { config in
     ContentView(document: config.$document)
 }
 ```
 
-The document type must conform to `FileDocument` (value type) or `ReferenceFileDocument` (reference type). Key requirements:
+For deployment targets below the 27 releases, the document type must conform to `FileDocument` (value type) or `ReferenceFileDocument` (reference type). Key requirements:
 
 ```swift
 struct TextFile: FileDocument {
@@ -309,7 +312,7 @@ struct MyApp: App {
 
 ## Best Practices
 
-- **Use `Settings`** for preferences — prefer this over a custom preferences window
+- **Use `Settings`** for app settings — prefer this over a custom window
 - **Use `MenuBarExtra`** for menu bar items — prefer this over managing AppKit's `NSStatusItem` directly
 - **Use `WindowGroup`** as the primary scene — reserve `Window` for supplementary singletons
 - **Use `UtilityWindow`** for inspectors/palettes — it handles floating, focus, and visibility automatically

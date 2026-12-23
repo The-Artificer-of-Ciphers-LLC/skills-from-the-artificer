@@ -7,6 +7,18 @@ description: Sync and validate App Store metadata and localizations with asc, in
 
 Use this skill to keep local metadata in sync with App Store Connect.
 
+## Canonical JSON workflow
+For new setups, prefer `asc metadata`. It keeps app-info and version fields as JSON under one directory, checks limits, and shows a plan before it writes:
+
+```bash
+asc metadata pull --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata"
+asc metadata validate --dir "./metadata" --output table
+asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata" --dry-run --output table
+asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata"
+```
+
+Run it once per platform: each platform has its own App Store version. Use the `.strings` commands below when the project already keeps `.strings` files.
+
 ## Two Types of Localizations
 
 ### 1. Version Localizations (per-release)
@@ -28,7 +40,7 @@ Fields: `name`, `subtitle`, `privacyPolicyUrl`, `privacyChoicesUrl`, `privacyPol
 
 ```bash
 # First, find the app info ID
-asc app-infos list --app "APP_ID"
+asc apps info list --app "APP_ID"
 
 # List app info localizations
 asc localizations list --app "APP_ID" --type app-info --app-info "APP_INFO_ID"
@@ -43,20 +55,19 @@ asc localizations upload --app "APP_ID" --type app-info --app-info "APP_INFO_ID"
 
 ### Export current state
 ```bash
-asc migrate export --app "APP_ID" --output "./metadata"
+asc migrate export --app "APP_ID" --version-id "VERSION_ID" --output-dir "./fastlane"
 ```
 
 ### Validate local files
 ```bash
-# Use --help to discover flags for your metadata directory
-asc migrate validate --help
+asc migrate validate --fastlane-dir "./fastlane"
 ```
-This checks character limits and required fields.
+This checks character limits and required fields. Read the report: it can exit 0 with `"valid": false`.
 
 ### Import updates
 ```bash
-# Use --help to discover flags for your metadata directory
-asc migrate import --help
+asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir "./fastlane" --dry-run
+asc migrate import --app "APP_ID" --version-id "VERSION_ID" --fastlane-dir "./fastlane" --confirm
 ```
 
 ## Quick Field Updates
@@ -64,16 +75,16 @@ asc migrate import --help
 ### Version-specific fields
 ```bash
 # What's New
-asc app-info set --app "APP_ID" --locale "en-US" --whats-new "Bug fixes and improvements"
+asc apps info edit --app "APP_ID" --version-id "VERSION_ID" --locale "en-US" --whats-new "Bug fixes and improvements"
 
 # Description
-asc app-info set --app "APP_ID" --locale "en-US" --description "Your app description here"
+asc apps info edit --app "APP_ID" --version-id "VERSION_ID" --locale "en-US" --description "Your app description here"
 
 # Keywords
-asc app-info set --app "APP_ID" --locale "en-US" --keywords "keyword1,keyword2,keyword3"
+asc apps info edit --app "APP_ID" --version-id "VERSION_ID" --locale "en-US" --keywords "keyword1,keyword2,keyword3"
 
 # Support URL
-asc app-info set --app "APP_ID" --locale "en-US" --support-url "https://support.example.com"
+asc apps info edit --app "APP_ID" --version-id "VERSION_ID" --locale "en-US" --support-url "https://support.example.com"
 ```
 
 ### Version metadata
@@ -87,7 +98,7 @@ asc versions update --version-id "VERSION_ID" --release-type AFTER_APPROVAL
 
 ### TestFlight notes
 ```bash
-asc build-localizations create --build "BUILD_ID" --locale "en-US" --whats-new "TestFlight notes here"
+asc builds test-notes create --build-id "BUILD_ID" --locale "en-US" --whats-new "TestFlight notes here"
 ```
 
 ## .strings File Format
@@ -121,6 +132,7 @@ asc localizations download --version "VERSION_ID" --path "./localizations"
 
 3. Upload all at once:
 ```bash
+asc localizations upload --version "VERSION_ID" --path "./localizations" --dry-run
 asc localizations upload --version "VERSION_ID" --path "./localizations"
 ```
 
@@ -140,10 +152,12 @@ asc localizations list --version "VERSION_ID" --output table
 | What's New | 4000 |
 | Promotional Text | 170 |
 
-Use `asc migrate validate` to check limits before upload.
+**Keywords:** Apple's reference gives the limit as 100 bytes, while `asc` counts characters. In non-Latin scripts one character takes 2 to 4 bytes, so keep the byte count under 100 when a keyword list is refused.
+
+Use `asc metadata validate` (or `asc migrate validate` for fastlane trees) to check limits before upload.
 
 ## Notes
 - Version localizations and app info localizations are different; use the right command and `--type` flag.
-- `asc migrate validate` enforces character limits before upload.
+- `whatsNew` is not accepted on the first version of an app and is required on every later one.
 - Use `asc localizations list` to confirm available locales and IDs.
 - Privacy Policy URL is in app info localizations, not version localizations.

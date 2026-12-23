@@ -9,7 +9,7 @@
 - [Known issue handling](#known-issue-handling)
 - [Readability upgrade](#readability-upgrade)
 - [XCTest mapping quick examples](#xctest-mapping-quick-examples)
-- [Do / Don't](#do-dont)
+- [Do / Don't](#do--dont)
 
 ## When to use this reference
 
@@ -146,11 +146,14 @@ let user = try #require(user)
 
 // XCTFail("Unreachable")
 Issue.record("Unreachable")
+
+// Not a failure, but worth seeing in the report (Swift 6.3+)
+Issue.record("Slow path taken", severity: .warning)
 ```
 
 ## Do / Don't
 
 - Do use `#require` when later checks depend on a value.
 - Do keep `withKnownIssue` scopes narrow.
-- Don't use XCTest assertions in Swift Testing tests.
+- Don't use XCTest assertions in Swift Testing tests. Before Swift 6.4 they are ignored there.
 - Don't hide prerequisite failures inside later optional chaining.

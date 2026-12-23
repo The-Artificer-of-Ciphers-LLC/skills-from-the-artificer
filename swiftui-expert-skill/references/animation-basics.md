@@ -12,6 +12,7 @@ Core animation concepts, implicit vs explicit animations, timing curves, and per
 - [Animation Performance](#animation-performance)
 - [Disabling Animations](#disabling-animations)
 - [Debugging](#debugging)
+- [Quick Reference](#quick-reference)
 
 ---
 
@@ -22,7 +23,7 @@ State changes trigger view updates. SwiftUI provides mechanisms to animate these
 **Animation Process:**
 1. State change triggers view tree re-evaluation
 2. SwiftUI compares new tree to current render tree
-3. Animatable properties are identified and interpolated (~60 fps)
+3. Animatable properties are identified and interpolated on each display frame (60 or 120 Hz)
 
 **Key Characteristics:**
 - Animations are additive and cancelable
@@ -123,7 +124,7 @@ Rectangle()
 |-------|----------|
 | `.spring` | Interactive elements, most UI |
 | `.easeInOut` | Appearance changes |
-| `.bouncy` | Playful feedback (iOS 17+) |
+| `.smooth`, `.snappy`, `.bouncy` | Springs with no, little, or more bounce (Xcode 15+, back-deploy to iOS 13) |
 | `.linear` | Progress indicators only |
 
 ### Modifiers
@@ -219,6 +220,8 @@ VStack {
 }
 ```
 
+On iOS 18+, `onScrollGeometryChange(for:of:action:)` with a Boolean transform is simpler than a preference key.
+
 ---
 
 ## Disabling Animations
@@ -228,7 +231,8 @@ VStack {
 Text("Count: \(count)")
     .transaction { $0.animation = nil }
 
-// GOOD - disable from parent context
+// GOOD - stop `.animation` modifiers inside DataView from adding animations.
+// An animation from `withAnimation` still applies; set `animation = nil` to remove it.
 DataView()
     .transaction { $0.disablesAnimations = true }
 
@@ -252,7 +256,7 @@ Text("Count: \(count)")
 // Debug modifier to log values
 struct AnimationDebugModifier: ViewModifier, Animatable {
     var value: Double
-    var animatableData: Double {
+    nonisolated var animatableData: Double {  // Swift 6: ViewModifier is @MainActor
         get { value }
         set {
             value = newValue

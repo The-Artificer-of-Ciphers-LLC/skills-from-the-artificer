@@ -22,11 +22,12 @@ Prefer Swift Testing over XCTest for all new unit tests.
 ### Core Patterns
 
 - `@Test("description")` — declare tests with display names
-- `@Test(.tags(.networking), .timeLimit(.seconds(30)))` — combine traits
+- `@Test(.tags(.networking), .timeLimit(.minutes(1)))` — combine traits; one minute is the shortest limit
 - `#expect(value == expected)` — records failure, continues
 - `try #require(optionalValue)` — records failure AND stops test (like XCTUnwrap)
 - `@Suite("Name")` with `init()` — setup before each test
-- `.serialized` — for tests sharing mutable state
+- `.serialized` — only for tests that share something you cannot split, such as the app under UI test
+- `try Test.cancel("reason")` — skip from inside a test (Swift 6.3), instead of `throw XCTSkip`
 
 ### Parameterized Tests
 
@@ -54,13 +55,34 @@ await confirmation("Received notification", expectedCount: 1) { confirm in
 
 ## XCTest — When to Still Use
 
-1. **UI tests** — Swift Testing does not support UI testing yet
+1. **UI tests with Xcode 27.2 or older** — from Xcode 27.3, Swift Testing works with `import XCUIAutomation`
 2. **Performance tests** — `measure { }` blocks
 3. **Existing test suites** — Migration is incremental
+
+Do not mix the two in one test. Swift 6.4 reports an `XCTAssert` failure inside a @Test (as a warning or a failure, depending on the interoperability setting); older toolchains drop it silently.
+
+### UI Test with Swift Testing (Xcode 27.3)
+
+```swift
+import Testing
+import XCUIAutomation
+
+@MainActor @Suite(.serialized)
+struct LoginUITests {
+    let app = XCUIApplication()
+    init() { app.launch() }
+
+    @Test func `Sign in shows home`() {
+        let home = LoginPage(app: app).login(email: "user@example.com", password: "secret")
+        #expect(home.title.waitForExistence(timeout: 5))
+    }
+}
+```
 
 ### UI Testing with Page Objects
 
 ```swift
+@MainActor
 struct LoginPage {
     let app: XCUIApplication
     var emailField: XCUIElement { app.textFields["Email"] }
@@ -126,3 +148,4 @@ Inject dependencies, never hardcode:
 - [ ] No shared mutable state between tests
 - [ ] Snapshot tests cover Dark Mode and large text
 - [ ] UI tests use page object pattern
+- [ ] Key screens run `performAccessibilityAudit()`

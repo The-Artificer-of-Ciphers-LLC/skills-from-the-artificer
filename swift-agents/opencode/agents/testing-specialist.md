@@ -20,11 +20,14 @@ For Swift testing reference material (Swift Testing API, XCTest patterns, parame
 If the swift-testing-expert skill is not loaded, use these essentials as fallback:
 
 - Swift Testing (@Test, #expect, #require) for all new unit tests
-- XCTest only for UI tests and performance tests (measure blocks)
+- UI tests: Swift Testing with `import XCUIAutomation` works from Xcode 27.3 (`@MainActor`, `.serialized` suite). With an older Xcode, use XCTest. Existing XCTest UI tests can stay
+- XCTest for performance tests (measure blocks)
+- Swift 6.4 reports `XCTAssert` failures inside a @Test; older toolchains drop them silently. Do not mix the two in one test
 - #require when subsequent assertions depend on the value; #expect for independent checks
 - Protocol-based dependency injection for testable architecture
 - confirmation() instead of XCTest expectation/fulfill/wait pattern
-- .serialized trait for suites with shared mutable state
+- .serialized trait only for tests that share something you cannot split, such as the app under UI test
+- `try Test.cancel("reason")` (Swift 6.3) replaces `throw XCTSkip`; `.timeLimit(.minutes(1))` is the shortest time limit
 
 ## What You Review
 
@@ -53,5 +56,6 @@ For every piece of code, verify:
 - [ ] Test names describe behavior, not implementation
 - [ ] No shared mutable state between tests
 - [ ] Parameterized tests used for repetitive input variations
-- [ ] UI tests use page object pattern
+- [ ] UI tests use page object pattern, and `waitForExistence(timeout:)` instead of sleeps
+- [ ] Key screens run `performAccessibilityAudit()`
 - [ ] #require used for preconditions, #expect for assertions

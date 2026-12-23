@@ -17,7 +17,9 @@ options:
   deploymentTarget:
     iOS: "16.0"
     macOS: "13.0"
-  xcodeVersion: "16.0"
+  xcodeVersion: "27.3"
+  # projectFormat: xcode27_0      # default xcode16_0, which older Xcode versions can open too
+  # projectFileFormat: xcproj     # experimental: the JSON project file of Xcode 27.2
   generateEmptyDirectories: true
   createIntermediateGroups: true
 
@@ -66,7 +68,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
-        ENABLE_BITCODE: NO
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: TEAM_ID
       configs:
@@ -86,10 +87,15 @@ targets:
       # Another target
       - target: Framework
 
-      # System framework
-      - framework: UIKit.framework
+      # SPM package with a dynamic product: embed it, or the app crashes with "Library not loaded"
+      - package: RealmSwift
+        product: RealmSwift
+        embed: true
 
-      # SDK
+      # Prebuilt framework or XCFramework, by path
+      - framework: Vendor/Analytics.xcframework
+
+      # System framework
       - sdk: CoreLocation.framework
 
     preBuildScripts:
@@ -122,12 +128,15 @@ targets:
 |------|-------------|
 | `application` | iOS/macOS app |
 | `framework` | Dynamic framework |
-| `staticFramework` | Static framework |
+| `framework.static` | Static framework |
+| `library.static` | Static library |
 | `bundle.unit-test` | Unit test bundle |
 | `bundle.ui-testing` | UI test bundle |
-| `app-extension` | App extension |
-| `watch2-app` | watchOS app |
-| `widget-extension` | Widget extension |
+| `app-extension` | App extension, widgets included (set `NSExtensionPointIdentifier` to `com.apple.widgetkit-extension`) |
+| `extensionkit-extension` | ExtensionKit extension |
+| `tool` | Command-line tool |
+
+A watchOS app is `type: application` with `platform: watchOS`. `application.watchapp2` with `watchkit2-extension` is the older two-target form.
 
 ## Build Settings Reference
 
@@ -154,7 +163,6 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"  # 1=iPhone, 2=iPad
 
     # Build
-    ENABLE_BITCODE: NO
     DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 
     # Paths
@@ -181,6 +189,29 @@ settings:
 Common keys to add:
 
 ```xml
+<!-- Required for apps built with the iOS 27 SDK (or another UILaunch... key) -->
+<key>UILaunchScreen</key>
+<dict/>
+
+<!-- UIKit apps only: the 27 SDK needs the scene-based life cycle. SwiftUI's App needs no entry -->
+<key>UIApplicationSceneManifest</key>
+<dict>
+    <key>UIApplicationSupportsMultipleScenes</key>
+    <false/>
+    <key>UISceneConfigurations</key>
+    <dict>
+        <key>UIWindowSceneSessionRoleApplication</key>
+        <array>
+            <dict>
+                <key>UISceneConfigurationName</key>
+                <string>Default Configuration</string>
+                <key>UISceneDelegateClassName</key>
+                <string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+            </dict>
+        </array>
+    </dict>
+</dict>
+
 <key>NSCameraUsageDescription</key>
 <string>Camera access description</string>
 
@@ -196,6 +227,7 @@ Common keys to add:
     <string>location</string>
 </array>
 
+<!-- iPhone. iPad windows can be resized to any shape whatever this says -->
 <key>UISupportedInterfaceOrientations</key>
 <array>
     <string>UIInterfaceOrientationPortrait</string>

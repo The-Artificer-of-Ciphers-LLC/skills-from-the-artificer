@@ -41,36 +41,48 @@ LineMark(
 
 ### Custom Audio Graphs
 
-For advanced accessibility, conform your chart view to `AXChartDescriptorRepresentable` and implement `makeChartDescriptor()`. Attach it with `.accessibilityChartDescriptor(self)`.
+Swift Charts builds an audio graph for you. Supply your own when you need a custom title, summary, or value wording, or when the chart is drawn without Swift Charts. Put `makeChartDescriptor()` in a small type that conforms to `AXChartDescriptorRepresentable`, and attach it with `.accessibilityChartDescriptor(_:)`. A separate type avoids actor-isolation errors in Swift 6, because a `View` is `@MainActor` and the protocol is not. If the data changes, also implement `updateChartDescriptor(_:)`.
+
+There is no date axis type. The x-axis is an `AXNumericDataAxisDescriptor` or an `AXCategoricalDataAxisDescriptor`, so convert dates to numbers and format them in the description closure:
 
 ```swift
-struct StepsChart: View, AXChartDescriptorRepresentable {
-    let steps: [DailySteps]
+struct StepsChart: View {
+    let steps: [DailySteps]  // sorted by date
 
     var body: some View {
         Chart(steps) { day in
             LineMark(x: .value("Date", day.date), y: .value("Steps", day.count))
         }
-        .accessibilityChartDescriptor(self)
+        .accessibilityChartDescriptor(StepsChartDescriptor(steps: steps))
     }
+}
+
+struct StepsChartDescriptor: AXChartDescriptorRepresentable {
+    let steps: [DailySteps]
 
     func makeChartDescriptor() -> AXChartDescriptor {
-        guard let first = steps.first, let last = steps.last else {
-            return AXChartDescriptor(title: "Daily Step Count", summary: nil,
-                xAxis: AXNumericDataAxisDescriptor(title: "Date", range: 0...1, gridlinePositions: []) { "\($0)" },
-                yAxis: AXNumericDataAxisDescriptor(title: "Steps", range: 0...1, gridlinePositions: []) { "\($0)" },
-                additionalAxes: [], series: [])
+        let days = steps.map(\.date.timeIntervalSinceReferenceDate)
+        let maxCount = Double(steps.map(\.count).max() ?? 0)
+
+        let xAxis = AXNumericDataAxisDescriptor(
+            title: "Date",
+            range: (days.first ?? 0)...(days.last ?? 0),
+            gridlinePositions: []
+        ) { value in
+            Date(timeIntervalSinceReferenceDate: value)
+                .formatted(date: .abbreviated, time: .omitted)
         }
-        let xAxis = AXDateDataAxisDescriptor(
-            title: "Date", range: first.date...last.date, gridlinePositions: [])
         let yAxis = AXNumericDataAxisDescriptor(
-            title: "Steps", range: 0...Double(steps.map(\.count).max() ?? 0),
-            gridlinePositions: []) { "\(Int($0)) steps" }
+            title: "Steps", range: 0...maxCount, gridlinePositions: []
+        ) { "\(Int($0)) steps" }
         let series = AXDataSeriesDescriptor(
             name: "Daily Steps", isContinuous: true,
-            dataPoints: steps.map { .init(x: $0.date, y: Double($0.count)) })
-        return AXChartDescriptor(title: "Daily Step Count", summary: nil,
-            xAxis: xAxis, yAxis: yAxis, additionalAxes: [], series: [series])
+            dataPoints: zip(days, steps).map { AXDataPoint(x: $0, y: Double($1.count)) }
+        )
+        return AXChartDescriptor(
+            title: "Daily Step Count", summary: nil,
+            xAxis: xAxis, yAxis: yAxis, additionalAxes: [], series: [series]
+        )
     }
 }
 ```
@@ -90,23 +102,41 @@ Chart(weeklyRevenue) { week in
 .chartXVisibleDomain(length: 8)
 .chartXSelection(range: $selectedRange)
 .chartXAxis {
-    AxisMarks(values: .stride(by: 1)) {
+    AxisMarks(values: .stride(by: 1)) { value in
         AxisGridLine()
-        AxisValueLabel { Text("W\($0.as(Int.self) ?? 0)") }
+        AxisValueLabel {
+            if let week = value.as(Int.self) {
+                Text("W\(week)")
+            }
+        }
     }
 }
 ```
 
 ## Fallback Strategies
 
-Gate advanced APIs with `#available` and provide a fallback chart without the gated features. Because chart modifiers like `.chartXSelection` change the return type, you must duplicate the entire `Chart` — you cannot conditionally apply the modifier:
+Gate advanced APIs with `#available` and provide a fallback without the gated features. You do not need to duplicate the chart for a gated modifier: put the check in a `ViewModifier`. For gated marks, branch inside a `@ChartContentBuilder` function.
+
+```swift
+struct WeekSelection: ViewModifier {
+    @Binding var range: ClosedRange<Int>?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17, macOS 14, *) {
+            content.chartXSelection(range: $range)
+        } else {
+            content
+        }
+    }
+}
+```
 
 ### Version Breakdown
 
 - iOS 16+: `Chart`, custom axes, scales, `BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RectangleMark`, `RuleMark`, `ChartProxy`, `chartOverlay`, `chartBackground`
 - iOS 17+: `SectorMark`, `chartXSelection`, `chartYSelection`, `chartAngleSelection`, `chartScrollableAxes`, visible-domain scrolling APIs, `chartGesture`
 - iOS 18+: `AreaPlot`, `BarPlot`, `LinePlot`, `PointPlot`, `RectanglePlot`, `RulePlot`, `SectorPlot`, function plotting
-- iOS 26+: `Chart3D`, `SurfacePlot`, Z-axis marks, 3D camera and pose APIs
+- iOS 26+: `Chart3D`, `SurfacePlot`, Z-axis marks, 3D camera and pose APIs (not on tvOS or watchOS)
 
 ## WWDC Sessions
 

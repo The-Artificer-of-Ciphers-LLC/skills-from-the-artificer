@@ -36,8 +36,8 @@ reproduction: [exact steps]
 
 | Exception | Meaning | Common causes |
 |-----------|---------|---------------|
-| `EXC_BREAKPOINT (SIGTRAP)` | Swift runtime trap or assertion | Force unwraps, failed preconditions, array out-of-bounds, persistence-framework predicate failures, continuation misuse |
-| `EXC_BAD_ACCESS (SIGSEGV/SIGBUS)` | Invalid memory access | Data races, use-after-free, actor-isolation violations, unsafe pointers |
+| `EXC_BREAKPOINT (SIGTRAP)` | Swift runtime trap or assertion | Force unwraps, failed preconditions, array out-of-bounds, persistence-framework predicate failures, continuation misuse, a closure that ran off its declared actor (see below) |
+| `EXC_BAD_ACCESS (SIGSEGV/SIGBUS)` | Invalid memory access | Data races, use-after-free, unsafe pointers |
 | `EXC_CRASH (SIGABRT)` | Deliberate abort | `fatalError()`, uncaught Objective-C exceptions, framework validation failures |
 
 ## Common crash classes
@@ -46,7 +46,9 @@ reproduction: [exact steps]
 
 **Threading / isolation crashes.** Symptom: non-deterministic `EXC_BAD_ACCESS` in a persistence or data stack. Typical cause: a context or model object used off its owning actor, or model objects passed across actors. Fix: restore the isolation, and pass identifiers instead of model objects.
 
-**Launch crashes.** Symptom: crash before any UI. Typical cause: something synchronous in app initialization (schema setup, migration, config parsing, force-unwrapped resources). Check what runs synchronously at launch.
+**Isolation checks (Swift 6 language mode).** Symptom: `EXC_BREAKPOINT` with `_dispatch_assert_queue_fail` or `swift_task_isCurrentExecutor` on top, on a background thread, often inside a framework callback. Typical cause: a closure written in `@MainActor` code is inferred to be main-actor isolated, and the framework calls it on its own queue. The check turns a silent race into a trap, so the fix is to mark the closure `@Sendable` (or the function `nonisolated`) and hop to the actor inside it. Do not go back to Swift 5 mode.
+
+**Launch crashes.** Symptom: crash before any UI. Typical cause: something synchronous in app initialization (schema setup, migration, config parsing, force-unwrapped resources). Check what runs synchronously at launch. If the crash started with a new Xcode and no code change, compare the SDK: an app built with the iOS, iPadOS, tvOS, visionOS or Mac Catalyst 27 SDK that has not adopted the scene-based life cycle fails to launch.
 
 **Hangs during heavy work.** Symptom: freeze during import or processing. Typical cause: heavy synchronous work on the main thread or main actor, or an unhandled error path. Check whether the work is truly off the main actor, and whether errors are handled.
 
@@ -60,8 +62,10 @@ reproduction: [exact steps]
   git diff <last-known-good>..HEAD -- <crashing-file>
   ```
 - Search the codebase for the same pattern; if one site crashes, siblings may too.
-- For hangs and slow paths, profile (Instruments Time Profiler / Hangs, or signposts) instead of guessing.
-- Pull crash and hang reports from your telemetry or MetricKit/Xcode Organizer, if available.
+- For hangs and slow paths, profile (Instruments Time Profiler / Hangs, or signposts) instead of guessing. With Xcode 27.3, `xctrace triage` writes a report of every hang in a recorded trace, and `xctrace show --object-graph` prints the SwiftUI cause-and-effect graph or the Swift task forest as text.
+- For a stuck `await`, pause in the debugger and run `language swift task tree` in LLDB (Xcode 27): it prints every Swift task it knows about.
+- For a suspected data race, run the reproduction with Thread Sanitizer (`-enableThreadSanitizer YES`). It works in Simulator and for macOS apps, not on an iOS device.
+- Pull crash and hang reports from your telemetry or MetricKit/Xcode Organizer, if available. On OS 27, MetricKit delivers them through `MetricManager`; older systems use `MXMetricManager`.
 
 ## Fix comment pattern
 

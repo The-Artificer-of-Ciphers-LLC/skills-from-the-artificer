@@ -1,13 +1,14 @@
 # SwiftUI Advanced Animations
 
-Transactions, phase animations (iOS 17+), keyframe animations (iOS 17+), completion handlers (iOS 17+), and `@Animatable` macro (iOS 26+).
+Transactions, phase animations (iOS 17+), keyframe animations (iOS 17+), completion handlers (iOS 17+), and `@Animatable` macro (Xcode 26+).
 
 ## Table of Contents
 - [Transactions](#transactions)
 - [Phase Animations (iOS 17+)](#phase-animations-ios-17)
 - [Keyframe Animations (iOS 17+)](#keyframe-animations-ios-17)
 - [Animation Completion Handlers (iOS 17+)](#animation-completion-handlers-ios-17)
-- [@Animatable Macro (iOS 26+)](#animatable-macro-ios-26)
+- [@Animatable Macro (Xcode 26+)](#animatable-macro-xcode-26)
+- [Quick Reference](#quick-reference)
 
 ---
 
@@ -22,7 +23,7 @@ The underlying mechanism for all animations in SwiftUI.
 withAnimation(.default) { flag.toggle() }
 
 // Equivalent explicit transaction
-var transaction = Transaction(animation: .default)
+let transaction = Transaction(animation: .default)
 withTransaction(transaction) { flag.toggle() }
 ```
 
@@ -36,7 +37,7 @@ Rectangle()
     }
 ```
 
-**Note:** This behaves like the deprecated `.animation(_:)` without value parameter - it animates on every state change.
+**Note:** This behaves like the deprecated `.animation(_:)` without value parameter - it animates on every state change. On iOS 17+, use `.transaction(value:_:)` to limit it to one value, and apply either form to leaf views rather than containers.
 
 ### Animation Precedence
 
@@ -52,7 +53,7 @@ Button("Tap") {
 ### Disabling Animations
 
 ```swift
-// Prevent implicit animations from overriding
+// Prevent `.animation` modifiers further down from adding or replacing an animation
 .transaction { t in
     t.disablesAnimations = true
 }
@@ -63,7 +64,7 @@ Button("Tap") {
 
 ### Custom Transaction Keys (iOS 17+)
 
-Pass metadata through transactions.
+Pass metadata through transactions. With Xcode 16 or later, `@Entry var changeSource: String = "unknown"` in the `Transaction` extension replaces the key type and accessors below.
 
 ```swift
 struct ChangeSourceKey: TransactionKey {
@@ -310,22 +311,22 @@ Circle()
         }
     }
 
-// BAD - completion only fires ONCE (no value parameter)
+// BAD - runs for every transaction that reaches the view, not only for bounceCount
 Circle()
     .scaleEffect(bounceCount % 2 == 0 ? 1.0 : 1.2)
     .animation(.spring, value: bounceCount)
     .transaction { transaction in  // No value!
         transaction.addAnimationCompletion {
-            completionCount += 1  // Only fires once, ever
+            completionCount += 1  // Count does not match the bounces
         }
     }
 ```
 
 ---
 
-## @Animatable Macro (iOS 26+)
+## @Animatable Macro (Xcode 26+)
 
-The `@Animatable` macro auto-synthesizes `animatableData` from all animatable stored properties, eliminating verbose manual conformance. Use `@AnimatableIgnored` to exclude properties that should not animate.
+The macro needs Xcode 26 or later to build, but the code runs on iOS 13+ and the aligned releases, so it needs no `#available` check. The `@Animatable` macro auto-synthesizes `animatableData` from all animatable stored properties, eliminating verbose manual conformance. Use `@AnimatableIgnored` to exclude properties that should not animate.
 
 ### Before (Manual)
 
@@ -361,11 +362,39 @@ struct Wedge: Shape {
 ```
 
 ### When to Use
-- **Prefer `@Animatable`** for any custom `Shape`, `AnimatableModifier`, or type conforming to `Animatable` with multiple properties
+- **Prefer `@Animatable`** for any custom `Shape` or type conforming to `Animatable` with multiple properties
+- **Conform `ViewModifier` types to `Animatable` directly** — not `AnimatableModifier` (soft-deprecated)
 - **Use `@AnimatableIgnored`** for properties that control behavior but should not interpolate (e.g., directions, flags, identifiers)
-- The macro works with any type conforming to `Animatable`, not just `Shape`
+- The macro works on any struct, class, or enum with properties, not just `Shape`; it adds the `Animatable` conformance if the type lacks it
+- Every included property must be `VectorArithmetic` or `Animatable`; for others the compiler asks for `@AnimatableIgnored`
+- Computed properties are not included
 
 > Source: "What's new in SwiftUI" (WWDC25, session 256)
+
+### When to Implement `animatableData` Manually
+
+Reach for an explicit `animatableData` (instead of the macro) when the interpolated value needs custom logic that doesn't map 1:1 to a stored property — normalization, clamping, or driving a derived value. For a deployment target of iOS 26+, use `AnimatableValues`; for earlier targets, use `AnimatablePair`.
+
+```swift
+// iOS 26+: keep phase in 0..<2π and clamp amplitude during interpolation
+struct WaveShape: Shape {
+    var amplitude: CGFloat
+    var phase: CGFloat
+    var maxAmplitude: CGFloat
+
+    var animatableData: AnimatableValues<CGFloat, CGFloat> {
+        get { AnimatableValues(amplitude, phase) }
+        set {
+            amplitude = min(max(newValue.value.0, 0), maxAmplitude)
+            phase = newValue.value.1.truncatingRemainder(dividingBy: 2 * .pi)
+        }
+    }
+
+    func path(in rect: CGRect) -> Path { /* ... */ }
+}
+```
+
+On earlier deployment targets, the same logic uses `AnimatablePair` with `newValue.first` / `newValue.second`.
 
 ---
 
@@ -393,11 +422,11 @@ struct Wedge: Shape {
 - Prefer over manual DispatchQueue timing
 
 ### Completion Handlers (iOS 17+)
-- Use `withAnimation(.animation) { } completion: { }` for one-shot completion handlers
+- Use `withAnimation(.spring) { } completion: { }` for one-shot completion handlers
 - Use `.transaction(value:)` for handlers that should refire on every value change
-- Without `value:` parameter, completion only fires once
+- Without the `value:` parameter, the closure runs for unrelated transactions too
 
-### @Animatable Macro (iOS 26+)
+### @Animatable Macro (Xcode 26+)
 - Use `@Animatable` to auto-synthesize `animatableData` from stored properties
 - Use `@AnimatableIgnored` to exclude non-animatable properties
 - Replaces verbose manual `animatableData` getters/setters

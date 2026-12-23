@@ -1,6 +1,6 @@
 ---
 name: asc-shots-pipeline
-description: Orchestrate iOS screenshot automation with xcodebuild/simctl for build-run, AXe for UI actions, JSON settings and plan files, Go-based framing (`asc screenshots frame`), and screenshot upload (`asc screenshots upload`). Use when users ask for automated screenshot capture, AXe-driven simulator flows, frame composition, or screenshot-to-upload pipelines.
+description: Orchestrate iOS screenshot automation with xcodebuild/simctl for build-run, AXe for UI actions, JSON settings and plan files, Koubou-based framing (`asc screenshots frame`), and screenshot upload (`asc screenshots upload`). Use when users ask for automated screenshot capture, AXe-driven simulator flows, frame composition, or screenshot-to-upload pipelines.
 ---
 
 # asc screenshots pipeline (xcodebuild -> AXe -> frame -> asc)
@@ -11,8 +11,8 @@ Use this skill for agent-driven screenshot workflows where the app is built and 
 - Implemented now: build/run, AXe plan capture, frame composition, and upload.
 - Device discovery is built-in via `asc screenshots list-frame-devices`.
 - Local screenshot automation commands are experimental in asc cli.
-- Framing is pinned to Koubou `0.13.0` for deterministic output.
-- Feedback/issues: https://github.com/rudrankriyam/App-Store-Connect-CLI/issues/new/choose
+- Framing is pinned to Koubou `0.21.0` in asc 7.21.5. `0.20.0` still works for every frame except iPhone Duo. Other asc releases pin other versions; the error message names the one it wants.
+- Feedback/issues: https://github.com/rorkai/App-Store-Connect-CLI/issues/new/choose
 
 ## Defaults
 - Settings file: `.asc/shots.settings.json`
@@ -29,14 +29,15 @@ Use this skill for agent-driven screenshot workflows where the app is built and 
 - Ensure screenshot files exist before upload.
 - Use explicit long flags (`--app`, `--output`, `--version-localization`, etc.).
 - Treat screenshot-local automation as experimental and call it out in user-facing handoff notes.
-- If framing fails with a version error, re-install pinned Koubou: `pip install koubou==0.13.0`.
+- If framing fails with a version error, re-install the pinned Koubou: `pip install -U koubou==0.21.0`, then `kou setup-frames`.
+- Upload to the size class that the framed image has. `iphone-air` and `iphone-17-pro-max` frames are 6.9" images: use `IPHONE_69`, not `IPHONE_65`.
 
 ## Pipeline checklist
 
 - [ ] 1. `.asc/shots.settings.json` written; framing and upload toggles decided
 - [ ] 2. App built, installed and launched on the target simulator
 - [ ] 3. Screenshots captured from the plan; files present in the raw dir
-- [ ] 4. Koubou 0.13.0 verified; screenshots framed (skip if `frame_enabled` is false)
+- [ ] 4. Koubou 0.21.0 verified; screenshots framed (skip if `frame_enabled` is false)
 - [ ] 5. Review generated and approved; uploaded; `asc screenshots list` confirms the set
 
 ## 1) Create settings JSON first
@@ -63,7 +64,7 @@ Create or update `.asc/shots.settings.json`:
   },
   "upload": {
     "version_localization_id": "",
-    "device_type": "IPHONE_65",
+    "device_type": "IPHONE_69",
     "source_dir": "./screenshots/framed"
   }
 }
@@ -131,12 +132,13 @@ Minimal `.asc/screenshots.json` example:
 
 ## 4) Frame screenshots with `asc screenshots frame`
 
-asc cli pins framing to Koubou `0.13.0`.
+asc 7.21.5 pins framing to Koubou `0.21.0`.
 Install and verify before running framing steps:
 
 ```bash
-pip install koubou==0.13.0
-kou --version  # expect 0.13.0
+pip install -U koubou==0.21.0
+kou --version  # expect 0.21.0
+kou setup-frames  # downloads the device frames; needs the network once
 ```
 
 List supported frame device values first:
@@ -156,11 +158,15 @@ asc screenshots frame \
 ```
 
 Supported `--device` values:
-- `iphone-air` (default)
-- `iphone-17-pro`
-- `iphone-17-pro-max`
-- `iphone-16e`
-- `iphone-17`
+- 6.9" iPhone (`IPHONE_69`): `iphone-air` (default), `iphone-17-pro-max`
+- 6.1" and 6.3" iPhone (`IPHONE_61`): `iphone-17-pro`, `iphone-17`, `iphone-16e`
+- iPhone Duo (`IPHONE_DUO`): `iphone-duo-outer`, `iphone-duo-inner`, each also with `-landscape`
+- iPad: `ipad-pro-13`, `ipad-air-13` (`IPAD_PRO_3GEN_129`), `ipad-pro-11`, `ipad-air-11`, `ipad-mini` (`IPAD_PRO_3GEN_11`)
+- Other: `mac`, `watch-series-11`, `watch-ultra-3`, `apple-tv`
+
+`asc screenshots sizes --all` lists the pixel sizes that each device type accepts.
+
+App Store Connect needs one 6.9" or 6.5" iPhone set, and a 13" iPad set if the app runs on iPad. From April 2027, apps built with the iOS 27.1 SDK or later also need iPhone Duo screenshots. Images must have no alpha channel.
 
 ## 5) Upload screenshots with asc
 
@@ -178,7 +184,7 @@ Upload from the configured source directory (default `./screenshots/framed` when
 asc screenshots upload \
   --version-localization "LOC_ID" \
   --path "./screenshots/framed" \
-  --device-type "IPHONE_65" \
+  --device-type "IPHONE_69" \
   --output json
 ```
 
@@ -186,6 +192,7 @@ List or validate before upload when needed:
 
 ```bash
 asc screenshots sizes --output table
+asc screenshots validate --path "./screenshots/framed" --device-type "IPHONE_69" --output table
 asc screenshots list --version-localization "LOC_ID" --output table
 ```
 

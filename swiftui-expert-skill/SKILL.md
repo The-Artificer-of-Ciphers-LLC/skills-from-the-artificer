@@ -1,14 +1,15 @@
 ---
 name: swiftui-expert-skill
-description: Use when writing, reviewing, or refactoring SwiftUI code for iOS or macOS, including state management, view composition, performance, Liquid Glass adoption, or Instruments `.trace` capture/analysis for hangs, hitches, CPU hotspots, or
-  excessive view updates.
+description: Use when writing, reviewing, or refactoring SwiftUI code for iOS or macOS, including state and `@Observable` data flow, view composition, resizable layouts, safe areas, display scale, performance, lists, environment, localization, animation, Liquid Glass, and API migration. Also use for iPhone Duo, foldable, or large-display layouts (`NavigationSplitView` on large displays, iPhone tab sidebar, two-column reflow, foldable grids, `ArrangementView`, `ReservedRegion`), hinge effects, vertical bars, `@State` initialization or synthesized-property diagnostics, `@ContentBuilder` ambiguity, `reorderable` drag/drop, custom `AsyncImage` `URLSession`, swipe actions outside List, item-bound `alert`/`confirmationDialog`, `ToolbarOverflowMenu`, `AnimatableValues`, Document APIs (`Document`/`DocumentReader`), and Instruments `.trace` capture or analysis.
 ---
 
 # SwiftUI Expert Skill
 
 ## Operating Rules
 
-- Check `references/latest-apis.md` for any API you are about to write or approve that may have a newer replacement; its table of contents is split by deployment target, so read only the section for the project's minimum OS
+- Treat each `View` type as an invalidation boundary: give it only the data it reads and keep frequently changing dependencies close to the smallest affected subtree
+- Search `references/latest-apis.md` when writing, reviewing, or migrating API usage; look up only the APIs relevant to the task
+- Replace hard-deprecated APIs with modern equivalents. During feature work, flag soft-deprecated APIs and leave them in place (see `references/soft-deprecation.md`)
 - Prefer native SwiftUI APIs over UIKit/AppKit bridging unless bridging is necessary
 - Focus on correctness and performance; do not enforce specific architectures (MVVM, VIPER, etc.)
 - Encourage separating business logic from views for testability without mandating how
@@ -16,18 +17,21 @@ description: Use when writing, reviewing, or refactoring SwiftUI code for iOS or
 - Only adopt Liquid Glass when explicitly requested by the user (see `references/liquid-glass.md`)
 - Present performance optimizations as suggestions, not requirements
 - Use `#available` gating with sensible fallbacks for version-specific APIs
+- For layout and rendering inputs, read the value nearest the SwiftUI view that consumes it; do not substitute process-global screen state
+- Give navigation screens meaningful titles even when hidden from the bar; use `.toolbar(removing: .title)` on iOS 18+ to hide the title without clearing it (see `references/sheet-navigation-patterns.md`)
 
 ## Task Workflow
 
 ### Review existing SwiftUI code
 - Read the code under review and identify which topics apply
-- Flag deprecated APIs (compare against `references/latest-apis.md`)
+- Flag deprecated APIs (compare against `references/latest-apis.md`); replace hard-deprecated APIs, and flag soft-deprecated APIs without rewriting them unless the user asked to migrate
 - Run the Topic Router below for each relevant topic
-- Validate `#available` gating and fallback paths for iOS 26+ features
+- Validate `#available` gating and fallback paths for version-specific features
+- For broad codebase reviews, first identify smaller focus areas and present them one at a time; if the user requests a whole-codebase review, divide it into a TODO list
 
 ### Improve existing SwiftUI code
 - Audit current implementation against the Topic Router topics
-- Replace deprecated APIs with modern equivalents from `references/latest-apis.md`
+- Replace hard-deprecated APIs with modern equivalents from `references/latest-apis.md`; flag soft-deprecated APIs and do not rewrite them during feature work
 - Refactor hot paths to reduce unnecessary state updates
 - Extract complex view bodies into separate subviews
 - Suggest image downsampling when `UIImage(data:)` is encountered (optional optimization, see `references/image-optimization.md`)
@@ -46,7 +50,7 @@ Trigger when the user asks to "record a trace", "profile the app", "capture a se
    ```bash
    python3 "${SKILL_DIR}/scripts/record_trace.py" --list-devices
    ```
-2. **Pick a template based on target kind** — the `SwiftUI` template populates the SwiftUI lane on any **real device**: a physical iOS/iPadOS device **or the host Mac**. The only exception is the **iOS Simulator**, where the SwiftUI lane comes back empty — switch to `--template "Time Profiler"` in that case (still gives Time Profiler + Hangs + Animation Hitches). Always check `--list-devices`: `simulators` kind → `Time Profiler`; `devices` kind (real devices and the host Mac) → default `SwiftUI`. Full decision table in `references/trace-recording.md`.
+2. **Pick a template based on target kind** — the `SwiftUI` template populates the SwiftUI lane on any **real device**: a physical iOS/iPadOS device **or the host Mac**. The only exception is the **iOS Simulator**, where the SwiftUI lane comes back empty — switch to `--template "Time Profiler"` in that case (gives Time Profiler + Hangs, but no Animation Hitches). The device or Mac must run iOS 26, macOS 26, or an aligned release; use `Time Profiler` on older systems. Always check `--list-devices`: `simulators` kind → `Time Profiler`; `devices` kind (real devices and the host Mac) → default `SwiftUI`. Full decision table in `references/trace-recording.md`.
 3. **Start the recording**. For agent-driven sessions where the user says "I'll tell you when I'm done", start in the background and use a stop-file:
    ```bash
    python3 "${SKILL_DIR}/scripts/record_trace.py" \
@@ -60,7 +64,11 @@ Trigger when the user asks to "record a trace", "profile the app", "capture a se
 ### Trace-driven improvement (Instruments `.trace` provided)
 Trigger whenever the user's request references a `.trace` file. A target SwiftUI source file is **optional** — if given, cite specific lines; if not, recommend where to look based on view names and symbols the trace already reveals.
 
-Full reference: `references/trace-analysis.md`. Summary of the composition pattern:
+Full reference: `references/trace-analysis.md`.
+
+**Hangs:** if `xctrace help` lists `triage` (Xcode 27.3+), start with `xctrace triage <trace> --style hangs`, then drill in with `xctrace show`, which can also print the SwiftUI cause graph (`--object-graph`). The bundled parser remains the tool for hitches, SwiftUI updates, and log or signpost windows.
+
+Summary of the parser's composition pattern:
 
 1. **Scope the analysis.** Ask yourself: does the user want the whole trace, or a slice?
    - "focus on X / after X / between X and Y / during X" → **resolve to a window first** (see step 2).
@@ -95,12 +103,15 @@ Consult the reference file for each topic relevant to the current task:
 | Topic | Reference |
 |-------|-----------|
 | State management | `references/state-management.md` |
+| Environment and `@Entry`, including "Storing a closure/class type in '@Entry var'" warnings | `references/environment-patterns.md` |
 | View composition | `references/view-structure.md` |
+| View modifiers and identity | `references/modifier-patterns.md` |
 | Performance | `references/performance-patterns.md` |
 | Lists and ForEach | `references/list-patterns.md` |
-| Layout | `references/layout-best-practices.md` |
-| Sheets and navigation | `references/sheet-navigation-patterns.md` |
-| ScrollView | `references/scroll-patterns.md` |
+| Resizable layout, safe areas, two-column reflow, foldable grids, arrangements, and reserved regions | `references/layout-best-practices.md` |
+| iPhone Duo, foldable, or large-display screens (read first to choose the technique) | `references/iphone-duo.md` |
+| Sheets, navigation, `NavigationSplitView` on large displays, and tab bar/sidebar (`sidebarAdaptable`) | `references/sheet-navigation-patterns.md` |
+| ScrollView, scroll position, and scroll geometry | `references/scroll-patterns.md` |
 | Focus management | `references/focus-patterns.md` |
 | Animations (basics) | `references/animation-basics.md` |
 | Animations (transitions) | `references/animation-transitions.md` |
@@ -108,13 +119,19 @@ Consult the reference file for each topic relevant to the current task:
 | Accessibility | `references/accessibility-patterns.md` |
 | Swift Charts | `references/charts.md` |
 | Charts accessibility | `references/charts-accessibility.md` |
-| Image optimization | `references/image-optimization.md` |
+| Image optimization and display scale | `references/image-optimization.md` |
+| Toolbars | `references/toolbar-patterns.md` |
+| Document-based apps | `references/document-apps.md` |
+| WebKit | `references/webkit-integration.md` |
+| Styled text editing | `references/styled-text-editing.md` |
 | Liquid Glass (iOS 26+) | `references/liquid-glass.md` |
 | macOS scenes | `references/macos-scenes.md` |
 | macOS window styling | `references/macos-window-styling.md` |
 | macOS views | `references/macos-views.md` |
 | Text patterns | `references/text-patterns.md` |
+| Localization | `references/localization.md` |
 | Deprecated API lookup | `references/latest-apis.md` |
+| Handling soft-deprecated APIs | `references/soft-deprecation.md` |
 | Previews | `references/previews.md` |
 | Instruments trace analysis | `references/trace-analysis.md` |
 | Instruments trace recording | `references/trace-recording.md` |
@@ -125,41 +142,18 @@ These are hard rules -- violations are always bugs:
 
 - [ ] `@State` properties are `private`
 - [ ] `@Binding` only where a child modifies parent state
-- [ ] Passed values never declared as `@State` or `@StateObject` (they ignore updates)
+- [ ] Changing parent-owned inputs are not stored as `@State`/`@StateObject`; intentional state seeds are documented as one-time
 - [ ] `@StateObject` for view-owned objects; `@ObservedObject` for injected
 - [ ] iOS 17+: `@State` with `@Observable`; `@Bindable` for injected observables needing bindings
-- [ ] `ForEach` uses stable identity (never `.indices` for dynamic content)
-- [ ] Constant number of views per `ForEach` element
+- [ ] `ForEach` uses stable identity (never `.indices`/`\.offset`; id outlives the view and isn't derived from mutable content)
+- [ ] Constant number of views per `ForEach` element; `List` rows are unary
+- [ ] No closures stored in custom `@Environment`/`@FocusedValue` keys
+- [ ] Custom `@Entry` default values are stable (no `Model()`/`Date()`/`UUID()` expressions)
+- [ ] SwiftUI display scale comes from `@Environment(\.displayScale)`, not global screen state
+- [ ] Safe-area content does not double-apply `GeometryProxy.safeAreaInsets`
 - [ ] `.animation(_:value:)` always includes the `value` parameter
 - [ ] `@FocusState` properties are `private`
 - [ ] No redundant `@FocusState` writes inside tap gesture handlers on `.focusable()` views
-- [ ] iOS 26+ APIs gated with `#available` and fallback provided
+- [ ] Version-specific APIs are gated with `#available` and have sensible fallbacks
 - [ ] `import Charts` present in files using chart types
 - [ ] Previews use self-contained mock data; no dependency on live services or network
-
-## References
-
-- `references/latest-apis.md` -- **Check for every API you touch.** Deprecated-to-modern API transitions (iOS 15+ through iOS 26+), sectioned by deployment target
-- `references/state-management.md` -- Property wrappers, data flow, `@Observable` migration
-- `references/view-structure.md` -- View extraction, container patterns, `@ViewBuilder`
-- `references/performance-patterns.md` -- Hot-path optimization, update control, `_logChanges()`
-- `references/list-patterns.md` -- ForEach identity, Table (iOS 16+), inline filtering pitfalls
-- `references/layout-best-practices.md` -- Layout patterns, GeometryReader alternatives
-- `references/accessibility-patterns.md` -- VoiceOver, Dynamic Type, grouping, traits
-- `references/animation-basics.md` -- Implicit/explicit animations, timing, performance
-- `references/animation-transitions.md` -- View transitions, `matchedGeometryEffect`, `Animatable`
-- `references/animation-advanced.md` -- Phase/keyframe animations (iOS 17+), `@Animatable` macro (iOS 26+)
-- `references/charts.md` -- Swift Charts marks, axes, selection, styling, Chart3D (iOS 26+)
-- `references/charts-accessibility.md` -- Charts VoiceOver, Audio Graph, fallback strategies
-- `references/sheet-navigation-patterns.md` -- Sheets, NavigationSplitView, Inspector
-- `references/scroll-patterns.md` -- ScrollViewReader, programmatic scrolling
-- `references/focus-patterns.md` -- Focus state, focusable views, focused values, default focus, common pitfalls
-- `references/image-optimization.md` -- AsyncImage, downsampling, caching
-- `references/liquid-glass.md` -- iOS 26+ Liquid Glass effects and fallback patterns
-- `references/macos-scenes.md` -- Settings, MenuBarExtra, WindowGroup, multi-window
-- `references/macos-window-styling.md` -- Toolbar styles, window sizing, Commands
-- `references/macos-views.md` -- HSplitView, Table, PasteButton, AppKit interop
-- `references/previews.md` -- `#Preview` macro, `@Previewable` (iOS 18+), preview traits, mock data patterns for self-contained previews
-- `references/text-patterns.md` -- Text initializer selection, verbatim vs localized
-- `references/trace-analysis.md` -- Parse Instruments `.trace` files via `scripts/analyze_trace.py`; interpret main-thread coverage, high-severity SwiftUI updates, hitch narratives, and map findings back to source files
-- `references/trace-recording.md` -- Record a new trace via `scripts/record_trace.py`: attach to a running app, launch one fresh, or capture a manually-stopped session; supports stop-file for agent-driven flows

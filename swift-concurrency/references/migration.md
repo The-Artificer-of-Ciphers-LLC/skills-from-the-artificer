@@ -189,6 +189,20 @@ func fetchImage(urlRequest: URLRequest) async throws -> UIImage {
 }
 ```
 
+**Resume exactly once**: every path through the callback must call `resume` exactly once. Resuming twice traps (`SWIFT TASK CONTINUATION MISUSE: ... tried to resume its continuation more than once`); never resuming hangs the caller.
+
+```swift
+load { result in
+    switch result {
+    case .success(let items): continuation.resume(returning: items)
+    case .failure(let error): continuation.resume(throwing: error)
+    }
+    // No extra resume after the switch, even for "empty" results
+}
+```
+
+Prefer `continuation.resume(with: result)` when the callback hands you a `Result`. With early exits, `return` after each `resume`.
+
 **Benefits**:
 - Colleagues can start using async/await immediately
 - You can migrate callers before rewriting implementation
@@ -320,8 +334,8 @@ Swift 6.2+ includes **semi-automatic migration** for upcoming features.
 **Example warning**:
 ```swift
 // ⚠️ Use of protocol 'Error' as a type must be written 'any Error'
-func fetchData() throws -> Data  // Before
-func fetchData() throws -> any Data  // After applying fix
+var lastError: Error?       // Before
+var lastError: (any Error)? // After applying the fix. Swift 6.4 also accepts `any Error?`
 ```
 
 ### Package Migration
@@ -346,10 +360,13 @@ The tool automatically:
 - Applies all fix-its
 - Updates `Package.swift` to enable the feature
 
-**Available migrations** (as of Swift 6.2):
-- `ExistentialAny` (SE-335)
-- `InferIsolatedConformances` (SE-470)
-- More features will add migration support over time
+**Available migrations** (Swift 6.4, from `swiftc -print-supported-features`):
+- `ExistentialAny` (SE-0335)
+- `MemberImportVisibility` (SE-0444)
+- `InferIsolatedConformances` (SE-0470)
+- `NonisolatedNonsendingByDefault` (SE-0461)
+
+`InternalImportsByDefault` (SE-0409) and `ImmutableWeakCaptures` (SE-0481, Swift 6.3) are also upcoming features, without a migration mode. All six become the default in Swift 7 language mode.
 
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 12.6: Migration tooling for upcoming Swift features](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
