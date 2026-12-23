@@ -59,6 +59,11 @@ diag "$GOOD
 - **murphys-law** — coined."; tx_with; run "$R/src/a.ts" "$D/t.jsonl"
 denied && printf '%s' "$OUT" | grep -q 'murphys-law' && pass "valid law + foreign *-law name: denied" || fail "foreign" "$OUT"
 
+diag '- **chestertons-fence** — fired: removes the retry in foo without its reason. Action: find it.
+- **brooks-law** — fired: x. Action: y.
+- **amdahls-law** — fired: x. Action: y.'; tx_with; run "$R/src/a.ts" "$D/t.jsonl"
+[ -z "$OUT" ] && pass "brooks-law, chestertons-fence and amdahls-law are accepted" || fail "newlaws" "$OUT"
+
 diag '- **Law of X** — nope.'; tx_without; run "$R/README.md" "$D/t.jsonl"
 [ -z "$OUT" ] && pass "non-src edit is never gated by the laws check" || fail "nonsrc" "$OUT"
 
@@ -79,10 +84,18 @@ for line in disp.split("## Presets")[0].splitlines():
 presets = set(re.findall(r"`([a-z]+(?:-[a-z]+)+)`", disp.split("## Presets")[1].split("## Output format")[0]))
 presets = {p for p in presets if not p.endswith("-review")}
 missing = {d for d in gate if not os.path.isfile(f"{root}/{d}/SKILL.md")}
+readme = open(f"{root}/README.md").read()
+listed = set(re.findall(r"\[`([a-z-]+)/`\]", readme.split("### Laws of software")[1].split("\n### ")[0]))
+# Places that state how many laws there are.
+bad = set()
+for f in ("README.md", "skills-from-the-artificer/SKILL.md", "commands/bug-fixer.md"):
+    said = re.findall(r"(\d+)(?:-law collection| Artificer laws| law skills| reference skills| named laws)", open(f"{root}/{f}").read())
+    bad |= {f"{f} says {n}" for n in said if int(n) != len(gate)} | (set() if said else {f"{f} gives no number"})
 print("; ".join(f"{n}: {sorted(s)}" for n, s in [
-    ("gate vs table", gate ^ table), ("preset not in gate", presets - gate), ("no such skill", missing)] if s))
+    ("gate vs table", gate ^ table), ("preset not in gate", presets - gate), ("no such skill", missing),
+    ("README list vs gate", listed ^ gate), (f"count is {len(gate)}", bad)] if s))
 PY
 )
-[ -z "$drift" ] && pass "gate, dispatcher table, presets and law skills name the same laws" || fail "drift" "$drift"
+[ -z "$drift" ] && pass "gate, dispatcher table, presets, README and law skills name the same laws, and the counts agree" || fail "drift" "$drift"
 
 echo "$N checks, $F failed"; [ "$F" -eq 0 ]

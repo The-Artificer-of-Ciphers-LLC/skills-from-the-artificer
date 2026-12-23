@@ -6,7 +6,7 @@ A collection of agent skills for [Claude Code](https://code.claude.com/docs/en/o
 
 | Skill | What it does |
 |---|---|
-| [`skills-from-the-artificer/`](skills-from-the-artificer/) | **Meta dispatcher.** Given a change, fix, diff, design, or decision, classifies it and points you at the relevant law/principle skill(s) from the 24-law collection below. The entry point for "which laws apply here?" and the Bug Remediation Step 2 cross-reference. |
+| [`skills-from-the-artificer/`](skills-from-the-artificer/) | **Meta dispatcher.** Given a change, fix, diff, design, or decision, classifies it and points you at the relevant law/principle skill(s) from the 27-law collection below. The entry point for "which laws apply here?" and the Bug Remediation Step 2 cross-reference. |
 | [`cost-tier-routing/`](cost-tier-routing/) | **Claude Code only.** Routes work to the model that is strongest for its cost — Haiku for search, IO and rule-based edits, Sonnet for implementing settled designs, Opus for diagnosis, design, visual work and security — with effort levels and an escalation rule. Ships a skill **and** three pinned subagents. |
 | [`cost-routing/`](cost-routing/) | **Claude Code only.** Top-level dispatcher that classifies requests into scout / coder / architect tiers and ships dispatch templates + a PreToolUse reminder hook. |
 | [`rubber-duck/`](rubber-duck/) | Interactive rubber-duck debugging session. Forces you to reconstruct your mental model of the bug from scratch, which is where the bug usually surfaces. |
@@ -106,12 +106,15 @@ without that hook their artifact contracts are just prose. [`gsd-core-hooks/`](g
 the fuller suite these commands were originally run against — test-verdict gating, no-local-test,
 Memtrace-first — as a reference for what "machine-enforced" looked like in the source project.
 
-### Laws of software (24 reference skills)
+### Laws of software (27 reference skills)
 
 A pack of software-engineering laws, each loaded as an on-demand reference skill. Each one gives the original wording with its source, how to apply the law, when it does **not** apply, and what evidence exists. Quotes, credits and advice were checked against the original sources in December 2026: [what was wrong, what was added and what could not be verified](docs/research/software-laws-2026-12.md).
 
 Every law is its own top-level directory:
 
+[`amdahls-law/`](amdahls-law/) ·
+[`brooks-law/`](brooks-law/) ·
+[`chestertons-fence/`](chestertons-fence/) ·
 [`choose-boring-technology/`](choose-boring-technology/) ·
 [`conways-law/`](conways-law/) ·
 [`cunninghams-law/`](cunninghams-law/) ·

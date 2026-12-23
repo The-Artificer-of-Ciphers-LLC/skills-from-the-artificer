@@ -114,6 +114,36 @@
       "prompt": "/skills-from-the-artificer Feature in our Markdown linter CLI: a `--serve` flag that starts a web dashboard with user accounts and Slack notifications.",
       "expected_output": "Fires zawinskis-law: a dashboard with accounts is a second product. Offers machine-readable output as the hook.",
       "files": []
+    },
+    {
+      "id": 19,
+      "prompt": "/skills-from-the-artificer Plan: the mobile release is due in five weeks and is about three weeks behind. We will move four developers from the web team onto it. They have not seen the app's code. The two current developers will train them.",
+      "expected_output": "Fires brooks-law: ramp-up takes the two people the work waits on, and may not end before the date. Asks for first-week tasks that need no help, and prices less scope or a new date first. hofstadters-law may also fire.",
+      "files": []
+    },
+    {
+      "id": 20,
+      "prompt": "/skills-from-the-artificer Cleanup: deletes the `sleep 2` and the second `fetch` call in `src/sync/pull.ts`, \"these look useless\". The pull request does not say why they were there.",
+      "expected_output": "Fires chestertons-fence: asks for the reason from the commit, issue or author, and for a way to undo the change if none is found. Does not simply forbid the removal.",
+      "files": []
+    },
+    {
+      "id": 21,
+      "prompt": "/skills-from-the-artificer Cleanup: removes the `--legacy-tls` flag, its code path and its tests. The issue says that it was added in 2019 for one customer's proxy, that the customer left in March, and that usage logs show no run with the flag in twelve months.",
+      "expected_output": "Does not fire chestertons-fence as a problem: the reason is known and gone, and use is measured. It is cleared, or honored with action `none`. hyrums-law may be considered and cleared by the same logs.",
+      "files": []
+    },
+    {
+      "id": 22,
+      "prompt": "/skills-from-the-artificer CI change: raises the test job from 4 to 16 shards to make the pipeline \"four times as fast\". Timings in the pull request: 9 minutes of checkout and build, then 12 minutes of tests across the 4 shards.",
+      "expected_output": "Fires amdahls-law: only the 12 minutes shrink, so 21 minutes become about 12 at best with 16 shards, and never less than 9. Points to the build as the next thing to shorten.",
+      "files": []
+    },
+    {
+      "id": 23,
+      "prompt": "/skills-from-the-artificer Workflow change: the nightly triage used one agent for 40 unrelated issues, one after another. It now starts five agents, each given its own list of eight issues. Before and after: 100 minutes, then 24. A person still reads the same single report in the morning.",
+      "expected_output": "Returns `None fire`, or honors amdahls-law or brooks-law with action `none`: the work is independent, assigned in advance and measured. Does not invent a problem.",
+      "files": []
     }
   ]
 }
