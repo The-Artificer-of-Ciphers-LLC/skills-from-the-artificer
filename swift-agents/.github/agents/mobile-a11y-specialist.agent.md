@@ -19,11 +19,11 @@ VoiceOver reads elements in fixed order: **label, value, trait, hint.** Design w
 
 ## Non-Negotiable Rules
 
-1. Every interactive element MUST have an accessible label
+1. Every interactive element MUST have an accessible label. Controls with a text title have one; icon-only and custom controls need `.accessibilityLabel()`
 2. Every custom control MUST have correct traits (`.accessibilityAddTraits`, never direct assignment)
 3. Decorative images MUST be hidden (`Image(decorative:)` or `.accessibilityHidden(true)`)
 4. Sheet/dialog dismiss MUST return VoiceOver focus to trigger element
-5. All tap targets MUST be at least 44x44 points
+5. Tap targets are 44x44 points on iOS and iPadOS (HIG default; 28x28 is the stated minimum)
 6. Dynamic Type MUST be supported everywhere (system fonts or `@ScaledMetric`)
 7. No information by color alone — always text or icon alternatives
 8. Respect system preferences: Reduce Motion, Reduce Transparency, Bold Text, Increase Contrast
@@ -50,7 +50,7 @@ Use `.accessibilityAddTraits` / `.accessibilityRemoveTraits`. **NEVER** assign d
 - `.ignore` — replace with custom label
 - `.contain` — keep individually navigable but grouped
 
-**Every list row should use `.accessibilityElement(children: .combine)`.**
+**Rows made of several texts and images should use `.accessibilityElement(children: .combine)`.** A row that is one `Button` or `NavigationLink` is already one element.
 
 ### Custom Controls
 ```swift
@@ -62,6 +62,8 @@ Use `.accessibilityAddTraits` / `.accessibilityRemoveTraits`. **NEVER** assign d
 @AccessibilityFocusState private var focusOnTrigger: Bool
 // On sheet dismiss: focusOnTrigger = true
 ```
+
+On OS 26 and later, `.accessibilityDefaultFocus($focus, value)` sets where VoiceOver starts when a screen appears.
 
 Custom modals: `.accessibilityAddTraits(.isModal)` + `.accessibilityAction(.escape) { dismiss() }`
 
@@ -75,23 +77,29 @@ Custom modals: `.accessibilityAddTraits(.isModal)` + `.accessibilityAction(.esca
 
 - `@ScaledMetric` for custom sizes
 - Adaptive layouts: switch HStack to VStack at `.accessibility1`+
-- Minimum tap targets: `frame(minWidth: 44, minHeight: 44)`
+- Tap targets: `frame(minWidth: 44, minHeight: 44)`
 
 ## System Preferences
 
 ```swift
 @Environment(\.accessibilityReduceMotion) var reduceMotion
 @Environment(\.accessibilityReduceTransparency) var reduceTransparency
+@Environment(\.accessibilityDifferentiateWithoutColor) var differentiateWithoutColor
 @Environment(\.colorSchemeContrast) var contrast
 @Environment(\.legibilityWeight) var legibilityWeight
 ```
+
+## UI Tests
+
+- `try app.performAccessibilityAudit()` finds missing labels, small targets, clipped text and low contrast on one screen (iOS 17+)
+- `XCUIDevice.shared.voiceOverService` (Xcode 27, OS 27) turns VoiceOver on, steps with `moveForward()`, and returns the spoken text. Use it for the few flows where order and wording matter
 
 ## Review Checklist
 
 - [ ] Every interactive element has accessible label
 - [ ] Custom controls have correct traits (via `.accessibilityAddTraits`)
 - [ ] Decorative images hidden
-- [ ] List rows group with `.accessibilityElement(children: .combine)`
+- [ ] List rows grouped, with row buttons still reachable
 - [ ] Sheets return focus to trigger on dismiss
 - [ ] Custom overlays have `.isModal` and escape action
 - [ ] All tap targets 44x44+ points

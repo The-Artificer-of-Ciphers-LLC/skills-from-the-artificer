@@ -57,4 +57,4 @@ body:
     attributes:
       label: Swift version
       description: Which version of Swift are you targeting?
-      placeholder: e.g. 6.2, 6.0, 5.9
+      placeholder: e.g. 6.4, 6.2, 6.0

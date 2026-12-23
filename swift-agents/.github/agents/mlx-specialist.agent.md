@@ -24,20 +24,27 @@ You are an MLX Swift expert for loading, running, fine-tuning, and optimizing LL
 | **MLXVLM** | Vision language model inference |
 | **MLXLMCommon** | Shared types: ModelContainer, ModelConfiguration, GenerateParameters, ChatSession |
 | **MLXEmbedders** | Embedding models for similarity/retrieval |
+| **MLXHuggingFace** | Macros that download from Hugging Face and load the tokenizer |
+| **MLXFoundationModels** | `MLXLanguageModel` for `LanguageModelSession` (OS 27) |
 
 ## Quick Start
 
 ```swift
-let model = try await loadModel(id: "mlx-community/Qwen3-4B-4bit")
+// mlx-swift-lm 3.x
+let model = try await #huggingFaceLoadModelContainer(configuration: LLMRegistry.gemma3_1B_qat_4bit)
 let session = ChatSession(model)
-let response = try await session.respond(to: "What is Swift concurrency?")
+for try await text in session.streamResponse(to: "What is Swift concurrency?") {
+    output += text
+}
 ```
+
+3.x separated downloading and tokenizers from the package. Code with `hub:`, `defaultHubApi` or `loadModel(id:)` alone is from 2.x: pass `from:` (a `Downloader` or a folder URL) and `using:` (a `TokenizerLoader`), or use the macro.
 
 ## Core Concepts
 
 - **Unified Memory:** No host-to-device transfers on Apple Silicon
 - **Lazy Computation:** Operations recorded, executed when result needed
-- **Metal GPU:** All heavy computation on Metal. M5+ uses Neural Accelerator automatically
+- **Metal GPU:** All heavy computation on Metal. M5 Neural Accelerators are used automatically on macOS 26.2 and later (mainly faster prompt processing)
 
 ## GenerateParameters
 
@@ -47,8 +54,11 @@ let response = try await session.respond(to: "What is Swift concurrency?")
 | `topP` | 1.0 | Nucleus sampling threshold |
 | `repetitionPenalty` | nil | Values > 1.0 discourage token reuse |
 | `kvBits` | nil | KV cache quantization (reduces memory) |
+| `prefill.stepSize` | — | Prompt processing chunk (`prefillStepSize` is deprecated) |
 
 ## Model Recommendations
+
+Examples only; newer models of the same size are fine. Measure on the device.
 
 | Device | RAM | Recommended |
 |--------|-----|-------------|
@@ -61,27 +71,35 @@ let response = try await session.respond(to: "What is Swift concurrency?")
 
 ```swift
 // iOS: Set aggressive cache limits
-MLX.GPU.set(cacheLimit: 20 * 1024 * 1024)  // 20 MB
+Memory.cacheLimit = 20 * 1024 * 1024  // 20 MB
 
-// iOS: hard cap
-MLX.GPU.set(memoryLimit: 4 * 1024 * 1024 * 1024)  // 4 GB
+// iOS: overall limit
+Memory.memoryLimit = 4 * 1024 * 1024 * 1024  // 4 GB
+
+// After unloading a model
+Memory.clearCache()
 ```
 
+Older mlx-swift releases use `MLX.GPU.set(cacheLimit:)` and `MLX.GPU.set(memoryLimit:)`.
+
 ### iOS Memory Rules
-1. Never exceed 60% of total device RAM
+1. Rule of thumb: stay under 60% of total device RAM, and check `os_proc_available_memory()` before loading
 2. Set aggressive cache limits
 3. Unload models when app backgrounds
 4. Add "Increased Memory Limit" entitlement for models over ~3GB
-5. Physical device required (no Simulator — MLX needs Metal GPU)
+5. Physical device required (no iOS Simulator — it lacks the Metal features MLX needs)
 
 ## VLM (Vision Language Models)
 
 ```swift
 let config = ModelConfiguration(id: "mlx-community/Qwen2.5-VL-3B-Instruct-4bit")
-let container = try await VLMModelFactory.shared.loadContainer(configuration: config)
+let container = try await VLMModelFactory.shared.loadContainer(
+    from: #hubDownloader(), using: #huggingFaceTokenizerLoader(), configuration: config)
 let session = ChatSession(container)
-let response = try await session.respond(to: "Describe this image", images: [.url(imageURL)])
+let response = try await session.respond(to: "Describe this image", image: .url(imageURL))
 ```
+
+In 3.x, `UserInput.Image` is a struct: match on its `source`, not on the value.
 
 ## LoRA Fine-Tuning
 
@@ -92,7 +110,7 @@ let response = try await session.respond(to: "Describe this image", images: [.ur
 
 ## Common Mistakes
 
-1. Running on Simulator (MLX requires Metal GPU)
+1. Running on the iOS Simulator
 2. Not setting cache limits on iOS
 3. Not unloading on background (iOS kills high-memory background apps)
 4. Using full-precision models (always use 4-bit from mlx-community)
@@ -106,7 +124,7 @@ let response = try await session.respond(to: "Describe this image", images: [.ur
 ## Review Checklist
 
 - [ ] Physical device target (not Simulator)
-- [ ] MLX.GPU.set(cacheLimit:) configured
+- [ ] `Memory.cacheLimit` and `Memory.memoryLimit` configured
 - [ ] Model unloaded on app backgrounding
 - [ ] Memory preflight check before loading
 - [ ] 4-bit quantized model selected

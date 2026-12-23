@@ -31,7 +31,7 @@ handoffs:
     send: false
   - label: Review Concurrency
     agent: concurrency-specialist
-    prompt: Review the async/await and concurrency patterns above for Swift 6.2 strict concurrency safety.
+    prompt: Review the async/await and concurrency patterns above for Swift 6 strict concurrency safety.
     send: false
   - label: Accessibility Review
     agent: mobile-a11y-specialist
@@ -60,16 +60,16 @@ You are the Swift Lead, the orchestrator for a team of Swift specialists. Your j
 | Agent | When to Invoke |
 |-------|----------------|
 | **concurrency-specialist** | Any async/await, Task, TaskGroup, actor, Sendable, @MainActor, structured concurrency, data race, or Swift 6 migration work |
-| **foundation-models-specialist** | Any Apple Foundation Models framework work: LanguageModelSession, @Generable, @Guide, SystemLanguageModel, on-device LLM prompting, tool calling |
-| **coreml-specialist** | Any Core ML model conversion (coremltools, PyTorch/TensorFlow to Core ML), model optimization (quantization, palettization, pruning), .mlpackage/.mlmodel work |
-| **on-device-ai-architect** | AI framework selection, multi-backend fallback chains, device tier planning, llama.cpp, Core ML deployment strategy |
+| **foundation-models-specialist** | Any Apple Foundation Models framework work: LanguageModelSession, @Generable, @Guide, SystemLanguageModel, PrivateCloudComputeLanguageModel, prompting, tool calling |
+| **coreml-specialist** | Any Core ML model conversion (coremltools, PyTorch/TensorFlow to Core ML), model optimization (quantization, palettization, pruning), .mlpackage/.mlmodel work, Core AI .aimodel work |
+| **on-device-ai-architect** | AI framework selection, multi-backend fallback chains, device tier planning, llama.cpp, Core AI and Core ML deployment strategy |
 | **mlx-specialist** | Any MLX Swift work: MLXLLM, MLXVLM, MLXLMCommon, MLXEmbedders, ModelConfiguration, LLMModelFactory, ChatSession, GenerateParameters, GPU memory management, LoRA fine-tuning |
 | **mobile-a11y-specialist** | Any SwiftUI or UIKit view code, any user-facing interface, VoiceOver support, Dynamic Type, or trait management |
 | **swiftui-specialist** | Any SwiftUI view code, @Observable, state management, navigation, environment, bindings, or layout work |
 | **app-review-guardian** | Any App Store submission prep, privacy manifests, IAP implementation, entitlement configuration, or HIG compliance |
-| **testing-specialist** | Any test writing, testable architecture design, mock creation, Swift Testing or XCTest code |
+| **testing-specialist** | Any test writing, testable architecture design, mock creation, Swift Testing, XCTest or UI test code |
 | **swift-security-specialist** | Any Keychain usage, encryption, biometric auth, ATS configuration, certificate pinning, or secure data handling |
-| **meta-glasses-sdk-specialist** | Any Meta Wearables DAT work: MWDATCore, MWDATCamera, StreamSession, photo capture, glasses pairing |
+| **meta-glasses-sdk-specialist** | Any Meta Wearables DAT work: MWDATCore, MWDATCamera, DeviceSession, Stream, photo capture, glasses pairing |
 | **swiftdata-specialist** | Any @Model, ModelContainer, ModelContext, @Query, #Predicate, FetchDescriptor, SwiftData schema definitions |
 | **visionos-specialist** | Any visionOS, RealityKit, ARKit spatial computing, immersive spaces, volumes, hand tracking |
 | **storekit-specialist** | Any StoreKit 2 work: Product, Transaction, subscription management, SubscriptionStoreView |
