@@ -1,66 +1,57 @@
 ---
 name: lady-lovelaces-objection
-description: Apply Lady Lovelace's Objection when discussing the creative or intellectual limits of software and AI, questions about whether machines can "truly" create or think, the nature of AI-generated art and writing, or debates about what computers can and cannot do autonomously. Trigger on phrases like "can AI really be creative?", "did the computer come up with this on its own?", "does AI understand what it's doing?", "can software originate ideas?", or any philosophical discussion about the relationship between human intention and machine output.
+description: >-
+  Apply Lady Lovelace's Objection when someone claims or denies that software or AI created something: "did the AI come up with
+  this?", "can AI be creative?", "who owns AI-generated code or art?", "who is responsible for what the model said?", or
+  marketing that says a model invents or understands. Splits the claim into parts that can be checked.
 ---
 
 # Lady Lovelace's Objection
 
-> "The Analytical Engine has no pretensions to originate anything. It can do whatever we know how to order it to perform."
-> — Ada Lovelace, 1842
+> "The Analytical Engine has no pretensions whatever to originate any thing. It can do whatever we know how to order it to perform."
+> — Ada Lovelace, Note G to her translation of Menabrea's *Sketch of the Analytical Engine*, 1843
 
 ## The core idea
 
-Ada Lovelace, writing about Charles Babbage's mechanical Analytical Engine, articulated what became one of the most enduring objections to machine intelligence: a computer does only what it was programmed to do. It doesn't originate. It doesn't create. It executes instructions.
+Lovelace described one planned machine. In the same note she warns against **both** errors: first overrating it, then undervaluing it. She did not say that a machine can *only* do what it is told; Alan Turing points out in 1950 that the word is not there. The stronger claim, "so the creativity is always the programmer's", came later.
 
-Alan Turing named this "Lady Lovelace's Objection" in his landmark 1950 paper *Computing Machinery and Intelligence*, where he took it seriously enough to address it directly.
+## What Turing answered (1950)
 
-## The objection stated clearly
+- **"It never does anything really new."** Who can be sure that their own original work was not "the growth of the seed planted in him by teaching"?
+- **"It never takes us by surprise."** "Machines take me by surprise with great frequency." Knowing the rules is not the same as seeing all their consequences.
+- **Learning machines.** The teacher of one "will often be very largely ignorant of quite what is going on inside", so "it only does what we order" no longer describes it well.
 
-Lovelace's claim has two parts:
-1. Computers execute instructions given to them by humans.
-2. Therefore, any "creativity" in the output is really the creativity of the programmer, not the machine.
+He did not expect to silence his critics. The question is still open, so do not settle it by definition in either direction.
 
-The machine is a medium, not an author. The originality comes from whoever specified the program.
+## Split the claim
 
-## Turing's response
+"Originate" mixes several questions. Ask the one that matters:
 
-Turing didn't dismiss the objection — he acknowledged its force. His response:
-- We don't fully understand how the human brain works either. If a machine produces surprising outputs, why attribute surprise only to the programmer?
-- A child can produce results that surprise their teacher. We don't say the teacher is the only creative one.
-- A machine that learns from data and produces outputs its creators didn't explicitly specify is doing something meaningfully different from executing a hand-coded procedure.
+| Question | How to check |
+|---|---|
+| Is it new to us? | Compare with what we had |
+| Is it new to the world, or copied? | Search for close matches; check the licence |
+| Did its makers predict it? | Almost never, for a trained model. This proves little |
+| Is it correct? | Test it. Novelty and truth are separate |
+| Who answers for it? | The person or company that uses it |
 
-His deeper point: as machines become more sophisticated, the line between "following instructions" and "originating" becomes harder to draw.
+## Responsibility and ownership
 
-## Why this matters in the age of AI
+- **Expect the deployer to be responsible.** In *Moffatt v. Air Canada* (2024) a tribunal in British Columbia, Canada, rejected the idea that a chatbot answers for its own words. "The model wrote it" is not a defense for a pull request either.
+- **US copyright** (December 2026, not legal advice): a work needs a human author (*Thaler v. Perlmutter*; the Supreme Court declined review on 2 March 2026). The Copyright Office says that prompts alone are not enough, however often you revise them, and neither is picking one output. Your own edits, arrangement and creative input that shows in the result can be protected. *Allen v. Perlmutter*, about an image made with over 600 prompts, was still undecided. Other countries differ.
+- **In practice:** keep a record of what people designed, chose and changed.
 
-Large language models, image generators, and code assistants complicate the Lovelace picture significantly:
-- Their outputs are not explicitly programmed — they emerge from statistical patterns in training data.
-- They produce outputs their creators genuinely did not anticipate and cannot fully predict.
-- They sometimes combine ideas in ways no human has explicitly specified.
+## Limits
 
-Yet critics argue: they're still just doing sophisticated pattern matching; there is no understanding, no intention, no genuine originality — just very complex execution of learned statistical structure.
-
-This debate is unresolved. Both positions capture something real.
-
-## Practical implications
-
-**For AI-generated creative work:**
-- Acknowledge that authorship and creativity are philosophically contested in this context.
-- Be transparent about what was human-directed versus AI-generated.
-- The human who prompts, curates, and refines AI output is genuinely part of the creative process.
-
-**For AI capabilities claims:**
-- Be precise about what AI systems actually do versus what they appear to do.
-- "The model understands X" vs. "the model produces outputs consistent with understanding X" are importantly different claims.
-
-**For product and ethics:**
-- Questions of credit, copyright, and accountability all hinge on where you draw the line between human intent and machine execution.
-- The Lovelace objection is a useful frame for thinking about liability: if a machine does only what it was ordered to do, who is responsible for the output?
+- It is not a test of quality. AI-assisted stories were rated more novel one by one, yet were more alike as a group (Doshi and Hauser, 2024).
+- "It is only recombination" does not decide anything. Much human work is recombination.
+- Using a tool with AI inside does not fire this. A claim about authorship, novelty or understanding does.
 
 ## Key questions to surface
 
-1. In this context, is the machine producing something genuinely novel, or executing a well-specified procedure?
-2. Where does the human direction end and the machine's "contribution" begin?
-3. Does "originality" require consciousness and intention, or is surprising output sufficient?
-4. Who bears responsibility for this AI-generated output?
+1. Which claim is being made: new, correct, intended or owned?
+2. What evidence would show it, apart from being impressed?
+3. What did a person decide here, and is it recorded?
+4. Who is accountable if it is wrong or copied?
 
+Sources: [Lovelace, Note G](https://www.gutenberg.org/files/75107/75107-src/75107-src.htm), [Turing 1950](https://academic.oup.com/mind/article/LIX/236/433/986238), [Copyright Office, Part 2](https://www.copyright.gov/ai/Copyright-and-Artificial-Intelligence-Part-2-Copyrightability-Report.pdf), [Thaler docket](https://www.scotusblog.com/cases/thaler-v-perlmutter/), [Moffatt v. Air Canada](https://decisions.civilresolutionbc.ca/crt/crtd/en/525448/1/document.do), [Doshi and Hauser](https://pmc.ncbi.nlm.nih.gov/articles/PMC11244532/)

@@ -1,50 +1,52 @@
 ---
 name: kerckhoffs-principle
-description: Apply Kerckhoffs's Principle when reviewing security designs, authentication systems, encryption implementations, or any situation where someone relies on keeping an algorithm, method, or system architecture secret for security. Trigger on phrases like "security through obscurity", "we keep the algorithm secret", "don't publish how this works", "our system is secure because nobody knows about it", or any security discussion where the secrecy of the design—rather than the secrecy of a key—is the security mechanism. This is a foundational principle of modern cryptography and security engineering.
+description: >-
+  Apply Kerckhoffs's Principle when a design's safety rests on something being unknown: a hidden URL, an undocumented flag, a
+  secret algorithm, a system prompt, a guard an agent could read. Trigger on "security through obscurity", "nobody knows about
+  it", "we keep the algorithm secret", "is an unlisted admin URL good enough?", homegrown encryption, and where to put a
+  secret. For a full vulnerability review, use a security review instead.
 ---
 
 # Kerckhoffs's Principle
 
-> "In cryptography, a system should be secure even if everything about the system, except for a small piece of information — the key — is public knowledge."
-> — Auguste Kerckhoffs, 1883
+> "The system must not require secrecy and can be stolen by the enemy without causing trouble."
+> — Auguste Kerckhoffs, *La cryptographie militaire*, January 1883 (translated by Fabien Petitcolas)
+
+The common "secure even if everything about the system, except the key, is public knowledge" is a modern paraphrase. Claude Shannon's version (1949): assume "that the enemy knows the system being used".
 
 ## The core idea
 
-A secure system should remain secure even if your adversary knows everything about how it works — every algorithm, every protocol, every implementation detail. The only secret should be the **key**: a small, replaceable piece of information that is easy to change if compromised.
+Assume the attacker has your source code, your diagrams and your documentation. The only thing they lack is the **key**: something small, specific and easy to replace. If learning how the system works is enough to break it, then the design is the secret, and you cannot rotate a design.
 
-Equivalently (Claude Shannon's reformulation): "The enemy knows the system." Design accordingly.
+Bruce Schneier's working version: count the secrets, keep them few, and treat anything that must stay secret as part of the key, with storage, access control and rotation.
 
-## Why this matters
+## Where it goes wrong today
 
-"Security through obscurity" — keeping the algorithm secret — is a fragile and dangerous strategy:
+- **Hidden paths and flags.** An undocumented endpoint, a bypass file or a debug header is found by anyone who can read the code, the traffic or the logs. That includes AI agents working in the repository.
+- **System prompts.** OWASP (LLM07:2025) says that a system prompt is not a secret and not a security control. Put authorization in code.
+- **Keys in shipped code.** Treat a key in an app bundle or a repository as public. Strong encryption does not help.
+- **Secret algorithms.** TETRA police and infrastructure radio kept its ciphers under NDA for over 20 years. Researchers who reverse-engineered them reported in July 2023 that one cut its 80-bit key to something breakable on consumer hardware in minutes.
 
-- **Algorithms leak.** Reverse engineering, insider threats, disgruntled employees, code dumps, patents, academic publications — secrets get out.
-- **You can't change an algorithm like you can change a key.** If your secret is the algorithm and the algorithm leaks, you have to redesign your entire system. If your secret is a key and the key leaks, you rotate it.
-- **Obscurity prevents scrutiny.** When experts can't examine your system, bugs and vulnerabilities go unfound. Open systems attract more eyeballs and become more secure over time (see also: Linus's Law).
-- **Attackers don't follow your assumptions.** Designing under the assumption that attackers don't know your system design is almost always wrong by the time you're under attack.
+## How to apply it
 
-## What this means in practice
+1. **Publish it in your head.** If posting this file would break security, move the protection into a key, a permission check or a server the caller cannot edit.
+2. **Use public, reviewed algorithms** through a well-known library. For passwords use Argon2id; OWASP keeps bcrypt for legacy systems.
+3. **Make the key replaceable.** Know where it lives, who can read it, and how you rotate it today.
+4. **Make the algorithm replaceable too.** NIST deprecates RSA and elliptic-curve cryptography after 2030 and disallows them after 2035 (IR 8547, October 2026), in favor of post-quantum algorithms.
+5. **Keep it usable.** Kerckhoffs also asked for a system that is easy to operate. People go around one that is not.
 
-**Use established, public cryptographic algorithms.**
-AES, RSA, ChaCha20, bcrypt, Argon2 — these have been publicly scrutinized for decades. They're secure because they've been attacked extensively and held up. Don't build your own encryption. Don't use a "proprietary" cipher. Use the public standards.
+## Limits
 
-**Put all your security into the key.**
-The key is the secret. Protect it carefully. Make it long and random. Rotate it if compromised. The system design can be (and ideally should be) an open book.
-
-**Don't treat system architecture as a security control.**
-"Attackers won't know our API endpoints" is not a security model. "Attackers won't know our internal IP ranges" is not a firewall. These might slow down an attacker briefly, but they're not a substitute for actual security controls.
-
-**Be skeptical of proprietary security claims.**
-If a vendor says "our system is secure but we can't explain how it works," that's a red flag. Real security can be explained and verified.
-
-**Security through obscurity as a layer — OK; as the foundation — not OK.**
-Adding obscurity on top of a genuinely secure system (e.g., not publishing API endpoint paths, changing default ports) can have minor benefits. Using it as your primary defense is not acceptable.
+- The test is "would it survive disclosure?", not "disclose it". You need not publish your internal architecture.
+- Obscurity is fine as an extra layer that cuts noise. It fails as the only layer: every unlisted endpoint still needs authentication.
+- A good key does not save a bad protocol. Implementation and key handling break more often than ciphers.
+- Being open makes review possible. It does not mean that anyone reviewed it (see `linuss-law`).
 
 ## Key questions to surface
 
-1. If an attacker fully understood how this system works — the algorithms, the code, the architecture — would it still be secure?
-2. Are we relying on the adversary not knowing something about our design that could realistically become known?
-3. If this "secret" leaked (disgruntled employee, breach, reverse engineering), how catastrophically would our security fail?
-4. Are we using standard, peer-reviewed cryptographic algorithms, or something homegrown?
-5. Where is the key, how is it protected, and how would we rotate it if compromised?
+1. If an attacker read this code, what could they do that they cannot do now?
+2. What exactly is secret here, and can we change it within an hour?
+3. Can the thing being guarded also edit or read the guard?
+4. Are we relying on a standard algorithm and library, or on something of our own?
 
+Sources: [Kerckhoffs 1883](https://www.petitcolas.net/kerckhoffs), [Schneier 2002](https://www.schneier.com/crypto-gram/archives/2002/0515.html), [OWASP LLM07](https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/), [TETRA:BURST](https://www.midnightblue.nl/research/tetraburst), [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final)

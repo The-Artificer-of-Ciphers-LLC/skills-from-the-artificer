@@ -1,49 +1,56 @@
 ---
 name: cunninghams-law
-description: Apply Cunningham's Law when someone wants to elicit information, feedback, or corrections from others—especially online. Trigger on phrases like "how do I get people to respond?", "nobody is answering my question", "I want to get feedback on this", or when someone is drafting a question for Stack Overflow, a forum, a team Slack, or a pull request. Also useful when discussing how to get a conversation started or surface hidden knowledge within a team. Cunningham's Law is a surprisingly powerful practical tool for anyone trying to learn or get unstuck.
+description: >-
+  Apply Cunningham's Law when wording a request for feedback, an answer or a correction: a forum or Slack question, a pull
+  request description, an RFC. Trigger on "nobody is answering my question", "how should I word this?", "I want feedback on
+  this", "how do I get people to respond?". Turns an open question into an honest best guess that is easy to correct. Never
+  posts something known to be false.
 ---
 
 # Cunningham's Law
 
-> "The best way to get the right answer on the internet is not to ask a question; it's to post the wrong answer."
-> — Ward Cunningham, ~1980 (attributed)
+> "The best way to get the right answer on the Internet is not to ask a question, it's to post the wrong answer."
+> — Steven McGeady, 2010, who named it after Ward Cunningham
+
+Cunningham denies it: "I never suggested asking questions by posting wrong answers. This is a misquote that disproves itself by propagating through the internet as Cunningham's Law."
 
 ## The core idea
 
-People are more motivated to correct a wrong statement than to answer an open question. An open question requires someone to do mental work from scratch. A wrong answer hands them something concrete to push against — and people love pushing against wrong things.
+It is easier to correct something concrete than to answer from nothing. That part is useful. Posting a falsehood on purpose is not: someone may believe it, it stays searchable, and it costs you trust, or it costs the person whose name you are writing under.
 
-This is counterintuitive but reliably true. It works in forums, in Slack, in code reviews, in design reviews, and in meetings.
+So keep the concreteness and drop the lie: **post your honest best guess, say how sure you are, and say what would prove it wrong.**
 
-## Why it works
+## How to write it
 
-- Answering an open question requires generating content from nothing. That's cognitively expensive.
-- Correcting a wrong answer requires only spotting the error and fixing it. That's easier and, frankly, more satisfying.
-- There's a social element: correcting someone is a chance to demonstrate knowledge and be helpful simultaneously.
-- The specificity of a wrong answer gives people a clear target. "Is X the right approach?" generates more engagement than "What approach should I take?"
+1. **The guess:** one specific claim that can be checked.
+2. **The confidence:** "I think", "about 70% sure", "I have not checked".
+3. **What you tried or read**, in a line.
+4. **The question**, with a real question mark, to a named person or group.
 
-## How to apply it in practice
+| Instead of | Write |
+|---|---|
+| "Does anyone know how our Redis persistence is set up?" | "I think staging runs append-only mode (`appendonly yes`), but I have only read the template. @platform, is that right, and does production match?" |
+| "Thoughts on the design?" | "I chose one queue per tenant because of noisy neighbors. The weak point is the number of queues at 10,000 tenants. Is that a real problem?" |
+| "What should we do about flaky tests?" | "Proposal: quarantine after three failures, with an owner and a two-week limit. What does this break?" |
 
-**Getting answers in forums or Slack:**
-Instead of: "Does anyone know how to configure Redis persistence?"
-Try: "I'm pretty sure you configure Redis persistence by editing redis.conf and setting `appendonly no`, right?"
-The people who know will correct you immediately — and you'll get a better answer.
+In a pull request, state the decision you are least sure of and what you rejected. That gives reviewers something concrete to answer.
 
-**In code reviews and design docs:**
-Post a draft with a specific (possibly wrong) implementation choice. People will engage much more energetically with a concrete proposal than with a blank page.
+## What the evidence says
 
-**Surfacing team knowledge:**
-If you want to know whether your team has experience with a technology, state a mildly wrong opinion about it: "I don't think anyone here has worked with Kafka before, so we'd be starting from scratch." You'll quickly find out if that's true.
+It is thin, and part of it points the other way. In a study of 282 people posting variants of one request on Facebook, **questions** got a response 88% of the time and **statements** 76%. Short posts and a named audience did better (Teevan et al., 2011). It did not test wrong answers. One [reporter](https://theoutline.com/post/8084/i-spent-a-week-being-wrong-online) who spent a week being wrong online was mostly ignored.
 
-**Unsticking a meeting:**
-If a discussion stalls, propose something specific — even a deliberately imperfect proposal — to give people something to react to. Blank-slate brainstorming is hard; critique is easy.
+## Limits
 
-## Ethical notes
-
-Use this tool responsibly. Posting deliberately false information on public forums can spread misinformation if nobody corrects it. The law works best in settings where you can trust that knowledgeable people will engage, and where the stakes of an uncorrected wrong answer are low.
+- **Do not aim it at an AI model.** Models can lean towards what you assert. In a 2023 study a wrong hint cut one model's accuracy by up to 27% and barely moved another. Ask neutrally and leave your guess out.
+- A confident guess anchors people. When you want independent views, collect them first and show yours after.
+- Where a wrong statement could be acted on at once (incidents, security, medicine, money, a production change), check first or ask a plain question.
+- If your guess was wrong, edit the original so that the wrong version does not live on.
 
 ## Key questions to surface
 
-1. What concrete (possibly wrong) statement could I make to invite correction?
-2. Is there a specific proposal I could draft — even a rough one — to give people something to react to?
-3. Am I asking an open question when I could be proposing an answer?
+1. What is my honest best guess, and how sure am I?
+2. What would change my mind?
+3. Who exactly can answer, and did I name them?
+4. If nobody replies and somebody believes this, what happens?
 
+Sources: [McGeady, New York Times](https://archive.nytimes.com/schott.blogs.nytimes.com/2010/05/31/jurisimprudence/), [Cunningham's denial (video)](https://www.youtube.com/watch?v=fclyQt6R5Dc), [Teevan et al.](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/et_techreport.pdf), [Sharma et al. on sycophancy](https://arxiv.org/abs/2310.13548)

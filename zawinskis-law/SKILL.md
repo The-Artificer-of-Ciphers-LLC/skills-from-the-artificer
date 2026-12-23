@@ -1,76 +1,53 @@
 ---
 name: zawinskis-law
-description: Apply Zawinski's Law when discussing feature creep, scope expansion, the tendency for software to grow beyond its original purpose, or when evaluating whether to add a communication feature to a non-communication product. Trigger on phrases like "should we add messaging?", "every app becomes a platform", "our product is becoming too broad", "why does this tool have so many features?", "feature creep", or any discussion about the pressure on software to expand into adjacent functionality. Zawinski's Law is darkly funny and deeply true.
+description: >-
+  Apply Zawinski's Law when a product, tool or change grows past its purpose: feature creep, "let's also add...", one more
+  integration, a CLI that wants to become a platform, adding chat or mail to something else. Trigger on "should we add
+  messaging?", "every app becomes a platform", "why does this tool do so much?". For work that grows because there is time for
+  it, use parkinsons-law.
 ---
 
 # Zawinski's Law
 
 > "Every program attempts to expand until it can read mail. Those programs which cannot so expand are replaced by ones which can."
-> — Jamie Zawinski, ~1995
+> — Jamie Zawinski, mid-1990s, as the "Law of Software Envelopment". A similar joke about programs at MIT was on Usenet in 1989
 
 ## The core idea
 
-Software has a natural tendency to expand its feature set over time, acquiring functionality far beyond its original purpose. Zawinski — one of the original Netscape engineers and a key developer of Mozilla — observed this with dark humor: the endpoint of uncontrolled expansion is that every program eventually tries to become an email client (or equivalent communication hub).
+People quote the first sentence as a warning about bloat. The second one matters as much: the programs that **do not** grow get replaced.
 
-The law is both a diagnosis and a warning: feature growth has a logic of its own, and unless deliberately resisted, it tends toward bloat.
+Zawinski is [quoted](https://en.wikipedia.org/wiki/Jamie_Zawinski) as saying in 2020 that he meant platforms. An application that people live in all day is under pressure to do everything they need during that day. The pressure is real, and refusing it can lose. So the question is not "is this feature creep?" but "**is this a place people live in, or a tool they call?**"
 
-## Why software expands
+| | A place people live in | A tool people or programs call |
+|---|---|---|
+| Examples | Editor, browser, chat, notes | CLI, library, script, build step, hook |
+| Growth is | Expected. Plan it | Usually a mistake |
+| Do | Offer a plugin or API seam. Give each addition an owner, a switch and its own load cost | Stay small. Offer clean input and output so that callers can combine it |
 
-**User requests accumulate.** Users always want more. Every feature request seems individually reasonable. Aggregated over years, they produce a monster.
+## How to apply it
 
-**Competitive pressure.** If competitor A adds messaging, product managers feel pressure to add messaging. If competitor B adds file sharing, the feature gets queued. Convergence happens.
+1. **Say in one sentence what the thing is for.** Does the change serve that sentence, or a new one?
+2. **Ask whether a caller could do it outside.** If output from this tool plus another tool gives the result, offer the hook, not the feature.
+3. **Prefer integration to absorption.** Connecting to a mail service is not the same as becoming a mail client.
+4. **Split the pull request.** "While I was there" additions get their own change and their own reason.
+5. **When you add, look for something to retire.** Removing a feature breaks its users, so plan it with `hyrums-law`.
 
-**Org chart pressure.** Teams need to justify their existence. Teams looking for growth opportunities naturally suggest expanding the product's scope.
+## Examples, both ways
 
-**Platform ambitions.** "We don't want to just be a task manager; we want to be a work hub." The aspiration to become a platform drives scope expansion.
+- **Grew into it:** Grammarly bought the mail client Superhuman in 2025 and took its name for the whole suite.
+- **Grew and withdrew:** Notion launched a mail app in April 2025 and announced in June 2026 that it would close its inbox that September, because more than half of its users managed mail without opening it. The integration stays; the absorbed application goes.
 
-**Integration demands.** Users want their tools to talk to each other. Adding an integration often means absorbing the other tool's functionality.
+## Limits
 
-## What Zawinski's Law predicts
-
-Look at the history of major software products:
-- **Browsers** now manage passwords, sync files, send notifications, run applications, and show video
-- **IDEs** have built-in terminals, version control UIs, debuggers, package managers, and chat integrations
-- **Slack** started as team chat and now has video calls, file storage, workflow automation, and app integrations
-- **Microsoft Teams** started as a chat tool and absorbed entire enterprise productivity suites
-- **iOS** and **Android** started as phone OSes and now manage health, payments, home automation, and more
-
-The expansion is often user-driven and genuinely useful. But it comes with costs.
-
-## The costs of expansion
-
-**Complexity.** Each additional feature adds code, interfaces, maintenance burden, and failure modes.
-
-**Performance.** More features mean more to load, more to process, more to break.
-
-**Focus loss.** Products that try to do everything often do nothing particularly well.
-
-**Security surface area.** More features mean more attack vectors.
-
-**User experience degradation.** Adding features to a UI without removing anything creates clutter and cognitive load.
-
-## How to resist (or manage) it
-
-**Have a clear, opinionated product philosophy.**
-What does this product do, and what does it explicitly not do? Products with a strong point of view resist expansion pressure better than those without.
-
-**Say no with a reason.**
-"We don't do X" is weaker than "We don't do X because it conflicts with our goal of Y." The latter holds up under pressure; the former doesn't.
-
-**Deprecate as you add.**
-Every feature addition should come with a question: what can we remove or simplify to make room? Products that only add never stop growing.
-
-**Distinguish integration from absorption.**
-Integrating with an email client is different from becoming one. Prefer APIs and plugins over absorbing adjacent functionality.
-
-**Recognize Zawinski dynamics early.**
-When you're considering adding a communication or collaboration feature, ask explicitly: are we on the path Zawinski described? Is this the right path for this product?
+- A feature inside the purpose is not creep, however large it is.
+- A bug fix does not fire this law just because it touches several files.
+- Users asking for something is evidence of a need, not of the place where it belongs.
 
 ## Key questions to surface
 
-1. Does adding this feature move us toward becoming something we didn't intend to be?
-2. Is this feature request coming from a few loud users or from a broad, genuine need?
-3. What would we need to remove or simplify to make room for this addition?
-4. Are we adding this because it genuinely serves our users, or because we're reacting to competitive pressure?
-5. What's our explicit scope boundary, and does this feature respect it?
+1. Do people live here or call this?
+2. Could this live outside, and what hook would make that possible?
+3. What does it cost everyone who never uses it: load time, attack surface, settings?
+4. Who owns it in two years?
 
+Sources: [Zawinski's page](https://www.jwz.org/hacks/), [Jargon File](http://www.catb.org/jargon/html/Z/Zawinskis-Law.html), [Grammarly to Superhuman](https://www.grammarly.com/blog/company/announcing-company-rebrand-to-superhuman/), [Notion Mail closing](https://arstechnica.com/gadgets/2026/06/notion-killing-skiff-influenced-email-app-since-most-users-use-ai-agents-instead/)

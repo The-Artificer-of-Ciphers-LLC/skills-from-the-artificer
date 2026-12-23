@@ -1,60 +1,54 @@
 ---
 name: wirths-law
-description: Apply Wirth's Law when discussing software performance, application bloat, why software feels slower despite hardware improvements, resource usage in modern applications, or the relationship between software quality and hardware progress. Trigger on phrases like "why is this app so slow?", "software is getting bloat-ier", "we can just rely on hardware to compensate", "modern apps use too much RAM", or any discussion about the growing resource demands of software relative to hardware capability gains.
+description: >-
+  Apply Wirth's Law when software is slow, heavy or bloated as a whole: memory use, start-up time, bundle size, a large
+  dependency for a small feature, a web wrapper around a simple app. Trigger on "why is this app so slow?", "it uses too much
+  RAM", "users will have faster machines". For one optimization in one function use knuths-optimization-principle; for forecasts
+  of hardware cost use moores-law.
 ---
 
 # Wirth's Law
 
-> "Software gets slower faster than hardware gets faster."
-> — Niklaus Wirth, 1995
+> "Software is getting slower more rapidly than hardware becomes faster."
+> — Niklaus Wirth, "A Plea for Lean Software", *IEEE Computer*, February 1995, crediting Martin Reiser
 
 ## The core idea
 
-Moore's Law gives hardware a doubling of capability roughly every two years. Wirth's Law observes a counteracting trend: software grows in size, complexity, and resource consumption at a rate that outpaces — or at least keeps pace with — hardware improvements. The result: users often don't experience the performance gains that Moore's Law would suggest they should.
+Hardware gains disappear into software that does more than its users need. Wirth called the law half a joke that can be neither proved nor refuted, but he was serious about the causes:
 
-A more colorful formulation is "Andy and Bill's Law" (from the industry): "What Andy giveth, Bill taketh away" — referring to Intel's Andy Grove and Microsoft's Bill Gates. Every gain in hardware capability gets absorbed by software demanding more.
+- **Features taken in uncritically**, because customers judge by the list.
+- **Monolithic design:** every feature is loaded for everyone, used or not.
+- **Time pressure**, which he thought was the main reason. Shipping comes first and cleaning up never comes.
 
-## Why software grows slower
+He did not blame high-level languages or abstraction. His own example, the Oberon system, used both.
 
-**Abstraction layers accumulate.** Modern applications run on layer after layer of abstraction: operating system, runtime, virtual machine, framework, library, application. Each layer has overhead. The early app that ran directly on hardware is now wrapped in multiple interpreters and runtimes.
+## Where it shows today
 
-**Developer time is expensive; compute is cheap.** As hardware got cheaper, the economic incentive shifted from "write efficient code" to "write code faster." Higher-level languages, garbage collection, dynamic typing, interpreted execution — all trade runtime performance for developer productivity. Rational choice, but the cumulative effect is significant resource consumption.
+- **Web wrappers:** WhatsApp for Windows moved from a native app to a web wrapper in November 2025. In one site's test, memory while scrolling went from about 250 MB to about 1.2 GB, with the same features.
+- **Page weight:** the median mobile home page tripled in ten years, from 845 KB (2015) to 2,559 KB (2025, chart value).
+- **Latency:** a 1983 Apple IIe put a typed character on screen in 30 ms. Many machines from 2014 to 2017 took 100 to 200 ms.
+- **Layers multiply:** if each layer keeps 80% of the speed, two layers keep 64%.
 
-**Feature creep.** Software adds features over time. More features mean more code, more memory, more processing. An application from 2005 was much simpler than its 2025 descendant.
+## How to apply it
 
-**"Hardware will compensate" thinking.** Developers (reasonably) assume users will have faster hardware than they currently do. This justifies shortcuts and inefficiencies that accumulate over generations of software.
+1. **Set a budget** for start-up, memory, bundle size and one key action. Check it in CI and treat a breach as a bug.
+2. **Ask who pays.** For each feature or dependency: is it essential, and does every user load it? Keep a small core and load the rest on demand. That was Wirth's own remedy.
+3. **Measure on a machine your users have**, not on the development machine. CPU-heavy pages have become worse on cheap phones even where networks improved.
+4. **Profile before you blame a framework.** In [one measurement](https://lleg.dev/posts/electron-vs-tauri-empty-window-memory/) an empty Electron window took about 100 MB of private memory, or about 330 MB with shared pages. Most of a 1 GB app is what the app does with the engine.
+5. **Weigh the dependency**, not only its features: transitive packages, start-up work, unused code. Rewriting it yourself is rarely the answer; a smaller library or a lazy import often is.
 
-**Electron and similar frameworks.** Shipping a full browser engine with every desktop application is a vivid example: a simple notes app now requires hundreds of megabytes and significant RAM because it's built on a web rendering engine.
+## Limits
 
-## Why this matters
-
-**User experience hasn't improved as much as it should.**
-Given hardware improvements, software should feel dramatically faster decade over decade. Instead, many users feel like applications are roughly the same speed or slower — because software growth has consumed the gains.
-
-**Battery and thermal costs.**
-On mobile and laptops, inefficient software drains batteries and generates heat. The runtime cost of bloat is real and affects portability.
-
-**Accessibility and inclusion.**
-Not everyone can afford the latest hardware. Software that demands cutting-edge specs excludes users on older machines. Wirth's Law, unchecked, creates a tiered experience based on hardware wealth.
-
-## What to do about it
-
-**Be deliberate about performance budgets.**
-Set explicit limits on startup time, memory usage, and CPU consumption. Measure them. Treat performance regressions as bugs.
-
-**Choose lightweight dependencies.**
-Every dependency has overhead. Libraries, frameworks, and runtimes come with cost. Choose based on need, not trend.
-
-**Profile before attributing to hardware.**
-If your application is slow, the problem is almost certainly in software before it's in hardware. Profile, find the bottleneck, fix it.
-
-**Respect users on lower-end hardware.**
-Design with real-world hardware in mind, not the development machine. Performance testing on older or lower-spec machines reveals what real users experience.
+- The law is a trend, not a verdict. Networks, for one, have grown faster than typical pages.
+- Trading some speed for safety or faster delivery can be right. Make it a choice with a number beside it.
+- Slow software is not always bloated. Throttling, a container CPU limit or a slow disk can be the cause.
+- "Next year's hardware will fix it" is weaker than usual: memory prices rose steeply in 2026 (see `moores-law`).
 
 ## Key questions to surface
 
-1. How has the memory and CPU usage of this application changed across versions?
-2. Are we relying on "users will have better hardware soon" as an excuse for performance problems?
-3. What is the performance experience on hardware from three years ago?
-4. Are we adding dependencies with significant runtime overhead for functionality we could build more lightly?
+1. What does this cost every user at start-up, including those who never use it?
+2. How has our memory, size and start-up time changed over the last ten releases?
+3. How does it feel on a three-year-old, mid-range device?
+4. Which part could load on demand, or go?
 
+Sources: [Wirth 1995](https://people.inf.ethz.ch/wirth/Articles/LeanSoftware.pdf), [HTTP Archive 2025](https://almanac.httparchive.org/en/2025/page-weight), [Dan Luu on input lag](https://danluu.com/input-lag/) and [slow devices](https://danluu.com/slow-device/), [WhatsApp test](https://www.windowslatest.com/2025/11/22/i-tested-the-new-whatsapp-for-windows-11-a-web-wrapper-and-its-a-performance-nightmare/)

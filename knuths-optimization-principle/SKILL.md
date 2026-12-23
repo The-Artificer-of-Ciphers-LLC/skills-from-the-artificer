@@ -1,65 +1,62 @@
 ---
 name: knuths-optimization-principle
-description: Apply Knuth's Optimization Principle when someone wants to optimize code before establishing it's a bottleneck, is using complex data structures for perceived performance, is making code harder to read "for speed", or is debating whether to optimize something that hasn't been profiled. Trigger on phrases like "I should make this faster", "let's pre-optimize this", "I used X instead of Y for performance", "this might be slow", or any discussion where performance is the motivation for added complexity that hasn't been validated by measurement.
+description: >-
+  Apply Knuth's Optimization Principle when speed is the reason for a change: a cache, a clever data structure, hand-tuned
+  code, "I should make this faster", "I used X instead of Y for performance", "this might be slow". Asks whether the critical
+  code was identified by measurement, and allows small wins once it was. For software that is slow overall or bloated, use
+  wirths-law.
 ---
 
 # Knuth's Optimization Principle
 
-> "Premature optimization is the root of all evil."
-> — Donald Knuth, 1974 (often attributed; the full quote is more nuanced)
+> "We should forget about small efficiencies, say about 97% of the time: premature optimization is the root of all evil. Yet we should not pass up our opportunities in that critical 3%. A good programmer will not be lulled into complacency by such reasoning, he will be wise to look carefully at the critical code; but only after that code has been identified."
+> — Donald Knuth, "Structured Programming with go to Statements", *ACM Computing Surveys* 6(4), December 1974, p. 268
 
 ## The core idea
 
-Optimizing code before you know it's a bottleneck is one of the most common and costly mistakes in software development. It makes code harder to read, harder to change, and harder to debug — all in service of a performance problem that may not exist, or that may not be in the place you're optimizing.
+The test is not "is this an optimization?" but **"has the critical code been identified?"**
 
-## The full Knuth quote
+Knuth was defending optimization. The passage follows a hand-tuned loop that gained 12%, and he argues that an easy 12% is never marginal in other engineering fields. What he objects to is effort spent on code that somebody only guessed was slow, because programmers who measure keep finding that their guesses were wrong.
 
-The complete passage is important and often missed:
+## Two ways to get it wrong
 
-> "We should forget about small efficiencies, say about 97% of the time: premature optimization is the root of all evil. Yet we should not pass up our opportunities in that critical 3%."
+- **Optimizing on a hunch.** Complexity is paid for at once, by every reader, for a gain nobody has shown.
+- **Quoting the line to stop a measured fix.** With a profile, a goal and a before-and-after number, "premature" does not apply. At Meta, a profile led to one missing `&` in C++ that caused needless copies; fixing it reportedly saved about 15,000 servers a year.
 
-The principle is **not** "never optimize." It's:
-- Don't optimize before you've measured.
-- Don't optimize the 97% that doesn't matter.
-- Do optimize the 3% that actually is the bottleneck — carefully and deliberately.
+## How to apply it
 
-## Why premature optimization is harmful
+1. **State the goal.** Which operation, how fast, on what input and hardware.
+2. **Choose a sensible design first.** The algorithm, data structure, number of queries and number of round trips are design, not micro-optimization. Choose them for the n you expect: a scan over 20 items is fine, over 2 million it is not.
+3. **Measure.** Profile a realistic run. In a service that waits on a database or network, look at queries and round trips before CPU.
+4. **Change the part that dominates**, and only that.
+5. **Measure again** and keep the numbers in the pull request. No gain, no merge.
+6. **Pin it** with a benchmark or budget if it matters, and comment the odd-looking code with the reason.
 
-**It optimizes the wrong things.** Human intuition about where code is slow is notoriously unreliable. Profilers routinely reveal that the bottleneck is somewhere nobody expected. Optimizing your hunch is usually wasted effort.
+Keep cheap measurement running all the time (timings, slow-query log, traces). You want the evidence before users complain.
 
-**It adds complexity without benefit.** Optimization techniques — caching, pooling, bitwise tricks, manual memory management, loop unrolling — make code harder to read, maintain, and debug. If there's no performance problem to justify them, you've paid the cost for nothing.
+## Judging a change
 
-**It constrains future design.** Premature optimization often locks in architectural decisions that are hard to reverse. You've optimized yourself into a corner before understanding the real constraints.
+| Evidence in the change | Verdict |
+|---|---|
+| Profile, before and after, contained code | Honored |
+| Plausible and free: a clearer built-in, one query instead of N | Fine. Do not demand a profile |
+| "For speed", no numbers, more state or code | Fires: ask for a measurement or remove it |
+| Code that runs once, or on tiny input | Fires: there is nothing to gain |
+| A cache | Also ask what invalidates it, and what happens when it is stale |
 
-**It's a distraction.** Time spent on premature optimization is time not spent on correctness, features, or the actual bottlenecks.
+Connection pools, timeouts and batch limits are usually about scarce resources, not speed. Judge them as design.
 
-## The right process
+## Limits
 
-**1. Write correct, clear code first.**
-Make it work. Make it obvious. Make it readable. Don't sacrifice clarity for hypothetical performance.
-
-**2. Measure before optimizing.**
-When performance is actually a problem — users are complaining, SLOs are being missed, latency is measurable — profile the code. Find the actual bottleneck. Don't guess.
-
-**3. Optimize only the bottleneck.**
-The profiler will show you where time is actually being spent. Optimize that — not what you assumed would be slow.
-
-**4. Verify the optimization works.**
-After optimizing, measure again. Confirm the change actually improved performance. Optimizations sometimes don't help, or help in benchmarks but not in production.
-
-**5. Consider algorithmic improvements first.**
-Before micro-optimizing, check: is there a better algorithm? Going from O(n²) to O(n log n) is usually worth more than any micro-optimization, and often doesn't sacrifice clarity.
-
-## When optimization early is fine
-
-- **Choosing data structures and algorithms at design time.** Picking a hash map over a linear search is not premature — it's good design. The principle is about micro-optimization, not algorithmic choice.
-- **Performance-critical paths that are known in advance.** Real-time systems, game engines, signal processing — if you know the constraints, design for them.
-- **Optimization that doesn't cost clarity.** Some optimizations are free: obvious algorithmic improvements, using built-in optimized library functions, etc.
+- "3%" describes programs that are busy computing. It says nothing about I/O-bound services.
+- Some budgets are known in advance (a frame time, a real-time deadline). Design for them from the start, and still measure.
+- Better complexity is not always faster. Fancy algorithms lose when n is small.
 
 ## Key questions to surface
 
-1. Have we actually measured that this is a bottleneck, or are we optimizing on intuition?
-2. What is the concrete performance goal? Are we currently failing to meet it?
-3. Does this optimization make the code harder to understand? Is the performance gain worth that cost?
-4. Have we profiled first to confirm this is where the time is actually being spent?
+1. Which measurement identified this code as critical?
+2. What is the goal, and are we missing it today?
+3. What did the change gain, on realistic input?
+4. What does it cost the next reader, and is that cost contained?
 
+Sources: [Knuth 1974](https://dl.acm.org/doi/pdf/10.1145/356635.356640), [Meta's one-character fix, The Register](https://www.theregister.com/software/2025/03/09/ebpf-it-doesnt-stand-for-anything-but-it-might-mean-bank/1495487), [Pike's rules](https://www.cs.princeton.edu/courses/archive/spr01/cs217/pike.html)

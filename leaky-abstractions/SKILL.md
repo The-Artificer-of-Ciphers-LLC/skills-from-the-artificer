@@ -1,52 +1,60 @@
 ---
 name: leaky-abstractions
-description: Apply the Law of Leaky Abstractions when someone is frustrated that a library, framework, or ORM isn't hiding complexity the way it promised, when debugging requires diving into implementation details that "shouldn't matter", or when deciding how much abstraction to build on top of something. Trigger on phrases like "the ORM is doing something weird", "I have to understand how X works even though I'm using library Y", "why do I need to know the underlying SQL?", "this abstraction is breaking down", or any situation where a layer of abstraction has forced someone to understand what it was supposed to hide.
+description: >-
+  Apply the Law of Leaky Abstractions when a library, ORM, framework, runtime or platform stops hiding what it promised to
+  hide. Trigger on "the ORM is doing something weird", "why do I need to know the SQL?", "it works locally but not in the
+  container", Windows path or argv surprises, a remote call treated as local, and on deciding how much a new wrapper should
+  hide.
 ---
 
 # Law of Leaky Abstractions
 
 > "All non-trivial abstractions, to some degree, are leaky."
-> — Joel Spolsky, 2002
+> — Joel Spolsky, *Joel on Software*, 11 November 2002
 
 ## The core idea
 
-An abstraction is a simplification: it hides complexity and lets you work at a higher level. TCP hides the complexity of packet routing. An ORM hides the complexity of SQL. A garbage collector hides the complexity of memory management.
+An abstraction lets you work without knowing the layer below, until that layer fails or gets slow in a way the abstraction cannot hide. TCP promises reliable delivery, but if the cable is cut, the message does not arrive.
 
-But all non-trivial abstractions eventually fail to hide everything. The underlying complexity leaks through — and when it does, you need to understand both the abstraction *and* the thing it was supposed to abstract.
+Spolsky's point was mostly about learning: abstractions "save us time working, but they don't save us time learning". He said the same of code generators, which now covers AI-written code: you still need to understand what it wrote.
 
-This is not a solvable problem. It is a fundamental property of abstraction.
+## Two kinds of leak
 
-## Classic examples
+| | Performance leak | Semantic leak |
+|---|---|---|
+| What shows | It is slow or heavy | It behaves differently |
+| Examples | An ORM that runs one query per row; walking a two-dimensional array by column instead of by row; a "stream lines" loop that loads everything because the file has no newlines | A remote call that times out with unknown outcome; a lost update; a path separator; an argument list that is too long |
+| Raises an error? | Usually not | Sometimes, far from the cause |
+| Response | Make it visible (query log, plan, trace, timing), then tune one layer down | Put it in the interface: a timeout, an "unknown" result, an idempotency key |
 
-**TCP over lossy networks:** TCP presents a "reliable pipe" abstraction. But if the network is slow or lossy, TCP's retry behavior becomes visible through degraded performance. To reason about the slowdown, you need to understand TCP internals.
+Waldo et al. (1994) showed why remote calls belong on the right: latency can be tuned, but partial failure cannot be hidden and has to appear in the interface.
 
-**ORMs:** SQL ORMs promise you don't need to write SQL. But an ORM that generates a SELECT N+1 query pattern will be slow, and diagnosing it requires understanding the SQL being generated — which the ORM was meant to hide.
+A recent performance leak between two layers: until Go 1.25 (August 2025) the Go runtime ignored container CPU limits and sized itself for the whole machine. The kernel then paused the process, and tail latency rose with no error anywhere.
 
-**Iterating over a large file in a high-level language:** The abstraction promises "just loop over lines." But if the file is huge and you run out of memory, you need to understand buffering, paging, and how the OS reads files.
+## How to apply it
 
-**Remote procedure calls (RPCs):** RPC frameworks promise "call a remote function like a local one." But network failures, latency, and partial failure modes mean you can't treat remote calls like local ones.
+**When something leaks**
+1. Say what the layer hides and what came through.
+2. Go down **one** layer, not all of them: read the SQL, the plan, the system call.
+3. Fix it at the level that owns it. One query per row is cured by eager loading in the ORM, not by dropping the ORM.
+4. Handle it in one place. The same workaround at five call sites means that a wrapper is missing.
 
-## What to do about it
+**When building a wrapper**
+- Keep the simple interface simple, and add a separate, deliberate way to reach through: raw SQL, a timeout setting, a pool size.
+- Do not promise what you cannot keep. `save()` that may not have saved needs a different name or a result that says so.
+- Fail loudly, with the lower layer's error attached.
 
-**Know your abstractions well enough to debug them.**
-When an abstraction fails, you will need to descend. Learn enough about the layer below your abstraction to reason about its behavior when it bleeds through.
+## Limits
 
-**Don't assume abstractions protect you from the underlying complexity.**
-A developer using an ORM still benefits from understanding SQL. A developer using a cloud storage service still benefits from understanding object storage semantics. The abstraction is a productivity tool, not a knowledge substitute.
-
-**Build abstractions that fail gracefully and visibly.**
-When building your own abstractions, prefer failing loudly with clear error messages over silently misbehaving. Leaks that produce clear errors are much easier to diagnose than leaks that produce subtle corruption.
-
-**Choose your abstraction level deliberately.**
-Some contexts call for thin abstractions (close to the metal). Some call for thick ones (far from it). Know why you're at the level you're at, and be ready to drop down when needed.
-
-**Don't be surprised when abstractions break down.**
-This is the core teaching: expect leaks. Plan for them. When something "shouldn't be happening" at your level of abstraction, check the level below.
+- "It leaks" is not a reason to remove a layer. All of them leak, and they still make larger systems possible.
+- You do not have to master every layer in advance. Learn the one below when it matters.
+- A change that only uses a library as documented does not fire this law.
 
 ## Key questions to surface
 
-1. What is this abstraction hiding, and what would I need to understand if that thing leaked through?
-2. Is the problem I'm debugging at the abstraction level or at the implementation level?
-3. Do I understand enough about the layer below this abstraction to diagnose it when it misbehaves?
-4. Am I building an abstraction that promises too much, setting up future developers for confusion when it leaks?
+1. What does this change now depend on that the abstraction was meant to hide?
+2. Is the leak about speed or about meaning?
+3. Would we see it in production, or only feel it?
+4. Is it handled at one seam or scattered?
 
+Sources: [Spolsky 2002](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/), [Waldo et al., *A Note on Distributed Computing*](https://scholar.harvard.edu/waldo/publications/note-distributed-computing), [Go 1.25 and containers](https://go.dev/blog/container-aware-gomaxprocs)

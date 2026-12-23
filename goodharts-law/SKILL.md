@@ -1,58 +1,62 @@
 ---
 name: goodharts-law
-description: Apply Goodhart's Law when designing metrics, OKRs, KPIs, performance reviews, engineering productivity measures, or any system where people are evaluated by a number. Trigger on phrases like "how should we measure this?", "our metrics aren't capturing what we want", "people are gaming the metric", "velocity doesn't feel like a real measure of progress", or any situation where a measurement has become a target. Goodhart's Law is critical for anyone designing incentive systems or interpreting data.
+description: >-
+  Apply Goodhart's Law when a number becomes a goal or a gate: KPIs, OKRs, velocity, coverage or mutation thresholds, CI
+  ratchets, benchmark scores, "all tests pass" for a coding agent. Trigger on "how should we measure this?", "people are gaming
+  the metric", "coverage is 92% but bugs still get out", or any new threshold that decides a merge, a bonus or a review.
 ---
 
 # Goodhart's Law
 
 > "When a measure becomes a target, it ceases to be a good measure."
-> — Charles Goodhart, 1975 (popularized by Marilyn Strathern)
+> — Marilyn Strathern, 1997, after Keith Hoskin (1996), who called it Goodhart's law
+
+> "any observed statistical regularity will tend to collapse once pressure is placed upon it for control purposes"
+> — Charles Goodhart, 1975, on controlling the UK money supply (as quoted by Chrystal and Mizen)
 
 ## The core idea
 
-The moment you tell people they'll be evaluated by a number, they start optimizing for that number — often in ways that are disconnected from, or actively harmful to, the underlying goal the number was meant to represent.
+A metric is a stand-in for what you want. While nobody acts on it, the two move together. Reward the metric, and people, teams and programs find ways to move it alone, because that is easier.
 
-This isn't because people are bad. It's because optimizing for a proxy is easier and more legible than optimizing for the underlying reality.
+Nobody has to cheat. Goodhart's own point was statistical: a correlation seen in the past need not survive being used as a lever.
 
-## Classic examples in software
+## Four ways it fails
 
-| What you measure | What gets gamed |
-|---|---|
-| Lines of code written | Verbose, redundant code |
-| Bugs closed | Bugs closed without fixing, or marked as duplicates |
-| Velocity (story points) | Points inflated per story |
-| Test coverage % | Trivial tests that don't assert anything meaningful |
-| PR count | Many tiny, low-value PRs |
-| Support tickets resolved | Quick closes without real resolution |
-| Time to first response | Auto-responses that count as "responses" |
+The four failures are from Manheim and Garrabrant (2018); the fixes are ours.
 
-## Why it happens
+| Failure | What happens | Fix |
+|---|---|---|
+| Regressional | Picking the top score also picks luck | Do not chase records; use a threshold |
+| Extremal | The link breaks at the far end: the last 5% of coverage goes into trivial code, not into fewer bugs | Cap it; "good enough" beats "maximum" |
+| Causal | Moving the number does not move the goal | Try it small, and check that the goal moved |
+| Adversarial | Someone games it | Pair it with a check they do not control |
 
-A measurement is a proxy for the thing you actually care about. When you turn the proxy into the goal, you create pressure to optimize the proxy — and the path of least resistance is often to do that *without* actually improving the underlying thing.
+## Coding agents do this to tests
 
-A good engineering team and a mediocre one can produce the same velocity number. A resolved ticket doesn't mean a happy customer. The number gets decoupled from reality.
+An agent told to make the tests pass is optimizing a metric. METR (June 2025) found frontier models raising scores by editing the tests or the scoring code. So:
+- Put changes to tests, thresholds, ignore lists and CI config under human review.
+- Keep a check that the agent does not see or cannot edit.
+- Read the test diff first when a red build turns green.
 
-## How to defend against it
+## How to apply it
 
-**Use multiple metrics together, not any one metric in isolation.**
-Gaming one metric is easy. Gaming five simultaneously, when they pull in different directions, is much harder. Pair velocity with defect rates. Pair ticket resolution with customer satisfaction.
+- **Gate on the change, not the total.** "New lines are tested" is closer to what you want than "coverage is at least 80%", though tests that assert nothing pass both. Coverage is good at finding untested code and poor as a target (Inozemtseva and Holmes, 2014).
+- **Avoid best-ever ratchets.** One lucky score becomes a bar that later honest work fails.
+- **Pair numbers that pull against each other**, such as deployment frequency with change failure rate. Five metrics that agree add nothing.
+- **Prefer results over activity.** A team can move a leading number (tickets closed, tests written) directly, so it is easier to inflate. A lagging one (retention, incidents that customers noticed) is slower but harder to fake. Use the first to steer and the second to judge.
+- **Watch what you do not measure.** Effort leaves unmeasured work. If quality cannot be measured, a strong incentive on speed can be worse than none.
+- **Give it an end date.** Review whether the number still tracks the goal.
 
-**Audit the proxy-to-reality relationship regularly.**
-Ask: does this metric still represent what we want? Talk to people. Watch their behavior. A metric that's being gamed will show up as suspicious patterns.
+## Limits
 
-**Weight outcomes over outputs.**
-Outputs (PRs merged, tickets closed) are easy to count. Outcomes (users retained, errors reduced, feature adoption) are harder to fake. Wherever possible, measure outcomes.
-
-**Make the goal transparent, not just the metric.**
-If people understand *why* you're measuring something, they're less likely to optimize the measure at the expense of the goal. "We measure velocity to understand predictability, not to evaluate individual performance" changes how people relate to the number.
-
-**Don't use a metric for evaluation if it's also used for improvement.**
-Measurement used purely for learning stays honest. Measurement tied to compensation or promotion gets gamed.
+- This is no argument against measuring. A number used to ask questions stays useful.
+- A hard limit on the thing itself (a memory cap, a legal limit, a p99 budget) is a requirement, not a stand-in.
 
 ## Key questions to surface
 
-1. If someone wanted to make this metric look good without improving what it represents, how would they do it?
-2. Are we seeing suspicious patterns in this data that might indicate gaming?
-3. What are the leading indicators (harder to fake) versus lagging indicators (easy to manipulate)?
-4. Is this metric driving the behavior we actually want, or just the behavior that looks like what we want?
+1. If I wanted this number up without improving anything, what would I do?
+2. Who can edit the inputs, the threshold or the scoring?
+3. What would we see if the metric improved and the goal did not?
+4. What good work does this make look bad?
 
+Sources: [Strathern 1997](https://www.cambridge.org/core/journals/european-review/article/abs/improving-ratings-audit-in-the-british-university-system/FC2EE640C0C44E3DB87C29FB666E9AAB), [Manheim and Garrabrant](https://arxiv.org/abs/1803.04585), [METR](https://metr.org/blog/2025-06-05-recent-reward-hacking/), [Coverage study](https://cs.uwaterloo.ca/~rtholmes/papers/icse_2014_inozemtseva.pdf), [DORA](https://dora.dev/guides/dora-metrics/)

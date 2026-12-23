@@ -1,61 +1,61 @@
 ---
 name: shirky-principle
-description: Apply the Shirky Principle when analyzing why legacy systems persist, why incumbents resist disruptive solutions, why organizations seem to make self-defeating decisions, or why a tool or institution appears to be prolonging the problem it was meant to solve. Trigger on phrases like "why do they keep the old system running?", "this tool is creating the problem it's supposed to fix", "why won't they just adopt the better solution?", "why does this bureaucracy exist?", or any situation where an institution's incentives seem misaligned with its stated purpose.
+description: >-
+  Apply the Shirky Principle when a tool, team, vendor or process seems to keep alive the problem it exists to solve: a legacy
+  system that will not die, "we only keep it because ops says we need it", a vendor who says the problem can never be fully
+  solved. Weighs incentives on both sides without treating an incentive as proof.
 ---
 
 # Shirky Principle
 
 > "Institutions will try to preserve the problem to which they are the solution."
-> — Clay Shirky, 2010
+> — Clay Shirky, SXSW talk, March 2010, as reported at the time; named by Kevin Kelly
 
 ## The core idea
 
-Organizations — companies, government agencies, industry groups, software tools — are built to solve a problem. Over time, their continued existence depends on the problem continuing to exist. This creates a perverse incentive: the institution has structural reasons to resist, undermine, or slow the permanent resolution of the very problem it was founded to address.
+An organization built around a problem has budget, jobs and skills that depend on that problem. A real fix threatens them, so the fix tends to be slow, partial or "not ready yet". Kelly's version says that they often do this **inadvertently**. Expect inertia more often than sabotage.
 
-This isn't always conscious or malicious. It's often structural: the people in an institution have careers, salaries, and identities tied to the institution's continued relevance.
+It is an observation, not a measured law.
 
-## Examples in software and tech
+## An incentive is not a proof
 
-**Legacy vendors:**
-A company selling expensive middleware solutions has every incentive to argue that cloud-native alternatives "aren't mature enough," "lack enterprise features," or "present security risks" — even as those alternatives become clearly superior. Killing the problem kills the business.
+The easy mistake is to answer an objection by pointing at who made it. A platform team that objects to a hosted service may protect its job **and** be right about data residency.
 
-**Security compliance organizations:**
-A compliance framework that provides checklists and certifications has incentives to ensure compliance remains complex and requires annual renewal. Simple, automatically verified security would undermine the certification industry.
+1. **Take the objection on its merits first.** Is it true? Check the contract, the regulation, the numbers.
+2. **Then use the incentive to decide who should check.** A claim that serves the person making it needs evidence from someone who gains nothing.
+3. **Apply it to both sides.** The vendor selling the replacement, and the engineer who wants to build it, have incentives too.
 
-**Internal tools teams:**
-An internal developer tools team whose purpose was to manage a painful deployment process has subtle incentives to resist adopting off-the-shelf solutions that would eliminate the pain entirely — because eliminating the pain eliminates the team's reason to exist.
+## In a codebase
 
-**Monitoring and ops tools:**
-Tools built around the chaos of microservices have incentives for systems to remain complex and opaque.
+- A sync job whose main work is repairing drift that the sync job causes.
+- A wrapper kept for old callers, where the only callers left are its own tests.
+- A manual approval kept because the tool that would replace it "needs approval".
+- A cron server that everyone keeps because everyone believes someone else needs it.
 
-## Why this happens
+The test is the same: turn it off somewhere safe, or measure its use, and see whether the problem is still there without it.
 
-**Organizational identity.** People define themselves by their role. An expert in "legacy system integration" resists eliminating legacy systems.
+## What to do about it
 
-**Budget and headcount.** A team's budget is often proportional to the size of the problem they manage. Solved problems get smaller budgets.
+- **Measure the problem, not the activity.** A team rewarded for tickets handled will always have tickets.
+- **Make solving it safe.** Agree on the next role or project before the current one disappears.
+- **Set an end condition when you start:** "we delete this when X is below Y".
+- **Ask vendors** what their customers look like when they no longer need the product.
 
-**Risk aversion.** "Better the devil you know." Proposing that the current approach is obsolete is professionally risky.
+## Counterexamples
 
-**Genuine expertise misapplied.** People deeply expert in a problem domain often have trouble imagining its absence. The problem feels permanent because they've lived in it.
+- Let's Encrypt set out to remove the cost and effort of web certificates, and did. A mission and funding that reward solving the problem change the outcome.
+- The March of Dimes funded the polio vaccine, then chose a new mission in 1958. Solving the problem did not end it.
 
-## How to use this principle
+## Limits
 
-**When evaluating vendor recommendations:**
-Ask: does this vendor benefit from this problem being hard to solve? Does their proposed solution actually eliminate the problem, or manage it indefinitely?
-
-**When diagnosing organizational resistance:**
-When an internal team resists adopting a solution that would eliminate their problem, ask: would solving the problem eliminate the team? That's the Shirky dynamic in action.
-
-**When building products:**
-Build toward genuine resolution rather than indefinite management. Products that actually solve their users' problems create loyalty and referrals, even if the user "doesn't need you anymore" for the original problem. Chase the next problem they have.
-
-**When assessing legacy system decisions:**
-The people deciding whether to migrate off a legacy system are often the people whose jobs depend on it staying. Factor that into how you interpret their assessments.
+- Old and still running is not evidence. It may simply work.
+- It fires when you can name who gains from the problem lasting, or a part that only serves the problem it creates. If you can name neither, clear it.
 
 ## Key questions to surface
 
-1. Does this organization/team/tool benefit from this problem being permanently solved, or from it being permanently managed?
-2. Who would lose their role, budget, or relevance if this problem were fully resolved?
-3. Is the proposed solution genuinely addressing the problem, or creating a managed dependency on the solution?
-4. Are we confusing "we haven't solved this" with "this is unsolvable"?
+1. If the problem vanished tomorrow, who would lose what?
+2. Is the objection true, whoever raised it?
+3. Who without a stake could check?
+4. What number would show the problem shrinking, and does anyone track it?
 
+Sources: [Kevin Kelly 2010](https://kk.org/thetechnium/the-shirky-prin/), [ISRG annual report 2025](https://www.isrg.org/documents/2025-ISRG-Annual-Report.pdf), [March of Dimes history](https://www.marchofdimes.org/about-us/mission/history/history-march-dimes)

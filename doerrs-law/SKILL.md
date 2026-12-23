@@ -1,59 +1,58 @@
 ---
 name: doerrs-law
-description: Apply Doerr's Law when discussing product team culture, motivation, team engagement, hiring philosophy, outsourcing decisions, or the difference between intrinsically motivated vs. extrinsically motivated teams. Trigger on phrases like "how do we get our team more engaged?", "should we outsource this?", "our team feels like contractors", "how do we build a product culture?", or any question about what makes product teams excellent vs. mediocre. Doerr's Law is foundational for anyone thinking seriously about building a product organization.
+description: >-
+  Apply Doerr's Law (missionaries, not mercenaries) when a product team only builds what it is told, or when deciding what to
+  outsource. Trigger on "our team feels like contractors", "should we hand this to an agency?", "how do we get the team
+  engaged?", "engineers just close tickets". Looks at the conditions a team works under, not at people's character.
 ---
 
 # Doerr's Law
 
 > "We need teams of missionaries, not teams of mercenaries."
-> — John Doerr, ~2015 (popularized by Marty Cagan)
+> — John Doerr, as quoted by Marty Cagan, 2015
+
+Doerr has drawn the contrast since March 2000, about **founders**: "Mercenaries go for the sprint; missionaries go for the marathon." Cagan moved it to **product teams**, and that is the version below.
 
 ## The core idea
 
-A **mercenary** team works for the reward — they build what they're told, deliver the output, and move on. They're optimized for compliance and execution of a spec.
+A mercenary team builds what it is told to build. A missionary team understands the customer's problem and is trusted to solve it. The difference is mostly in how the team is run, not in who is on it.
 
-A **missionary** team works for the mission — they believe in what they're building, they care about the customer, and they're intrinsically motivated to solve the right problem. They challenge bad ideas, own outcomes (not just outputs), and go beyond the spec when needed.
+## Three causes, and what to change
 
-The difference in what these two kinds of teams produce is enormous.
+Cagan names three. Check them in this order.
 
-## What mercenary teams look like
+| Cause | Sign | Change |
+|---|---|---|
+| **Leadership** hands down answers | The roadmap lists features with dates | Give a problem and a measure: "people leave after day 7; find out why and fix it" |
+| **Staffing** splits deciding from building | Engineers first see an idea as a ticket | Put engineers, design and product in the same discovery work |
+| **Process** hands over specifications | Success means "shipped" | Judge by the outcome, and let the team drop an idea that does not work |
 
-- They execute roadmap items without questioning whether those items are the right things to build.
-- They measure success by shipping features, not by customer outcomes.
-- They feel like a service bureau: "give us a spec and we'll build it."
-- Product decisions get escalated rather than made by the team.
-- High turnover; team members don't feel invested in success.
+## Outsourcing
 
-## What missionary teams look like
+Cagan thinks it nearly impossible to have missionaries when your engineers work for another company under a contract to build what you say. A usable rule:
+- **Keep in-house:** finding out what to build, the core product, and anything you will change every month.
+- **Contract out:** bounded, well-specified or standard work, and skills you need once.
+- Whoever builds it, someone inside must own the result and be able to change it afterwards.
 
-- They push back on requirements that won't serve customers.
-- They understand the "why" behind every initiative.
-- They feel accountability for outcomes, not just delivery.
-- They have autonomy to decide *how* to achieve goals.
-- They care enough to disagree — and then commit.
+If your own team behaves like contractors, hiring contractors does not cure it. Fix the cause first.
 
-## How to build missionary teams
+## Pay is not the enemy
 
-**Give them real problems, not prescribed solutions.**
-Instead of "build a notification system," give them "our users aren't returning after day 7 — figure out why and fix it." Missionaries thrive on problems; mercenaries need solutions.
+Doerr himself says that missionaries recognize the importance of money. A review of 183 samples (Cerasoli et al., 2014) found that interest in the work and incentives both predict performance: interest more for quality, incentives more for quantity.
 
-**Connect the work to purpose.**
-Teams that understand how their work affects real customers are more engaged. Close the loop: share customer stories, show impact metrics, let engineers talk to users.
+Do not use "mission" to excuse low pay, long hours or menial extra work. People judge unpaid extra hours and demeaning tasks as more acceptable when they think a worker is passionate (Kim et al., 2020).
 
-**Give autonomy on the how.**
-Missionaries are demoralized when every decision is made above them. Set the destination clearly; trust the team to find the route.
+## Limits
 
-**Hire for mission fit, not just skill.**
-Technical skills can be developed. Caring about the mission is harder to install after the fact.
-
-**Check your own leadership.**
-If your team is behaving like mercenaries, ask whether you're treating them like missionaries — giving them real ownership, real information, and real trust.
+- This is one experienced person's view. A search in December 2026 found no controlled study of "missionary" teams.
+- Some good work is simply well-specified work. Not every team needs to do discovery.
+- "Mission fit" without written criteria turns into hiring people like us.
 
 ## Key questions to surface
 
-1. Does our team know *why* we're building this, not just *what*?
-2. Do they have the autonomy to push back on bad ideas?
-3. Are we measuring outputs (features shipped) or outcomes (problems solved)?
-4. Would the team work on this if they weren't paid to? (The answer doesn't have to be yes, but it's a useful diagnostic.)
-5. Are we outsourcing something we should own, because we want mercenaries for the cost?
+1. Can the team say which customer problem this solves, and how they will know that it worked?
+2. When did the team last change or stop something it had been told to build?
+3. Which of the three causes is the biggest here?
+4. If we contract this out, who inside can change it next year?
 
+Sources: [Cagan 2015](https://www.svpg.com/missionaries-vs-mercenaries/), [Doerr at Wharton, 2000](https://knowledge.wharton.upenn.edu/article/mercenaries-vs-missionaries-john-doerr-sees-two-kinds-of-internet-entrepreneurs/), [Cerasoli et al.](https://doi.org/10.1037/a0035661), [Kim et al.](https://doi.org/10.1037/pspi0000190)
