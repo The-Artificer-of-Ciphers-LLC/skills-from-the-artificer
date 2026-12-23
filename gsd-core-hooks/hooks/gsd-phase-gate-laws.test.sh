@@ -86,11 +86,20 @@ presets = {p for p in presets if not p.endswith("-review")}
 missing = {d for d in gate if not os.path.isfile(f"{root}/{d}/SKILL.md")}
 readme = open(f"{root}/README.md").read()
 listed = set(re.findall(r"\[`([a-z-]+)/`\]", readme.split("### Laws of software")[1].split("\n### ")[0]))
-# Places that state how many laws there are.
-bad = set()
-for f in ("README.md", "skills-from-the-artificer/SKILL.md", "commands/bug-fixer.md"):
-    said = re.findall(r"(\d+)(?:-law collection| Artificer laws| law skills| reference skills| named laws)", open(f"{root}/{f}").read())
-    bad |= {f"{f} says {n}" for n in said if int(n) != len(gate)} | (set() if said else {f"{f} gives no number"})
+# Every Markdown file that states how many laws there are, wherever it is. The research notes describe
+# past states, so they keep their old numbers. Two digits or more: "1 to 4 laws" is not a total.
+bad, seen = set(), set()
+for d, dirs, files in os.walk(root):
+    rel = os.path.relpath(d, root)
+    dirs[:] = [x for x in dirs if x not in (".git", "node_modules") and os.path.normpath(os.path.join(rel, x)) != "docs/research"]
+    for name in files:
+        if not name.endswith(".md"): continue
+        f = os.path.normpath(os.path.join(rel, name))
+        said = re.findall(r"\b(\d\d+)(?:-law\b| (?:named |Artificer |software )*(?:laws|law skills)\b| reference skills\b)", open(os.path.join(d, name), encoding="utf-8").read())
+        if said: seen.add(f)
+        bad |= {f"{f} says {n}" for n in said if int(n) != len(gate)}
+want = {"README.md", "skills-from-the-artificer/SKILL.md", "commands/bug-fixer.md", "commands/review-open-prs.d/03a-bugfix-track.md"}
+bad |= {f"{f} gives no number" for f in want - seen}
 print("; ".join(f"{n}: {sorted(s)}" for n, s in [
     ("gate vs table", gate ^ table), ("preset not in gate", presets - gate), ("no such skill", missing),
     ("README list vs gate", listed ^ gate), (f"count is {len(gate)}", bad)] if s))
