@@ -2,8 +2,9 @@
 name: parkinsons-law
 description: >-
   Apply Parkinson's Law when work, headcount or process grows without the need growing: "we always use all the time we're
-  given", "should we set tighter deadlines?", sprint length, meetings that fill the hour, "we need more people", a new approval
-  layer. For estimates that turn out too short use hofstadters-law; for features beyond the purpose use zawinskis-law.
+  given", "should we set tighter deadlines?", sprint length, meetings that fill the hour, a team that keeps asking to grow, a
+  new approval layer. For estimates that turn out too short use hofstadters-law; for people added to a late project use
+  brooks-law; for features beyond the purpose use zawinskis-law.
 ---
 
 # Parkinson's Law
