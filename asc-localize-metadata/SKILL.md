@@ -13,9 +13,9 @@ Use this skill to pull English (or any source locale) App Store metadata, transl
   - `asc localizations --help`
   - `asc localizations download --help`
   - `asc localizations upload --help`
-  - `asc app-info set --help`
+  - `asc apps info edit --help`
 - Prefer explicit long flags (`--app`, `--version`, `--version-id`, `--type`, `--app-info`).
-- Default output is JSON; use `--output table` only for human verification steps.
+- Output is a table in a terminal and JSON in a pipe or CI. Pass `--output json` when parsing and `--output table` for human verification steps.
 - Prefer deterministic ID-based operations. Do not "pick the first row" via `head -1` unless the user explicitly agrees.
 
 ## Preconditions
@@ -40,10 +40,11 @@ Use this skill to pull English (or any source locale) App Store metadata, transl
 
 App Store Connect locales for version and app-info localizations:
 ```
-ar-SA, ca, cs, da, de-DE, el, en-AU, en-CA, en-GB, en-US,
-es-ES, es-MX, fi, fr-CA, fr-FR, he, hi, hr, hu, id, it,
-ja, ko, ms, nl-NL, no, pl, pt-BR, pt-PT, ro, ru, sk,
-sv, th, tr, uk, vi, zh-Hans, zh-Hant
+ar-SA, bn-BD, ca, cs, da, de-DE, el, en-AU, en-CA, en-GB,
+en-US, es-ES, es-MX, fi, fr-CA, fr-FR, gu-IN, he, hi, hr,
+hu, id, it, ja, kn-IN, ko, ml-IN, mr-IN, ms, nl-NL, no,
+or-IN, pa-IN, pl, pt-BR, pt-PT, ro, ru, sk, sl-SI, sv,
+ta-IN, te-IN, th, tr, uk, ur-PK, vi, zh-Hans, zh-Hant
 ```
 
 ## Two Types of Metadata
@@ -65,6 +66,8 @@ Fields: `name`, `subtitle`, `privacyPolicyUrl`, `privacyChoicesUrl`, `privacyPol
 | What's New | 4000 |
 | Promotional Text | 170 |
 
+**Keywords:** Apple's reference gives the limit as 100 bytes, while `asc` counts characters. In non-Latin scripts one character takes 2 to 4 bytes, so keep the byte count under 100 when a keyword list is refused.
+
 **Always validate** translated text fits within limits before uploading. Truncated text looks unprofessional. If translation exceeds the limit, shorten it — do not truncate mid-sentence.
 
 ## Workflow
@@ -81,7 +84,7 @@ asc versions list --app "APP_ID" --state READY_FOR_DISTRIBUTION --output table
 asc versions list --app "APP_ID" --state PREPARE_FOR_SUBMISSION --output table
 
 # Find app info ID (for app-level fields like name/subtitle)
-asc app-infos list --app "APP_ID" --output table
+asc apps info list --app "APP_ID" --output table
 ```
 
 Notes:
@@ -194,7 +197,7 @@ asc localizations upload --app "APP_ID" --type app-info --app-info "APP_INFO_ID"
 ```bash
 # Version localization fields (fine control).
 # Prefer passing the explicit version ID for determinism.
-asc app-info set --app "APP_ID" --version-id "VERSION_ID" --locale "nl-NL" \
+asc apps info edit --app "APP_ID" --version-id "VERSION_ID" --locale "nl-NL" \
   --description "Je beschrijving..." \
   --keywords "wiskunde,kinderen,tafels" \
   --whats-new "Bugfixes en verbeteringen"
@@ -203,7 +206,7 @@ asc app-info set --app "APP_ID" --version-id "VERSION_ID" --locale "nl-NL" \
 For app-level fields:
 ```bash
 # Subtitle/name (app-info localization) is managed via app-info localizations.
-# Use the app-info localization .strings + upload flow (there is no `asc app-infos localizations ...` command).
+# Use the app-info localization .strings + upload flow.
 #
 # 1) Edit: ./app-info-localizations/nl-NL.strings
 # "subtitle" = "Leer tafels spelenderwijs";
@@ -233,7 +236,7 @@ APP_ID="APP_ID_HERE"
 asc versions list --app "$APP_ID" --state PREPARE_FOR_SUBMISSION --output table
 VERSION_ID="VERSION_ID_HERE"
 
-asc app-infos list --app "$APP_ID" --output table
+asc apps info list --app "$APP_ID" --output table
 APP_INFO_ID="APP_INFO_ID_HERE"
 
 # 2) Download English source (or your chosen source locale)

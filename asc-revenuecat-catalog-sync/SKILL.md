@@ -66,7 +66,7 @@ Execute approved actions in this order:
 asc subscriptions groups list --app "APP_ID" --paginate --output json
 asc iap list --app "APP_ID" --paginate --output json
 # for each subscription group:
-asc subscriptions list --group "GROUP_ID" --paginate --output json
+asc subscriptions list --group-id "GROUP_ID" --paginate --output json
 ```
 
 ### Step B - Read current RevenueCat catalog (MCP)
@@ -102,8 +102,8 @@ asc subscriptions groups create --app "APP_ID" --reference-name "Premium"
 
 # create subscription
 asc subscriptions create \
-  --group "GROUP_ID" \
-  --ref-name "Monthly" \
+  --group-id "GROUP_ID" \
+  --reference-name "Monthly" \
   --product-id "com.example.premium.monthly" \
   --subscription-period ONE_MONTH
 
@@ -113,6 +113,13 @@ asc iap create \
   --type NON_CONSUMABLE \
   --ref-name "Lifetime" \
   --product-id "com.example.lifetime"
+```
+
+These commands create the bare products. Before a product can be reviewed or sold it also needs a localization on its version (`asc-subscription-localization`), a price and availability (`asc-ppp-pricing`), and an App Review screenshot. Check that, and fix what is reported, before mapping it in RevenueCat:
+
+```bash
+asc validate subscriptions --app "APP_ID" --strict --output table
+asc validate iap --app "APP_ID" --strict --output table
 ```
 
 ### Step E - Ensure RevenueCat app and products

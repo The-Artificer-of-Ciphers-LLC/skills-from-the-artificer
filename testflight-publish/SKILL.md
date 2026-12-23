@@ -33,6 +33,7 @@ Set these as environment variables (shell profile, CI secret store, or a git-ign
 | `ASC_KEY_ID` | App Store Connect API key ID |
 | `ASC_ISSUER_ID` | App Store Connect API issuer ID |
 | `ASC_KEY_PATH` | Path to the API private key file (keep it outside the repo) |
+| `ASC_PRIVATE_KEY_PATH` | The same path again, under the name the `asc` CLI reads. Only needed when `asc` has no stored login (`asc auth login`) |
 | `BUNDLE_ID` | Your app's bundle identifier, `<your.bundle.id>` |
 | `APP_ID` | Numeric App Store Connect app ID, `<APP_ID>` (resolve it in Phase 1 if unset) |
 
@@ -47,7 +48,7 @@ Also needed: a way to build and upload. Either your project's own build script (
 1. Resolve the app: `asc apps list` filtered by `$BUNDLE_ID` (see `asc-id-resolver`), or the ASC MCP equivalent if connected. Capture the app ID as `$APP_ID`.
 2. List beta groups for the app and the tester count per group (`asc-testflight-orchestration`). Keep calls lean; avoid fetching full metadata.
 3. Read the current local build number from the project (for example `agvtool what-version`, or `CURRENT_PROJECT_VERSION` in the project file or xcconfig).
-4. Run pre-flight checks: clean or intentionally dirty git tree, signing identity and provisioning profile valid, required tests pass, version and build number higher than the latest uploaded build.
+4. Run pre-flight checks: clean or intentionally dirty git tree, signing identity and provisioning profile valid, required tests pass, version and build number higher than the latest uploaded build, and an SDK that App Store Connect accepts (see `asc-xcode-build`; the iOS 27 SDK also needs the scene life cycle and a launch screen key).
 5. Report: local version and build number, beta groups with tester counts, any warnings.
 6. If the app is not found or no beta groups exist, STOP and report. Do not build.
 
@@ -69,7 +70,8 @@ Run your build script, or the equivalent generic steps:
 ./<your-build-script> --notes "<approved notes>"
 
 # Option B: asc CLI
-asc publish testflight --app "$APP_ID" --ipa <path/to/App.ipa> --group "<group name>"
+asc publish testflight --app "$APP_ID" --ipa <path/to/App.ipa> --group "<group name>" --wait
+# macOS: --pkg <path/to/App.pkg> --version <version> --build-number <number> instead of --ipa
 
 # Option C: manual
 xcodebuild archive -scheme <YourScheme> -archivePath build/App.xcarchive -destination 'generic/platform=iOS'
@@ -92,7 +94,7 @@ Can run standalone ("check if the build landed" skips Phases 1-3; resolve `$APP_
 
 1. Find the newest build (`asc builds list` sorted by upload date) and poll its processing state until it is VALID. Processing typically takes 5-30 minutes, occasionally longer (`asc-build-lifecycle`).
 2. Set the What to Test text on the build for the relevant locale.
-3. Add the build to the intended beta groups. External groups may require a beta app review submission and export-compliance answers; report if that is pending.
+3. Add the build to the intended beta groups. External groups may require a beta app review submission (`--submit --confirm` on `asc publish testflight` or `asc builds add-groups`) and export-compliance answers; report if that is pending.
 4. Verify: build version and number, processing state, groups assigned, tester count per group.
 5. If the build is not visible yet, say so and suggest checking again in a few minutes. After 30+ minutes, point the user to the App Store Connect dashboard.
 
@@ -125,7 +127,7 @@ Warnings:
 
 ## Rollback and recovery
 
-A processed TestFlight build cannot be un-uploaded. To pull a bad build: expire it in App Store Connect (or `asc builds expire`), remove it from its groups, then upload a fixed build with a higher build number and fresh notes.
+A processed TestFlight build cannot be un-uploaded. It stops working for testers 90 days after upload. To pull a bad build: expire it in App Store Connect (or `asc builds expire --build-id "BUILD_ID" --confirm`), remove it from its groups, then upload a fixed build with a higher build number and fresh notes.
 
 ## Error handling
 

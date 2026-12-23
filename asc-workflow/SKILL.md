@@ -32,6 +32,8 @@ This feature is best for deterministic automation that lives in your repo, is re
    - `asc workflow run --dry-run beta`
 5. Execute with runtime params:
    - `asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef`
+6. Continue a failed run without repeating the steps that succeeded:
+   - `asc workflow run beta --resume "RUN_ID"` (run ID from the JSON result; no extra params)
 
 ## Practical authoring rules
 
@@ -83,6 +85,10 @@ Step forms:
   - `name`: label for reporting
   - `if`: conditional var name
   - `with`: env overrides for workflow-call steps only
+  - `outputs`: named values read from the step's JSON stdout, for example `{"BUILD_ID": "$.data.id"}`. Needs a `name`. Later steps use `${steps.<name>.BUILD_ID}`. Outputs are saved in the run state, so never map a secret
+  - `retry`: `{"max_attempts": 3, "delay": "5s"}`, only for commands that are safe to repeat
+  - `timeout`: limit per attempt, for example `"2m"`
+- `outputs`, `retry` and `timeout` work on `run` steps only.
 
 ## Runtime params (`KEY:VALUE` / `KEY=VALUE`)
 
@@ -100,6 +106,8 @@ Step forms:
 - `--dry-run`
 - `--pretty`
 - `--file`
+- `--resume`
+- `--env-file` (loads `KEY=VALUE` lines; not saved with the run, so pass it again with `--resume`)
 
 Examples:
 - `asc workflow run beta --dry-run`
@@ -178,12 +186,12 @@ Sub-workflow call step (`"workflow": "...", "with": {...}`):
         },
         {
           "name": "list_groups",
-          "run": "asc testflight beta-groups list --app $APP_ID --limit 20"
+          "run": "asc testflight groups list --app $APP_ID --limit 20"
         },
         {
           "name": "add_build_to_group",
           "if": "BUILD_ID",
-          "run": "asc builds add-groups --build $BUILD_ID --group $GROUP_ID"
+          "run": "asc builds add-groups --build-id $BUILD_ID --group $GROUP_ID"
         },
         {
           "name": "notify",
@@ -203,7 +211,7 @@ Sub-workflow call step (`"workflow": "...", "with": {...}`):
         },
         {
           "name": "submit",
-          "run": "asc submit create --app $APP_ID --version $VERSION --build $BUILD_ID --confirm"
+          "run": "asc review submit --app $APP_ID --version $VERSION --build-id $BUILD_ID --confirm"
         }
       ]
     },

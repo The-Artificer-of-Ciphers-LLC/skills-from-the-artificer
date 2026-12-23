@@ -85,7 +85,7 @@ The platforms are **checkboxes** (not radio buttons). Click the checkbox for the
 
 ### 6. Verify creation via API
 ```bash
-asc apps get --id "APP_ID" --output json --pretty
+asc apps view --id "APP_ID" --output json --pretty
 # or
 asc apps list --bundle-id "com.example.app" --output json
 ```
@@ -94,8 +94,14 @@ asc apps list --bundle-id "com.example.app" --output json
 ```bash
 asc app-setup info set --app "APP_ID" --primary-locale "en-US"
 asc app-setup categories set --app "APP_ID" --primary GAMES
-asc app-setup availability set --app "APP_ID" --territory "USA,GBR" --available true
+asc pricing availability create \
+  --app "APP_ID" \
+  --territory "USA,GBR" \
+  --available true \
+  --available-in-new-territories true
 ```
+
+`asc pricing availability create` is only for the first availability record. Change an existing one with `asc pricing availability edit`. If Apple rejects the first record through the public API, set it under Pricing and Availability in App Store Connect.
 
 ## Known UI Automation Issues
 
@@ -123,5 +129,6 @@ Apple's Ember.js forms use custom change handlers. `browser_fill` (atomic set) m
 
 ## Notes
 - This skill is a workaround for a missing public API. Apple's docs explicitly state: "Don't use this API to create new apps; instead, create new apps on the App Store Connect website."
+- The CLI also has `asc web apps create`, which uses an Apple web session (`asc web auth login`) instead of a browser tool. It is not public-API coverage either; check `--help` first.
 - UI selectors can change without notice. Prefer role/label/text selectors over CSS.
 - The only manual step should be signing in. Everything else is agent-drivable.

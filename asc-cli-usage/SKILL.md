@@ -12,14 +12,17 @@ Use this skill when you need to run or design `asc` commands for App Store Conne
   - `asc --help`
   - `asc builds --help`
   - `asc builds list --help`
+- Use `asc search "submit app for review"` when you know the task but not the command.
+- Read commands are named `view` (not `get`), and most updates are `edit`. Older names were removed in major releases, so an "unknown command" error usually means a rename.
 
 ## Flag conventions
 - Use explicit long flags (e.g., `--app`, `--output`).
-- No interactive prompts; destructive operations require `--confirm`.
+- Pass every value as a flag in automation; some commands prompt for missing fields in a terminal.
+- Destructive operations require `--confirm`.
 - Use `--paginate` when the user wants all pages.
 
 ## Output formats
-- Default output is minified JSON.
+- The default depends on where the output goes: a table in a terminal, minified JSON in a pipe or CI. Pass `--output json` whenever the result is parsed.
 - Use `--output table` or `--output markdown` only for human-readable output.
 - `--pretty` is only valid with JSON output.
 
