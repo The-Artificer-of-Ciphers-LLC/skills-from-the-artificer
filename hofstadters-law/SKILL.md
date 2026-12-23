@@ -40,7 +40,7 @@ The three-point formula, (best + 4 × likely + worst) / 6, gives an expected val
 
 - For large projects no average buffer is enough. Of 1,471 IT projects, one in six ran about 200% over cost (Flyvbjerg and Budzier, 2011). Cut the size, or set points at which you stop.
 - History helps the average more than any single estimate.
-- If the date is fixed, estimate the scope instead.
+- If the date is fixed, estimate the scope instead. Adding people near the end can make it later (see `brooks-law`).
 
 ## Key questions to surface
 

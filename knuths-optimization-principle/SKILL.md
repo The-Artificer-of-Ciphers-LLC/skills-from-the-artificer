@@ -4,7 +4,7 @@ description: >-
   Apply Knuth's Optimization Principle when speed is the reason for a change: a cache, a clever data structure, hand-tuned
   code, "I should make this faster", "I used X instead of Y for performance", "this might be slow". Asks whether the critical
   code was identified by measurement, and allows small wins once it was. For software that is slow overall or bloated, use
-  wirths-law.
+  wirths-law; for how much more workers or shards can gain, use amdahls-law.
 ---
 
 # Knuth's Optimization Principle

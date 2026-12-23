@@ -46,6 +46,7 @@ He adds a line that people forget: a simple system **may or may not work**. Bein
 
 - Start simple in **features**, not in everything. Tenancy, identity, the data model and security are expensive to add later, so decide them early.
 - Some systems must be complete to be useful or legal. Then rehearse with copies of real data instead of real users.
+- To remove one odd part rather than the system, use `chestertons-fence`.
 - The law is no excuse to keep a system nobody can change. "Evolve" still means changing it.
 
 ## Key questions to surface

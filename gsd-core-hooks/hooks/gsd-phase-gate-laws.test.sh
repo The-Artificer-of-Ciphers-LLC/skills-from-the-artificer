@@ -59,6 +59,11 @@ diag "$GOOD
 - **murphys-law** — coined."; tx_with; run "$R/src/a.ts" "$D/t.jsonl"
 denied && printf '%s' "$OUT" | grep -q 'murphys-law' && pass "valid law + foreign *-law name: denied" || fail "foreign" "$OUT"
 
+diag '- **chestertons-fence** — fired: removes the retry in foo without its reason. Action: find it.
+- **brooks-law** — fired: x. Action: y.
+- **amdahls-law** — fired: x. Action: y.'; tx_with; run "$R/src/a.ts" "$D/t.jsonl"
+[ -z "$OUT" ] && pass "brooks-law, chestertons-fence and amdahls-law are accepted" || fail "newlaws" "$OUT"
+
 diag '- **Law of X** — nope.'; tx_without; run "$R/README.md" "$D/t.jsonl"
 [ -z "$OUT" ] && pass "non-src edit is never gated by the laws check" || fail "nonsrc" "$OUT"
 
@@ -79,10 +84,27 @@ for line in disp.split("## Presets")[0].splitlines():
 presets = set(re.findall(r"`([a-z]+(?:-[a-z]+)+)`", disp.split("## Presets")[1].split("## Output format")[0]))
 presets = {p for p in presets if not p.endswith("-review")}
 missing = {d for d in gate if not os.path.isfile(f"{root}/{d}/SKILL.md")}
+readme = open(f"{root}/README.md").read()
+listed = set(re.findall(r"\[`([a-z-]+)/`\]", readme.split("### Laws of software")[1].split("\n### ")[0]))
+# Every Markdown file that states how many laws there are, wherever it is. The research notes describe
+# past states, so they keep their old numbers. Two digits or more: "1 to 4 laws" is not a total.
+bad, seen = set(), set()
+for d, dirs, files in os.walk(root):
+    rel = os.path.relpath(d, root)
+    dirs[:] = [x for x in dirs if x not in (".git", "node_modules") and os.path.normpath(os.path.join(rel, x)) != "docs/research"]
+    for name in files:
+        if not name.endswith(".md"): continue
+        f = os.path.normpath(os.path.join(rel, name))
+        said = re.findall(r"\b(\d\d+)(?:-law\b| (?:named |Artificer |software )*(?:laws|law skills)\b| reference skills\b)", open(os.path.join(d, name), encoding="utf-8").read())
+        if said: seen.add(f)
+        bad |= {f"{f} says {n}" for n in said if int(n) != len(gate)}
+want = {"README.md", "skills-from-the-artificer/SKILL.md", "commands/bug-fixer.md", "commands/review-open-prs.d/03a-bugfix-track.md"}
+bad |= {f"{f} gives no number" for f in want - seen}
 print("; ".join(f"{n}: {sorted(s)}" for n, s in [
-    ("gate vs table", gate ^ table), ("preset not in gate", presets - gate), ("no such skill", missing)] if s))
+    ("gate vs table", gate ^ table), ("preset not in gate", presets - gate), ("no such skill", missing),
+    ("README list vs gate", listed ^ gate), (f"count is {len(gate)}", bad)] if s))
 PY
 )
-[ -z "$drift" ] && pass "gate, dispatcher table, presets and law skills name the same laws" || fail "drift" "$drift"
+[ -z "$drift" ] && pass "gate, dispatcher table, presets, README and law skills name the same laws, and the counts agree" || fail "drift" "$drift"
 
 echo "$N checks, $F failed"; [ "$F" -eq 0 ]

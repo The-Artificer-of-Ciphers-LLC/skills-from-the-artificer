@@ -4,7 +4,7 @@ description: >-
   Apply Hyrum's Law when changing anything other people or programs can observe: an API, CLI output, exit codes, JSON, error
   text, ordering or timing. Trigger on "is this a breaking change?", "can we change this behavior?", "can I drop this
   endpoint?", "users depend on a bug we fixed", deprecation, versioning and backward compatibility. For how strict to be about
-  input you receive, use postels-law.
+  input you receive, use postels-law; for removing something whose purpose nobody knows, use chestertons-fence.
 ---
 
 # Hyrum's Law

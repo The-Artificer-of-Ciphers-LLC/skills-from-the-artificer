@@ -1,7 +1,8 @@
 # The 24 law skills and their dispatcher (December 2026)
 
 Whether the law skills still work, what was wrong in them, and what was added. Checked 22 and 23 December 2026. Prices, sizes and legal
-positions carry that date; check them again before relying on them.
+positions carry that date; check them again before relying on them. Brooks's Law, Chesterton's Fence and Amdahl's Law were added on
+23 December, which makes 27; the counts of 24 below describe the first review.
 
 ## Contents
 
@@ -10,6 +11,7 @@ positions carry that date; check them again before relying on them.
 - [What was wrong](#what-was-wrong)
 - [What was added](#what-was-added)
 - [Dispatcher and the workflows that call it](#dispatcher-and-the-workflows-that-call-it)
+- [Three laws added](#three-laws-added-23-december-2026)
 - [Not verified](#not-verified)
 - [Sources not linked in the skills](#sources-not-linked-in-the-skills)
 
@@ -109,6 +111,49 @@ Every skill now says when the law does not apply. The additions most likely to c
 - It asks for exact names (`**hyrums-law**`). The gate refuses "Hyrum's Law" in bold, and also a bold "None fire".
 - `feature-builder` and `triage-review` called it without a preset; they now pass `design-review`.
 - `pi-tools/automation/bug-fixer.md` had a free-form laws section; it now shows the shared shape.
+
+## Three laws added (23 December 2026)
+
+| Skill | Original wording, and where it was read | Common mistake it avoids |
+|---|---|---|
+| `brooks-law` | *The Mythical Man-Month*, 1975, p. 25, and Brooks's 1995 review of it, pp. 273 to 275; read in hosted copies of the book, so the skill links the publisher's page, which does not show the text | Quoting the law without "Oversimplifying outrageously", or as if adding people never helps |
+| `chestertons-fence` | *The Thing*, 1929, chapter 4; two transcriptions agree | Crediting Chesterton with the short "Don't ever take a fence down" version, and reading it as a ban on removal |
+| `amdahls-law` | AFIPS 1967, p. 483; full text | Crediting the printed paper with the formula. It has none; Amdahl described the formula in 2007 |
+
+What each adds to a decision:
+
+- **`brooks-law`**: compare ramp-up with the time left, price less scope or a new date first, and assign work to agents instead of letting them pick it.
+- **`chestertons-fence`**: find the reason, then decide. If nobody knows it, switch off in a way that can be undone, wait, delete. Proven unused is enough.
+- **`amdahls-law`**: work out the most a change can gain before building it, for CI shards, parallel agents and faster coding alike.
+
+**Neighbors.** The descriptions of `parkinsons-law`, `hyrums-law` and `knuths-optimization-principle` now point to the new laws.
+`parkinsons-law` no longer triggers on "we need more people", which is as often a late project.
+
+**Dispatcher and gate.** Three new rows. `chestertons-fence` joins `consolidation-review`, `brooks-law` joins `planning-review`. The gate
+takes its count from its own list, and `gsd-phase-gate-laws.test.sh` now also checks the README list and every place that states a number.
+`bugfix-review` is unchanged: the dispatcher adds a law outside the preset when its signal is present.
+
+**Trials**, done as above, one run each, by fresh agents who saw no expected answers:
+
+| Check | Result |
+|---|---|
+| Choosing from all 80 skills, 28 requests: 12 meant for the new laws, 12 for a neighbor or the dispatcher, 4 for none or another skill | 28 as intended; no pick changed with descriptions cut to 200 characters (same agent, so not independent) |
+| Dispatcher on the 19 old cases and 5 new ones | 24 as intended. The new laws fired on 3 new cases and on none of the old ones |
+| Install of the three by name for Claude Code, Codex and Antigravity into an empty home folder | Installed and linked |
+
+A separate fact check found 20 points in the first draft, all corrected. The trials ran before those corrections, which changed neither
+descriptions nor the dispatcher.
+
+**Not verified for these three**
+
+- Hsia et al. (1999), Abdel-Hamid and Madnick (1989) and Sornette et al. (2014) were read as abstracts or excerpts; Stutzke (1994) only as Brooks retells it.
+- The 14% for coding is the average in a chart of a survey with an 8% response rate; the same paper's text gives about 11%.
+- The figures from Mieczkowski et al. are from the December 2026 version. The March version had 1.36 and 0.88 where the skill now has 1.26 and 0.85.
+- The 29% of patches that kept removed code is the authors' estimate, made with an AI classifier.
+- One search found no study of whether looking for the reason first prevents failures.
+
+Further sources: [Brooks's Law in system dynamics, 2012](https://doi.org/10.2298/csis110525003f), [Sornette et al.](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0103023),
+[Google's automatic deletion](https://testing.googleblog.com/2023/04/sensenmann-code-deletion-at-scale.html), [LWN on the Debian bug](https://lwn.net/Articles/282230/)
 
 ## Not verified
 

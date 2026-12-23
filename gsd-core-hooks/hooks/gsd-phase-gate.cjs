@@ -275,7 +275,7 @@ const isEdit = toolName === 'Edit' || toolName === 'Write' || toolName === 'Note
 // /skills-from-the-artificer dispatcher. Existence alone is not evidence: past runs
 // wrote the section from memory (coined "laws" that are not in the collection, or
 // "dispatching conceptually") without ever calling the skill. Two checks:
-//   1. content — the section's bold law names must come from the 24-law collection
+//   1. content — the section's bold law names must come from the law collection below
 //      (or the section must say `None fire`);
 //   2. transcript — when the session transcript is readable, it must contain a real
 //      Skill call to the dispatcher. An unreadable transcript skips only this arm.
@@ -285,7 +285,7 @@ const ARTIFICER_LAWS = new Set([
   'leaky-abstractions', 'choose-boring-technology', 'galls-law', 'conways-law',
   'linuss-law', 'goodharts-law', 'hofstadters-law', 'parkinsons-law', 'zawinskis-law',
   'peter-principle', 'doerrs-law', 'shirky-principle', 'cunninghams-law', 'fitts-law',
-  'lady-lovelaces-objection', 'norvigs-law',
+  'lady-lovelaces-objection', 'norvigs-law', 'brooks-law', 'chestertons-fence', 'amdahls-law',
 ]);
 
 /** Returns a problem string, or '' when the Laws section is honest. */
@@ -299,12 +299,12 @@ function lawsSectionProblem(diagnosisPath) {
   const names = [...section.matchAll(/\*\*`?([A-Za-z][\w'-]*)`?\*\*/g)]
     .map((x) => x[1].toLowerCase());
   if (!names.some((n) => ARTIFICER_LAWS.has(n))) {
-    return 'the section names no law from the 24-law Artificer collection (and does not say `None fire`)';
+    return `the section names no law from the ${ARTIFICER_LAWS.size}-law Artificer collection (and does not say \`None fire\`)`;
   }
   const foreign = names.filter((n) => !ARTIFICER_LAWS.has(n)
-    && /(-law|-principle|-rule|-objection)$/.test(n));
+    && /(-law|-principle|-rule|-objection|-fence)$/.test(n));
   if (foreign.length) {
-    return `the section names "${foreign[0]}", which is not one of the 24 Artificer laws`;
+    return `the section names "${foreign[0]}", which is not one of the ${ARTIFICER_LAWS.size} Artificer laws`;
   }
   return '';
 }
@@ -385,7 +385,7 @@ if (isEdit && rel && !EXEMPT.test(rel)) {
         '\nRun the dispatcher for real and paste its block:\n' +
         '  Skill(skill: "skills-from-the-artificer", args: "<one-sentence root cause> + <files/symbols> + preset: bugfix-review")\n' +
         'Then replace the `## Laws that apply` section with the returned block. Law names must be ' +
-        'from the 24-law collection (e.g. hyrums-law, postels-law); a principle you coin or recall ' +
+        `from the ${ARTIFICER_LAWS.size}-law collection (e.g. hyrums-law, postels-law); a principle you coin or recall ` +
         'is not one. If genuinely nothing fires, the block says `None fire — <reason>`.\n' +
         ESCAPE,
       );
