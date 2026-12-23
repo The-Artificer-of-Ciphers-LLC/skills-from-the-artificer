@@ -10,6 +10,8 @@ description: >-
 
 Generate a complete, production-ready MCP server in Swift using the official Swift SDK package.
 
+The templates use SDK 1.x (released December 2026), which needs Swift 6.2.3 or later and macOS 15 or later, or Linux. SDK 0.x had different handler names, so do not mix samples from older sources: check `Package.resolved` before you edit an existing server, and read the SDK's `docs/migration.md` to move it to 1.x.
+
 ## Generation checklist
 
 When asked to create a Swift MCP server, work through this list and tick each item as it is done:
@@ -17,9 +19,12 @@ When asked to create a Swift MCP server, work through this list and tick each it
 - [ ] Ask for the project name and a one-line description
 - [ ] Generate every file in the structure below from [`references/templates.md`](references/templates.md), renaming `MyMCPServer` throughout (drop the `Resources/` or `Prompts/` group only if the user says the server does not need it)
 - [ ] Shared state lives in actors; async/await throughout, no completion handlers
-- [ ] swift-log logging and ServiceLifecycle graceful shutdown wired in `main.swift`
-- [ ] Errors surfaced as `MCPError`; public APIs carry doc comments; Swift naming conventions (camelCase / PascalCase)
-- [ ] A test per handler in `ServerTests.swift`
+- [ ] swift-log logging and ServiceLifecycle graceful shutdown wired in `main.swift`; nothing prints to stdout, which carries the protocol
+- [ ] A tool that ran and failed returns `.error("...")`, so the model can correct its call; a wrong request throws `MCPError`
+- [ ] Tool arguments decode into a `Decodable` struct that matches the tool's `inputSchema`
+- [ ] `capabilities` left out of `Server(...)`: the SDK derives them from what is registered
+- [ ] Public APIs carry doc comments; Swift naming conventions (camelCase / PascalCase)
+- [ ] A test per tool, resource and prompt in `ServerTests.swift`, through the in-memory client
 - [ ] `swift build` and `swift test` run clean before handing over; report their output
 
 If the user wants something the templates do not cover, adapt the closest template rather than inventing a different project shape.
@@ -70,7 +75,7 @@ Each file has a complete template in [`references/templates.md`](references/temp
 
 ## Build and Run
 
-```bash
+```sh
 # Build
 swift build
 
