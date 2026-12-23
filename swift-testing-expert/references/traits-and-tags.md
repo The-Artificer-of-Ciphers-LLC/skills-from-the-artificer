@@ -9,7 +9,7 @@
 - [Availability](#availability)
 - [Tags](#tags)
 - [Inheritance and scope](#inheritance-and-scope)
-- [Do / Don't](#do-dont)
+- [Do / Don't](#do--dont)
 - [Review checklist](#review-checklist)
 
 ## When to use this reference

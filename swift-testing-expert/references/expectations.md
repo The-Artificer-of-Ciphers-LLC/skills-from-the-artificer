@@ -9,7 +9,7 @@
 - [Known issue handling](#known-issue-handling)
 - [Readability upgrade](#readability-upgrade)
 - [XCTest mapping quick examples](#xctest-mapping-quick-examples)
-- [Do / Don't](#do-dont)
+- [Do / Don't](#do--dont)
 
 ## When to use this reference
 

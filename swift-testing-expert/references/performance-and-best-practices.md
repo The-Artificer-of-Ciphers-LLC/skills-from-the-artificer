@@ -12,7 +12,7 @@
 - [6) Keep setup cheap and scoped](#6-keep-setup-cheap-and-scoped)
 - [7) Use `.serialized` narrowly](#7-use-serialized-narrowly)
 - [8) Flakiness reduction checklist](#8-flakiness-reduction-checklist)
-- [Quick do / don't](#quick-do-dont)
+- [Quick do / don't](#quick-do--dont)
 
 ## When to use this reference
 

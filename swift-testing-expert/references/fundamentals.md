@@ -8,7 +8,7 @@
 - [Recommended defaults](#recommended-defaults)
 - [Organization guidance](#organization-guidance)
 - [Suite constraints to enforce](#suite-constraints-to-enforce)
-- [Do / Don't](#do-dont)
+- [Do / Don't](#do--dont)
 - [Review checklist](#review-checklist)
 
 ## When to use this reference
