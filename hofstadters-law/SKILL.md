@@ -1,58 +1,52 @@
 ---
 name: hofstadters-law
-description: Apply Hofstadter's Law when estimating project timelines, discussing why software projects are always late, helping someone plan a sprint or roadmap, or coaching on estimation techniques. Trigger on phrases like "how long will this take?", "why does everything take longer than we plan?", "our estimates are always wrong", "we keep missing deadlines", or any discussion of software estimation and scheduling. Hofstadter's Law is one of the most universally experienced phenomena in software development.
+description: >-
+  Apply Hofstadter's Law when someone gives, asks for or relies on an estimate: "how long will this take?", "we always run
+  over", "we keep missing deadlines", a schedule, a roadmap date, a buffer. Bases the number on what similar work really took.
+  For work that expands because the deadline is far away, use parkinsons-law.
 ---
 
 # Hofstadter's Law
 
 > "It always takes longer than you expect, even when you take into account Hofstadter's Law."
-> — Douglas Hofstadter, 1979 (Gödel, Escher, Bach)
+> — Douglas Hofstadter, *Gödel, Escher, Bach*, 1979, p. 152
 
 ## The core idea
 
-Software projects almost always take longer than estimated — and this isn't just because people are bad at estimating. The law's self-referential structure is the point: **even when you know about the tendency to underestimate, you will still underestimate.** The bias is deeper than awareness alone can fix.
+Hofstadter was writing about computer chess: experts kept saying that a world-champion program was ten years away. The joke in the second half is the lesson. Knowing that you underestimate does not fix it, because you correct a number that came from the wrong place.
 
-## Why this happens
+The cause is the **planning fallacy** (Kahneman and Tversky, 1979): people picture how this job will go and leave out how the last ones went, even when they know that those ran late.
 
-**1. Optimism bias.** Humans naturally plan for the best-case scenario, not the median. We imagine things going right.
+## Evidence
 
-**2. Unknown unknowns.** You can estimate the work you can see. You can't estimate the work you don't know exists yet — and software always has more of that than expected.
+In one study (Buehler et al., 1994) students predicted 34 days for a thesis and took 56. Fewer than half finished by the date they gave for "if everything went as poorly as it possibly could". So a gut-feeling worst case is about a coin toss.
 
-**3. Complexity is non-linear.** Adding features to an existing system is slower than adding them to a greenfield one. Each new piece interacts with everything already there.
+In another part of it, asking people to remember past jobs changed little. Making them **say how past finish times apply to this job** raised on-time completion from 29% to 60%.
 
-**4. Integration and testing always take longer than the coding.** Developers estimate the coding time, then implicitly assume everything else is "not much." It's always much.
+## How to apply it
 
-**5. Interruptions and context switching.** Calendar time is not development time. Meetings, incidents, code reviews, and dependencies eat calendar days without appearing in estimates.
+1. **Start from the record.** "The last three like this took 16, 18 and 21 days." Move away from that only for a difference you can name.
+2. **Estimate twice**: once from the record, once by adding up the parts. If they disagree, find out what the parts list is missing: review, integration, deployment, waiting.
+3. **Give a range that leans late.** Work can finish a little early and very late. "10 days, plus or minus 3" is the wrong shape.
+4. **Commit to the late end, plan for the middle.** Keep the difference as one visible buffer at the end. Buffer hidden inside each task gets used (see `parkinsons-law`).
+5. **Count the merges.** Two parallel tracks that are each 60% likely to be on time give 36% when both must be.
+6. **Estimate again after the first real piece ships.** That is the best data you will get.
 
-**6. The planning fallacy.** People plan based on how similar past projects went (not well) while estimating based on an idealized version of the current project.
+No record at all? Do a small slice first and time it. Doubling a guess is the last resort, and it is still a guess.
 
-## Practical responses
+The three-point formula, (best + 4 × likely + worst) / 6, gives an expected value with about even odds. It is not a buffered date.
 
-**Estimation strategies:**
+## Limits
 
-- **Double your gut estimate.** Not rigorous, but often closer to right.
-- **Use historical data.** How long did similar things actually take? Use that as your baseline, not your intuition.
-- **Three-point estimation.** Ask: best case, worst case, most likely case. Combine them: (Best + 4×Most Likely + Worst) / 6. This builds in some uncertainty.
-- **Break work into small pieces.** Estimates are more accurate for small tasks than large ones. A "1-month project" is harder to estimate accurately than 20 "1-week tasks."
-- **Add explicit buffer for integration.** When estimating a feature, separately estimate: coding, testing, integration, code review, deployment, monitoring. The non-coding parts are often 40–60% of the total.
-
-**Communication strategies:**
-
-- Be explicit about confidence levels: "This is a rough estimate with high uncertainty — could be 2x in either direction."
-- Give ranges, not point estimates: "Two to four weeks, depending on what we find."
-- Distinguish calendar time from engineering time and explain the difference to stakeholders.
-- Re-estimate as you learn more. Early estimates should be revisited as unknowns become known.
-
-**Planning strategies:**
-
-- Don't fill the roadmap to 100% capacity. Leave buffer for the unexpected. A team operating at 80% has room to absorb surprises; one at 100% falls apart at the first unexpected problem.
-- Separate commitments from projections. "We're committed to X by date Y" is different from "we expect X to be ready around Z."
+- For large projects no average buffer is enough. Of 1,471 IT projects, one in six ran about 200% over cost (Flyvbjerg and Budzier, 2011). Cut the size, or set points at which you stop.
+- History helps the average more than any single estimate.
+- If the date is fixed, estimate the scope instead.
 
 ## Key questions to surface
 
-1. Are we estimating based on ideal conditions or historical actual time?
-2. Have we broken this down into small enough pieces that we can estimate each piece?
-3. Have we accounted for testing, integration, code review, and deployment — not just coding?
-4. What's our buffer plan for when something unexpected comes up?
-5. Are we presenting point estimates when we should be presenting ranges?
+1. What did the last similar piece of work really take, from start to in use?
+2. What is different this time, and does it make it longer or shorter?
+3. Is this number a target, a forecast or a commitment?
+4. Where is the buffer, and who can see it?
 
+Sources: [Buehler, Griffin and Ross 1994](https://web.mit.edu/curhan/www/docs/Articles/biases/67_J_Personality_and_Social_Psychology_366%2C_1994.pdf), [Flyvbjerg and Budzier](https://arxiv.org/abs/1304.0265), [Jørgensen's review](https://cms.simula.no/sites/default/files/publications/SE.4.Joergensen.2004.c.pdf), [GAO Schedule Guide](https://www.gao.gov/products/gao-16-89g)

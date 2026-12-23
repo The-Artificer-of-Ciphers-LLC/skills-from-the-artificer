@@ -1,59 +1,58 @@
 ---
 name: linuss-law
-description: Apply Linus's Law when discussing code review practices, open source contributions, bug finding strategies, security auditing, or the value of having more people look at code. Trigger on phrases like "should we do code reviews?", "we don't have time for reviews", "how do we find bugs faster?", "open source is more secure", "how many reviewers do we need?", or any discussion about the relationship between the number of people examining code and the quality of that code.
+description: >-
+  Apply Linus's Law when the question is who, or how many, should look at code or run it: reviewer counts, dropping or adding a
+  reviewer, several AI reviewers, "we don't have time for reviews", "open source is more secure", beta programs and staged
+  rollouts. Asks whether the eyes are independent and on the risky part. To review the code itself, use a code review skill.
 ---
 
 # Linus's Law
 
-> "Given enough eyeballs, all bugs are shallow."
-> — Attributed to Linus Torvalds; popularized by Eric Raymond in *The Cathedral and the Bazaar*, 1999
+> "Given a large enough beta-tester and co-developer base, almost every problem will be characterized quickly and the fix obvious to someone. Or, less formally, 'Given enough eyeballs, all bugs are shallow.'"
+> — Eric S. Raymond, *The Cathedral and the Bazaar*, 1997; he named it after Linus Torvalds
 
 ## The core idea
 
-When enough people examine a codebase, bugs that might seem deeply hidden to any individual reviewer will be found. What's opaque to one person is obvious to another. Different reviewers bring different mental models, experiences, and areas of focus.
+The words are Raymond's, and he was not writing about code review. He meant many **users and co-developers running released code** and reporting what broke: more users means more ways of stressing the program, and debugging can be done in parallel.
 
-This is the argument for both code review and open source development as quality mechanisms.
+So there are two separate levers. Do not swap one for the other.
 
-## Why more eyeballs help
+| Lever | Finds | Do |
+|---|---|---|
+| More people **using** it | Failures in situations you never thought of | Release small and often, roll out in stages, collect crash reports, make reporting easy |
+| More people **reading** it | Unclear code, wrong assumptions, some bugs | Two suitable reviewers, small changes |
 
-**Cognitive diversity.** Different reviewers think differently. One person might miss an off-by-one error; another will spot it immediately. One reviewer notices the security implication that the author never considered.
+## What the evidence says about review
 
-**Assumption blindness.** Authors are blind to their own assumptions. You can't see what you took for granted. A reviewer who doesn't share those assumptions sees the gap.
+- **It finds fewer bugs than people think.** At Microsoft about 15% of review comments pointed to a possible defect, and at least half were about maintainability (Czerwonka et al., 2015).
+- **It still matters.** In three large projects, low review coverage went with up to two more defects per component after release, and low participation with up to five (McIntosh et al., 2014).
+- **Two reviewers is about right** (Rigby and Bird, 2013). After that, add a specialist, not a third generalist.
+- **Newcomers to the code miss more.** One third of their comments were judged useful, against two thirds by their third review of the same code.
 
-**Familiarity blindness.** After staring at code, you read what you meant to write, not what you wrote. Fresh eyes catch typos in variable names, wrong constants, and logic inversions that authors routinely miss.
+## When the eyes are not there
 
-**Specialization.** A security engineer reviewing code finds different bugs than a performance engineer or a domain expert. Broader review coverage is richer review.
+- **Many users, few readers.** In most of the top open source packages, fewer than ten people write over 90% of the code (Census II, 2022).
+- **xz, 2024:** the backdoor was found because one engineer looked into logins that took half a second longer, not by reading the repository. Part of it was only in the release archives.
+- **Copies of one reviewer.** Three runs of one model with one prompt share the same blind spots. That is close to one reviewer with three votes.
 
-## Practical implications for teams
+## How to apply it
 
-**Make code review a non-negotiable practice.**
-The research on code review is clear: it is one of the highest-ROI quality practices in software engineering. Even one additional reviewer catches a significant fraction of defects before they reach production.
+1. Find the riskiest part of the change (auth, money, data migration, concurrency) and name who with that skill looks at it.
+2. Make the reviewers different: another background, another model, another question ("how would you break this?"). Pair an outsider with someone who knows the code.
+3. Keep changes small. A [vendor study](https://static1.smartbear.co/support/media/resources/cc/book/code-review-cisco-case-study.pdf) advises under 200 changed lines, and at most 400.
+4. Let tests, fuzzing and static analysis do what reading does badly.
+5. For a dependency, check maintainers, audits and patch speed. "It is open source" only says that somebody could have looked.
 
-**Vary your reviewers.**
-Don't always have the same person review the same person's code. Cross-domain reviews — someone less familiar with the code — catch different bugs than deep-expert reviews.
+## Limits
 
-**Make it easy to review.**
-Small PRs, clear descriptions, linked context. Long PRs get shallow reviews. The review process should reduce friction for reviewers, not just for authors.
-
-**Use open source for security-critical components.**
-Closed-source security components can't be audited externally. Open source components under wide use benefit from thousands of eyeballs, including security researchers actively looking for problems. This is why open source cryptographic libraries are generally trusted more than proprietary ones.
-
-**Bake in review time.**
-Code review has a time cost, but the cost of not doing it — in bugs shipped, security incidents, maintenance debt — is higher. Treat review time as part of the development process, not as optional overhead.
-
-## The limits of the law
-
-Linus's Law is not unconditional. More eyeballs help, but:
-- The eyeballs need to be competent and engaged. Rubber-stamp reviews don't count.
-- There are diminishing returns — the 50th reviewer provides much less value than the 2nd.
-- Some bugs require deep domain knowledge to find, and aren't helped by more generalist reviewers.
-- Complex, interleaved concurrency bugs can be invisible to even expert reviewers.
+- A small change to low-risk code does not need a panel. One careful reviewer, or good tests, is enough.
+- Many **authors** are not many reviewers. In one Linux kernel study, files changed by nine or more developers were more likely to have a vulnerability, not less (Meneely and Williams, 2009).
 
 ## Key questions to surface
 
-1. How many people reviewed this code before it shipped?
-2. Did reviewers include someone unfamiliar with the implementation, who might spot assumptions the author made?
-3. Are our reviews substantive, or are they approvals?
-4. For security-critical code: has anyone with security expertise reviewed it specifically?
-5. Are our PRs small enough that reviewers can give them the attention they deserve?
+1. Did anyone who understands this risk look at this part?
+2. Would the second reviewer catch what the first one misses, and why?
+3. How will we hear about a bug that only users meet, and how fast can we ship the fix?
+4. Is this approval a review or a formality?
 
+Sources: [Raymond](http://www.catb.org/~esr/writings/cathedral-bazaar/cathedral-bazaar/ar01s04.html), [Czerwonka et al.](https://www.microsoft.com/en-us/research/wp-content/uploads/2015/05/PID3556473.pdf), [Rigby and Bird](https://users.encs.concordia.ca/~pcr/paper/Rigby2013FSE.pdf), [McIntosh et al.](https://doi.org/10.1145/2597073.2597076), [xz report](https://www.openwall.com/lists/oss-security/2024/03/29/4), [Census II](https://www.linuxfoundation.org/hubfs/Research%20Reports/lfr_harvard_censusII_mar2022_042824b.pdf)

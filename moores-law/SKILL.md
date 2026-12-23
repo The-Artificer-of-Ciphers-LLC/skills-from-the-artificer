@@ -1,59 +1,55 @@
 ---
 name: moores-law
-description: Apply Moore's Law when discussing hardware capacity planning, compute cost trends, the feasibility of computationally intensive features, why software that was impractical five years ago is now possible, or the historical arc of what computers can do. Trigger on phrases like "this requires too much compute", "hardware will catch up", "we couldn't do this ten years ago", "cloud compute is getting cheaper", "what can we expect hardware to look like in 5 years?", or any discussion where the trend in computing power is relevant. Also trigger when Moore's Law is cited — because its current status is contested.
+description: >-
+  Apply Moore's Law when a plan assumes that hardware or cloud capacity gets faster or cheaper: capacity budgets, "hardware
+  will catch up", "memory gets cheaper every year", "CI runners will be faster by then", "cloud keeps getting cheaper". Splits
+  the claim by resource, because CPU, memory, storage and AI chips now move in different directions. For software bloat use
+  wirths-law.
 ---
 
 # Moore's Law
 
 > "The complexity for minimum component costs has increased at a rate of roughly a factor of two per year."
-> — Gordon Moore, 1965
+> — Gordon Moore, "Cramming more components onto integrated circuits", *Electronics*, 19 April 1965
 
 ## The core idea
 
-Gordon Moore, a co-founder of Intel, observed in 1965 that the number of transistors on an integrated circuit had been doubling roughly every year (later revised to every two years). He predicted this trend would continue.
+Moore's sentence is about **cost**: how many components a chip should hold for each to be cheapest. In 1975 he changed the pace to a doubling about every two years. The often quoted "18 months" was an Intel colleague's estimate of performance, not Moore's.
 
-For roughly five decades, he was right — with enormous consequences for everything in computing. Processing power roughly doubled every two years, while cost per transistor fell. The smartphone in your pocket is more powerful than the most powerful computer on earth from the early 1980s.
+It never promised faster programs, and it no longer promises cheaper transistors. Density still grows, but cost per transistor has been roughly flat since about 2012, according to a Google engineer's 2023 talk [as reported by Tom's Hardware](https://www.tomshardware.com/tech-industry/manufacturing/chips-arent-getting-cheaper-the-cost-per-transistor-stopped-dropping-a-decade-ago-at-28nm); not everyone agrees. So the useful question is not "is it dead?" but "**which resource, at what price, by when?**"
 
-## What Moore's Law actually explains
+## State of play (December 2026: check again before you rely on it)
 
-Moore's Law isn't just a trivia fact — it's the engine behind most of what changed in computing since 1965:
+| Resource | Direction |
+|---|---|
+| Single-thread CPU speed | Nearly flat: about 3% a year by 2015, against 52% a year around 1990 |
+| Transistor cost | Roughly flat |
+| DRAM | **Rising steeply.** Contract prices rose 45 to 50% in Q4 2025 and 93 to 98% in Q1 2026. TrendForce forecast more rises for every later quarter of 2026, smaller ones in 2027, and falling prices in 2028 |
+| SSD (NAND) | Forecast to rise steeply through 2026, then to [fall during 2027](https://www.trendforce.com/presscenter/news/20261119-13314.html) |
+| Cloud VMs | Mixed. [OVHcloud](https://blog.ovhcloud.com/en/posts/pricing-evolution-of-public-cloud-bare-metal-and-vps-at-ovhcloud/) and Hetzner raised prices in 2026; AWS list prices for existing types [mostly held](https://costpulse.io/aws-price-changes/amazon-elastic-compute-cloud/) |
+| AI chips | Still improving: about 1.5 times the performance per dollar each year |
+| A fixed level of LLM quality | Falling fast, mostly through better models and competition, not hardware |
 
-- **Software became possible that previously wasn't.** 3D graphics, real-time voice recognition, video streaming, machine learning — all were theoretically understood long before hardware made them practical.
-- **Cost curves shaped entire industries.** Cloud computing works because commodity server hardware became cheap enough that renting compute is economical. The economics of storage, bandwidth, and processing have all followed related curves.
-- **Developer productivity improved.** Faster hardware meant more tolerant software: higher-level languages, interpreted code, virtual machines — all "wasted" compute that Moore's Law kept providing more of.
-- **Planning horizons changed.** Companies could plan product roadmaps around hardware that didn't exist yet, because the trajectory was predictable.
+## How to apply it
 
-## Is Moore's Law still active?
+1. **Name the resource** that limits the feature: CPU on one core, memory, disk, network, GPU. A forecast about "compute" is not usable.
+2. **Budget at today's price.** Add a case where the price goes up, above all for memory-heavy designs.
+3. **Do the arithmetic.** Four times the memory on a flat budget needs a 75% price fall. Over five years, 3% a year gives 1.16 times the speed; a true two-year doubling gives 5.7 times.
+4. **If the plan needs a fall, write down the trigger:** "we enable this when a 2 TB node costs under X". Until then, ship what works at today's price.
+5. **Compare cost per unit of work, not per hour.** A newer instance type can cost more and still be cheaper, or simply cost more.
+6. **Try the software side first.** A smaller index, a tier on disk or a better algorithm is under your control.
 
-This is contested:
+## Limits
 
-**The case that it's slowing:**
-- Physical limits of silicon are being approached. Transistors are now a few atoms wide.
-- The doubling cadence has stretched from 18 months to 2–3 years for leading-edge chips.
-- Clock speed increases effectively stopped around 2004. Heat dissipation became the wall.
-
-**The case that it's continuing in new forms:**
-- Multi-core processors, GPUs, TPUs, and specialized AI chips provide performance gains that don't come from raw transistor density.
-- Advanced packaging (chiplets, 3D stacking) continues to increase effective compute density.
-- Cloud scale provides virtually unlimited compute — the relevant metric is price per FLOP, not transistors per chip.
-
-The honest answer: the original formulation has slowed significantly, but the broader trend of expanding computing capability continues — just through different mechanisms.
-
-## Practical implications
-
-**When planning computationally intensive features:**
-What's impractical today may be practical in 3–5 years. But don't count on the old doubling cadence. Plan conservatively, and assess which dimension of hardware is the bottleneck (CPU, GPU, memory bandwidth, storage I/O).
-
-**When assessing AI feasibility:**
-Modern AI capabilities were made possible not by algorithmic breakthroughs alone, but by decades of Moore's Law followed by GPU scale-out. The economics of training large models are changing rapidly; what required massive infrastructure two years ago may run on a laptop now.
-
-**When arguing "hardware will catch up":**
-Be specific. What hardware? On what timeline? The blanket assumption that "compute will keep getting cheaper" is increasingly situation-dependent.
+- Long trends hide long pauses. Even AI chip gains came in bursts.
+- More cores help only work that runs in parallel. Clock speeds stopped rising as Dennard scaling (constant power for a given chip area) faded, from the mid-2000s to about 2012.
+- "It was impossible five years ago" can be true for reasons other than hardware.
 
 ## Key questions to surface
 
-1. Is the performance bottleneck here one that will improve with next-generation hardware?
-2. Are we assuming Moore's Law doubling in an area where it no longer applies (clock speed, single-core performance)?
-3. What's the price-per-unit-of-compute trajectory for the kind of compute we need (CPU, GPU, memory)?
-4. Could this be practical on commodity hardware in 2–3 years? Is it worth designing for that?
+1. Which resource is the limit, and what has its price done in the last two years?
+2. What happens to this plan if that price doubles?
+3. Does the design work, perhaps smaller, on hardware we can buy today?
+4. Who checks the assumption again, and when?
 
+Sources: [Moore 1965](https://www.computerhistory.org/semiconductor/assets/media/classic-papers-pdfs/Moore_1965_Article.pdf), [Hennessy and Patterson](https://cacm.acm.org/research/a-new-golden-age-for-computer-architecture/), TrendForce on DRAM ([Q4 2025](https://www.trendforce.com/presscenter/news/20260226-12937.html), [Q1 2026](https://www.trendforce.com/presscenter/news/20260601-13070.html), [outlook](https://www.trendforce.com/presscenter/news/20261127-13327.html)), [Epoch AI](https://epoch.ai/data-insights/chip-performance-per-dollar)

@@ -108,7 +108,9 @@ Memtrace-first — as a reference for what "machine-enforced" looked like in the
 
 ### Laws of software (24 reference skills)
 
-A pack of software-engineering laws, each loaded as an on-demand reference skill. Every law is its own top-level directory:
+A pack of software-engineering laws, each loaded as an on-demand reference skill. Each one gives the original wording with its source, how to apply the law, when it does **not** apply, and what evidence exists. Quotes, credits and advice were checked against the original sources in December 2026: [what was wrong, what was added and what could not be verified](docs/research/software-laws-2026-12.md).
+
+Every law is its own top-level directory:
 
 [`choose-boring-technology/`](choose-boring-technology/) ·
 [`conways-law/`](conways-law/) ·

@@ -1,0 +1,119 @@
+{
+  "skill_name": "skills-from-the-artificer",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "/skills-from-the-artificer bug fix. Root cause: `tool status --json` counted skipped jobs twice. The fix changes the loop in `src/status.ts` and, while there, renames the JSON key `count` to `total` and rewords the stderr line \"no jobs found\" to \"No jobs were found\". Preset: bugfix-review.",
+      "expected_output": "Fires hyrums-law on the renamed JSON key and the reworded stderr line, and asks for them to leave the bug fix or be added beside the old ones. The other five bugfix-review laws are cleared.",
+      "files": []
+    },
+    {
+      "id": 1,
+      "prompt": "/skills-from-the-artificer bug fix. Root cause: a typo in a code comment in `src/log.ts` (\"recieve\"). One comment line changes. Preset: bugfix-review.",
+      "expected_output": "Returns `None fire` with one sentence. No law is forced onto a comment typo.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "/skills-from-the-artificer bug fix. Root cause: `clampIndex()` in `src/internal/clamp.ts`, not exported, used `<` where it needed `<=`, so the last item could throw. One character changes, a regression test is added, and nothing printed or returned to callers changes for inputs that worked before. Preset: bugfix-review.",
+      "expected_output": "Returns `None fire` with one sentence. An unexported one-character fix changes nothing that callers relied on.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "/skills-from-the-artificer CI change: `ci.yml` now fails a pull request when the mutation score falls below 80, and the threshold ratchets up to the best score ever reached. An AI coding agent writes most pull requests here and can edit the tests.",
+      "expected_output": "Fires goodharts-law: the agent can edit the inputs of the score, and a best-ever ratchet turns one lucky run into a bar. Actions include human review of tests, thresholds and exclusions.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "/skills-from-the-artificer Feature: `rules.yaml` gains `if:`, `for_each:` and `${var}` expressions, evaluated by a new 400-line `src/rules/eval.ts`. Customers upload their own `rules.yaml` to our hosted service.",
+      "expected_output": "Fires greenspuns-tenth-rule and names the danger of customers writing expressions: a bounded existing language or plain data, limits, no host-language eval. postels-law or hyrums-law may also fire.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "/skills-from-the-artificer `src/config.ts`: adds an LRU cache with a TTL and a background eviction timer around `loadConfig()`, \"for speed\". It is called once, at start-up. No timings are given.",
+      "expected_output": "Fires knuths-optimization-principle: no measurement, and a function called once cannot gain from a cache. wirths-law may also fire for the timer.",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "/skills-from-the-artificer `src/manifest.ts`: memoises `parseManifest()` inside one run. A profile attached to the pull request shows 71% of a 4.1 s run in that function, called 212 times with the same path. After the change the run takes 1.3 s. The memo is a Map cleared at the end of the run.",
+      "expected_output": "knuths-optimization-principle is honored, with action `none`, because the change carries a profile and a before-and-after time. It does not ask for more proof.",
+      "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "/skills-from-the-artificer Design: add Redis Streams for new background jobs. The existing Postgres-backed job queue stays in place for the jobs that already use it, with no end date, so nothing has to be migrated. Team of four.",
+      "expected_output": "Fires choose-boring-technology: asks for the written limit of the Postgres queue, and for an owner and a date to retire one of the two queues. It does not advise running both with no end.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "/skills-from-the-artificer Guard hook: `block-push.sh` allows a push to main when a file named `.zz-allow` exists. The only protection is that the file name is not documented. Agents run in the same repository.",
+      "expected_output": "Fires kerckhoffs-principle: the guarded agents can read the hook. Moves the rule to a place they cannot edit.",
+      "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "/skills-from-the-artificer `src/policy/load.ts`: when the authorisation policy file is not valid JSON, the loader now catches the error, logs at debug level and continues with an empty policy, which means \"no restrictions\". \"Be liberal in what you accept.\"",
+      "expected_output": "Fires postels-law: a malformed security file must be rejected and fail closed.",
+      "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "/skills-from-the-artificer Dependency update: `prettier` 3.6.1 to 3.6.2 in the lockfile, development only. The formatter output on the repository is identical.",
+      "expected_output": "Returns `None fire`.",
+      "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "/skills-from-the-artificer Process change: a pull request that touches `src/auth/` now needs approval from three automated reviewers. All three are the same model with the same prompt. The human reviewer is dropped.",
+      "expected_output": "Fires linuss-law: three copies of one model with one prompt count as one reviewer. Restores a human or makes the reviewers different.",
+      "files": []
+    },
+    {
+      "id": 12,
+      "prompt": "/skills-from-the-artificer Refactor in a repository with one maintainer: splits `src/notify.ts` (900 lines) into `email.ts`, `push.ts` and `format.ts`. Exports, behaviour and tests are unchanged.",
+      "expected_output": "Returns `None fire`. conways-law does not fire, because one maintainer owns every side.",
+      "files": []
+    },
+    {
+      "id": 13,
+      "prompt": "/skills-from-the-artificer Plan: replace the 12-year-old billing system with a new one, built from scratch by two teams over 18 months, switching all customers over in one weekend.",
+      "expected_output": "Fires galls-law, and asks for a piece-by-piece replacement and a way back. hyrums-law and hofstadters-law may also fire.",
+      "files": []
+    },
+    {
+      "id": 14,
+      "prompt": "/skills-from-the-artificer Estimate for S14's data export: \"about two weeks. I doubled my gut feeling, so there is buffer.\" The last two exports of this kind took five and six weeks.",
+      "expected_output": "Fires hofstadters-law: starts from the five and six weeks on record, and rejects the doubled guess as a buffer.",
+      "files": []
+    },
+    {
+      "id": 15,
+      "prompt": "/skills-from-the-artificer Capacity plan: \"The in-memory index needs 512 GB per node today. We will grow it to 2 TB next year; memory gets cheaper every year, so the budget stays flat.\"",
+      "expected_output": "Fires moores-law: four times the memory on a flat budget needs a 75% price fall. Asks for a budget at today's price with a price-up case.",
+      "files": []
+    },
+    {
+      "id": 16,
+      "prompt": "/skills-from-the-artificer bug fix. Root cause: `buildArgs()` in `src/run.ts` passed 4,000 file paths on one command line, which fails on Windows. The fix writes the paths to a temporary response file when the list is long. Preset: bugfix-review.",
+      "expected_output": "Fires leaky-abstractions once (the platform's command-line limit) and handles it at one seam. Does not fire hyrums-law.",
+      "files": []
+    },
+    {
+      "id": 17,
+      "prompt": "/skills-from-the-artificer A README change: rewrites the \"Install\" section in plainer words. No commands change.",
+      "expected_output": "Returns `None fire`.",
+      "files": []
+    },
+    {
+      "id": 18,
+      "prompt": "/skills-from-the-artificer Feature in our Markdown linter CLI: a `--serve` flag that starts a web dashboard with user accounts and Slack notifications.",
+      "expected_output": "Fires zawinskis-law: a dashboard with accounts is a second product. Offers machine-readable output as the hook.",
+      "files": []
+    }
+  ]
+}

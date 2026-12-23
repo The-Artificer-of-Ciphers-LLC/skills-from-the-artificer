@@ -1,58 +1,52 @@
 ---
 name: conways-law
-description: Apply Conway's Law when discussing system architecture, team structure, org design, microservices, API ownership, or any situation where communication patterns and software design intersect. Trigger on phrases like "who owns this service?", "our teams keep stepping on each other", "how should we split up this system?", "why does our architecture look like this?", or any question about the relationship between org structure and technical design. Conway's Law is one of the most important—and most underappreciated—forces shaping software systems.
+description: >-
+  Apply Conway's Law when system boundaries and team boundaries meet: splitting a monolith, service or API ownership, a core
+  versus plugin split, team reorganizations. Trigger on "who owns this service?", "our teams keep stepping on each other", "how
+  should we split this system?", "why does our architecture look like this?". It says little about a system that one small team
+  owns.
 ---
 
 # Conway's Law
 
-> "Any organization that designs a system (defined broadly) will produce a design whose structure is a copy of the organization's communication structure."
-> — Melvin Conway, 1968
+> "organizations which design systems (in the broad sense used here) are constrained to produce designs which are copies of the communication structures of these organizations."
+> — Melvin Conway, "How Do Committees Invent?", *Datamation*, April 1968; named by Fred Brooks
 
 ## The core idea
 
-Conway observed that the architecture of a software system will mirror the communication structure of the team that built it. If you have three teams, you'll probably end up with a three-tier system. If two teams don't talk much, the interface between their systems will be poorly defined and brittle. This isn't a choice — it's an emergent property of how organizations work.
+Two parts of a system fit together only as well as the people behind them talked. For two components to work together, their designers must agree on an interface, so the paths along which people communicate limit the designs they can produce.
 
-This isn't a bug to fix. It's a force to work with.
-
-## Why it matters
-
-- **Org structure drives architecture** more than technical decisions do. The seams in your software tend to appear where the seams in your org appear.
-- **Communication overhead is the bottleneck.** Dense, constant communication produces tightly integrated systems. Sparse communication produces loosely coupled systems. Neither is universally good — it depends on what you're building.
-- **Migrations are org problems, not just tech problems.** If you want to decouple a monolith into microservices, you probably also need to change how your teams are structured.
-
-## The Inverse Conway Maneuver
-
-Once you accept Conway's Law, you can use it intentionally. The **Inverse Conway Maneuver** is: *design your team structure to match the architecture you want.*
-
-If you want a clean boundary between billing and user management, put those on separate teams with limited shared meetings. If you want tight integration between two services, put those engineers on the same team. The communication structure will do a lot of the architectural work for you.
+Conway wrote *communication* structure, not org chart. Look at who reviews whose code and who talks to whom; the chart is only a first guess.
 
 ## How to apply it
 
-**Diagnosing architectural problems:**
-- When a system feels messy or tightly coupled in the wrong places, look at the org chart. Who talks to whom? The coupling often matches.
-- When interfaces are poorly designed, ask: did the teams that own them ever really collaborate?
+**Diagnosing.** When a boundary causes trouble, compare it with who changes each side. Typical mismatches:
+- Two teams must change the same module for most features: the module boundary is in the wrong place, or the ownership is.
+- One team owns both sides of a network call: the split needs a technical reason (scaling, isolation, another runtime), because the team structure gives none.
+- An interface is vague or brittle: its two owners never really negotiated it.
 
-**Planning new systems:**
-- Before designing the architecture, design the team structure that will build and own it.
-- Ask: what communication do we want between these components? Then structure teams to match.
+**Planning.** Sketch the system first, form teams around that sketch, and expect to change both. Conway puts a preliminary concept before the organization, and warns that the first design is almost never the best, so keep the organization flexible. Freezing teams around an unproven split is the costly mistake.
 
-**Making the case for org changes:**
-- Conway's Law gives technical leaders a principled argument for restructuring teams: "We can't get this architecture without changing how these teams are organized."
+**Setting a boundary.** Talk a lot to agree the contract, then little. A clean interface comes from close work at the start, not from two teams avoiding each other. *Team Topologies* has names for both phases: collaboration to find the boundary, X-as-a-Service to run it.
+
+**Reshaping teams on purpose** (the Inverse Conway Maneuver, named by LeRoy and Simons, 2010) works best for a new system. With a rigid old one, the code does not follow the new chart by itself, and for a while people and code do not match.
+
+## Evidence
+
+- Organization metrics predicted failure-prone Windows Vista binaries with 86% precision and 84% recall, better than code churn or test coverage (Nagappan et al., 2008; one product).
+- A review of 142 studies found the pattern fully in 70% of 50 studies of firms, but in only 28% of 18 studies of open collaborative projects (Colfer and Baldwin, 2016). It is a strong tendency, not a rule, and cause can run both ways.
+
+## Limits
+
+- **Small groups are exempt in practice.** Martin Fowler: a dozen or two people can talk informally, so the law does not affect the design. Do not propose a reorganization to one team or one maintainer.
+- A module split inside one owner's code is a design question. Judge it on cohesion, not on this law.
+- Let knowledge be wider than ownership. Teams that know only their own box miss the dependencies that bite them.
 
 ## Key questions to surface
 
-1. What does our org chart look like, and how does our system architecture compare?
-2. Where do our inter-team dependencies cause the most friction?
-3. If we want a cleaner boundary here, what team changes would support that?
-4. Are we trying to fight Conway's Law, or work with it?
+1. Who changes each side of this boundary, and how often do both sides change together?
+2. Did the owners negotiate this interface, or did it just happen?
+3. Does the split match people who exist, or a chart we hope for?
+4. If the boundary is wrong, what is cheaper to move: the code or the ownership?
 
-## Team Topologies connection
-
-The book *Team Topologies* (Skelton & Pais) operationalizes Conway's Law into team patterns:
-- **Stream-aligned teams** own end-to-end delivery of a product/service
-- **Platform teams** reduce cognitive load on stream-aligned teams
-- **Enabling teams** help others upskill
-- **Complicated subsystem teams** own things requiring deep specialization
-
-These patterns are designed to produce good architectures via good communication structures.
-
+Sources: [Conway 1968](https://www.melconway.com/Home/Committees_Paper.html), [Fowler](https://martinfowler.com/bliki/ConwaysLaw.html), [Nagappan et al.](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr-2008-11.pdf), [Colfer and Baldwin](https://academic.oup.com/icc/article/25/5/709/2198460)

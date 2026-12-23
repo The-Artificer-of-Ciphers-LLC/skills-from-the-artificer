@@ -1,55 +1,60 @@
 ---
 name: fitts-law
-description: Apply Fitts's Law whenever someone is designing or critiquing a user interface—button placement, click targets, menu design, touch UI, navigation, or any interactive element. Trigger on phrases like "where should I put this button?", "users are missing this control", "the click target feels small", "how should I design this menu?", or any UX/UI discussion about the effort required to interact with an element. Fitts's Law is one of the oldest and most empirically reliable principles in human-computer interaction.
+description: >-
+  Apply Fitts's Law when sizing or placing something people click or tap: buttons, icons, menus, close buttons, toolbars,
+  touch targets. Trigger on "is this button too small?", "where should this control go?", "people keep hitting the wrong
+  thing", "users miss this link". Gives the current minimum sizes for iOS, Android and the web.
 ---
 
 # Fitts's Law
 
-> "The time to acquire a target is a function of the distance to and the size of the target."
-> — Paul Fitts, 1954
+> "The time to acquire a target is a function of the distance to and size of the target."
+> — Bruce Tognazzini's summary of Paul Fitts, *Journal of Experimental Psychology*, 1954
 
 ## The core idea
 
-Fitts's Law says: the time it takes to move to and click (or tap) a target depends on two things:
-1. **Distance** — how far away is the target from your starting position?
-2. **Size** — how big is the target?
+Reaching a target takes longer when it is far away or small. Fitts measured arm movements with a stylus and found that the difficulty grows with `log2(2D/W)`, where D is the distance and W the size of the target.
 
-Big targets that are close are fast and easy to hit. Small targets that are far away are slow and error-prone. This sounds obvious, but its implications for interface design are profound and frequently ignored.
+Two results matter in practice:
+- **Growing a tiny target helps most.** The curve is logarithmic, so each doubling of the size saves about the same time, and small targets also cause most of the misses.
+- **It is about speed, not about consequences.** Bigger and closer is right for frequent, safe actions. Make dangerous ones slower to hit, on purpose.
 
-The mathematical form: `T = a + b * log2(2D/W)`
-Where T = time, D = distance to target, W = width of target. You don't need to use the formula — just internalize the ratio: **bigger and closer is always better for targets users will interact with frequently.**
+## Minimum sizes (checked December 2026)
 
-## Key design implications
+| Platform | Aim for | Floor |
+|---|---|---|
+| iOS, iPadOS, watchOS | 44 × 44 pt | 28 × 28 pt |
+| macOS | 28 × 28 pt | 20 × 20 pt |
+| visionOS | 60 × 60 pt | 28 × 28 pt |
+| Android (Material) | 48 × 48 dp, with 8 dp between targets | |
+| Web, WCAG 2.2 | 44 × 44 CSS px (AAA, 2.5.5) | 24 × 24 CSS px (AA, 2.5.8), with exceptions for spacing, inline links and others |
 
-**1. The edges and corners of screens are infinitely large (on desktop).**
-On a mouse-driven interface, the cursor stops at the screen edge. So a button in the corner is effectively infinitely large in two directions — you can fling your cursor toward it at full speed without overshooting. This is why the Mac menu bar is at the top of the screen, and why the Windows Start button is in a corner. Use screen edges for your most common actions.
+- The **hit area** can be larger than what is drawn. A 24 dp icon in a 48 dp target is normal.
+- Use the platform's unit and check both width and height.
+- On the web, a 16 px icon can pass AA through the spacing exception: a 24 px circle centered on it must touch no other target, and no such circle around another small target. In a row of small icons, that means centers at least 24 px apart. Padding each to 24 × 24 passes outright.
+- Apple's 28 pt is a minimum control size. Its Buttons page still asks for a hit area of at least 44 pt (60 pt on visionOS).
 
-**2. Make interactive targets as large as reasonable.**
-Tiny click targets — small icons, thin borders, small text links — force slow, precise movements. Buttons should be large enough to hit confidently, especially for primary actions.
+## How to apply it
 
-**3. Put frequently used controls close to where users already are.**
-Context menus appear right at the cursor. Toolbars close to the content. Mobile keyboards auto-complete near the thumb. Distance is the enemy of speed.
+1. List the three most frequent actions on the screen. Are they the easiest to hit?
+2. Put the next step near the last one. The pointer's own position is the closest target of all, which is why context menus work.
+3. Keep destructive actions apart: distance, a different place, or an undo.
+4. Enlarge the hit area before you redesign the layout.
+5. On touch, keep frequent controls within reach of the thumb and away from the very edge.
 
-**4. On touch screens, finger targets need to be bigger than mouse targets.**
-A finger is ~44px-48px in effective width; a cursor is 1px. Apple's HIG recommends touch targets of at least 44×44 points. Violating this causes frustrated tapping and missed targets.
+**Screen edges** work as very large targets for a mouse, because the pointer stops there. That needs a full-screen or docked window, no second display on that side, and a hit area that reaches the last pixel. It does not hold for touch, or for a web page inside a window.
 
-**5. Related actions should be spatially close.**
-If a user just clicked "Add to cart," the "Checkout" button should be nearby. Don't make them travel across the screen.
+## Limits
 
-## Common mistakes Fitts's Law catches
-
-- Delete/destructive buttons too close to safe buttons (risk of mis-taps)
-- Primary CTA buried at the bottom with lots of scrolling
-- Form submit buttons far from form fields
-- Tiny close buttons (X) in notification toasts
-- Navigation items too small or too spread out on mobile
+- It assumes that people know where the target is. Finding it, reading it and scrolling to it are different problems.
+- For fingers on small targets the simple formula is too kind. In one study, taps missed a 4.8 mm target about a quarter of the time and a 7.2 mm target about 7% of the time (Bi et al., 2013).
+- If everything is large, nothing stands out.
 
 ## Key questions to surface
 
-When reviewing an interface:
-1. What are the most frequent user actions? Are those targets big and close?
-2. Are any important interactive elements small, thin, or far from where the user's attention already is?
-3. On mobile: can targets be hit confidently with a thumb? Are they at least 44px in height?
-4. Are destructive and safe actions appropriately separated (to prevent accidental clicks)?
-5. Am I taking advantage of screen edges for globally important controls?
+1. How large is the hit area, in the platform's unit, in both directions?
+2. What sits next to it, and what happens if that is hit by mistake?
+3. How far is it from where the hand or pointer already is?
+4. Does this still hold with larger text, on the smallest supported screen?
 
+Sources: [Fitts 1954](https://www.cs.princeton.edu/courses/archive/fall08/cos436/FittsJEP1954.pdf), [Tognazzini](https://www.asktog.com/columns/022DesignedToGiveFitts.html), [Apple](https://developer.apple.com/design/human-interface-guidelines/accessibility), [Material](https://m3.material.io/foundations/designing/structure), [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [Bi et al.](https://www3.cs.stonybrook.edu/~xiaojun/pdf/FFitts.pdf)

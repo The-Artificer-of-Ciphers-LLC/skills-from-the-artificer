@@ -942,11 +942,12 @@ code**. A single feature falls through this step with a one-item queue.*
 2. **Stress the plan before you build it — `/grilling`.** Adversarially interrogate the design's
    assumptions now. A design that cannot survive questioning in chat will not survive contact
    with `gsd-test`.
-3. Cross-reference the design against `/skills-from-the-artificer` (Artificer Laws); **document
-   which laws apply and how the design honors them.** For a feature specifically: Gall's Law
-   (does this leap to a complex system, or grow from a working simple one?), Hyrum's Law (whose
-   observable behavior are we about to change?), Conway's Law (does this seam match ownership?),
-   Zawinski's Law (is this scope creep wearing a feature's clothes?).
+3. Cross-reference the design against `/skills-from-the-artificer` (Artificer Laws) with a real
+   `Skill` call (`args`: the one-sentence design, the files and contracts it touches, and
+   `preset: design-review`); **document which laws apply and how the design honors them.** For a
+   feature specifically: Gall's Law (does this leap to a complex system, or grow from a working simple
+   one?), Hyrum's Law (whose observable behavior are we about to change?), Conway's Law (does this
+   seam match ownership?), Zawinski's Law (is this scope creep wearing a feature's clothes?).
 4. Confirm blast radius with `mcp__memtrace__get_impact` (**upstream + downstream**) and validate
    the design does **not** violate the recorded contracts from Step 1.3
    (`governing_contracts` / `verify_intent` on the symbols the design now touches — the design
