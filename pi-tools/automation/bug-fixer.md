@@ -313,8 +313,8 @@ ${localModel.proposeFix(codeGraphResults, issueBody)}
 - [ ] Item 1 from issue
 - [ ] Item 2 from issue
 
-## Laws That Apply
-[if any Artificer laws apply, list them]
+## Laws that apply
+[one line per Artificer law that fires: `- **hyrums-law** — fired: ... Action: ...`, or `None fire — <reason>`]
 
 ## Not-the-Bug / Negative Space
 [what must keep working after fix — from CodeGraph blast radius]

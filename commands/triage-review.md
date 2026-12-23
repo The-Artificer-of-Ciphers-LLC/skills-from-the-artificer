@@ -940,9 +940,10 @@ Report — then get the maintainer's verdict. Memtrace augments the cost/risk st
   `/qa-test-architect`; the regression test is written first and must fail before the fix).
   Changeset fragment for user-facing diffs. Docs mapped to Diátaxis. Inventory + capability
   matrix. ADR for the architectural decision.
-- **Stage 6 — Architecture fork.** Invoke `/skills-from-the-artificer` to weigh
-  Lens A (add inside the monolith — the established pattern) vs Lens B (build as an environment
-  plugin — the strategic direction) against the laws of software.
+- **Stage 6 — Architecture fork.** Invoke `/skills-from-the-artificer` (`args`: the request in one
+  sentence, both lenses, and `preset: design-review`) to weigh Lens A (add inside the monolith — the
+  established pattern) vs Lens B (build as an environment plugin — the strategic direction) against
+  the laws of software.
 - **Stage 7 — Verdict.** Roll the stages into **Go / Go-with-conditions / No-go**.
 
 Open questions in a feature request (a "Question for the maintainer", an open ADR decision it is

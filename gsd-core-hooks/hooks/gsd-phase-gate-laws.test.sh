@@ -65,4 +65,24 @@ diag '- **Law of X** — nope.'; tx_without; run "$R/README.md" "$D/t.jsonl"
 diag '- **Law of X** — nope.'; tx_without; run "$BUG/10-diagnosis.md" "$D/t.jsonl"
 [ -z "$OUT" ] && pass "writing the diagnosis itself is never blocked" || fail "selfwrite" "$OUT"
 
+# The gate keeps its own copy of the law names. It must match the law skills in this repository and
+# the dispatcher's table, or an honest block is refused (or a removed law accepted).
+drift=$(python3 - "$HOOK" ../.. <<'PY'
+import os, re, sys
+hook, root = sys.argv[1], sys.argv[2]
+gate = set(re.findall(r"'([a-z-]+)'", re.search(r"ARTIFICER_LAWS = new Set\(\[(.*?)\]\)", open(hook).read(), re.S)[1]))
+disp = open(f"{root}/skills-from-the-artificer/SKILL.md").read()
+table = set()
+for line in disp.split("## Presets")[0].splitlines():
+    if line.startswith("|") and line.count("|") >= 4:
+        table |= set(re.findall(r"`([a-z-]+)`", line.split("|")[-3]))
+presets = set(re.findall(r"`([a-z]+(?:-[a-z]+)+)`", disp.split("## Presets")[1].split("## Output format")[0]))
+presets = {p for p in presets if not p.endswith("-review")}
+missing = {d for d in gate if not os.path.isfile(f"{root}/{d}/SKILL.md")}
+print("; ".join(f"{n}: {sorted(s)}" for n, s in [
+    ("gate vs table", gate ^ table), ("preset not in gate", presets - gate), ("no such skill", missing)] if s))
+PY
+)
+[ -z "$drift" ] && pass "gate, dispatcher table, presets and law skills name the same laws" || fail "drift" "$drift"
+
 echo "$N checks, $F failed"; [ "$F" -eq 0 ]
