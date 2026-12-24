@@ -15,7 +15,8 @@
  *     .gsd/phase/<branch-slug>/00-run.json exists, 70-docs.json does not.
  *     Next missing artifact is reported in order: 40-design.md -> 50-test-matrix.md
  *     -> 60-review.json -> 70-docs.json.
- *   - triage:          .gsd/triage/00-run.json exists, 90-summary.md does not.
+ *   - triage:          .gsd/triage/00-run.json exists, 90-summary.md does not, and its
+ *     top-level `session` equals the hook input's `session_id`.
  *   - bug-fixer:       .gsd/bug/queue.json has an entry still queued/in_progress, OR
  *     .gsd/bug/<branch-slug>/00-run.json exists and 80-ship.json does not. Next missing
  *     artifact is reported in order: 10-diagnosis.md -> 50-test-matrix.md -> 60-review.json
@@ -23,9 +24,12 @@
  *     is ending the turn with issues still queued, which no per-branch artifact can express.
  *     Bug runs work in linked worktrees while the queue stays in the main checkout, so a cwd
  *     with no .gsd/bug/queue.json falls back to the main checkout's queue (dirname of the git
- *     common dir). That queue counts ONLY when its top-level `session` equals the hook
- *     input's `session_id`, so another session in the same repository is never blocked by it.
+ *     common dir). Either queue counts ONLY when its top-level `session` equals the hook
+ *     input's `session_id`, so another session in the same repository is never blocked by it
+ *     and never uses up the owner's repeat counter.
  *     HALT.md and the repeat counter live beside whichever queue was used.
+ *   - A per-branch 00-run.json that names another session does not block; one that names no
+ *     session does, because the branch already ties it to its run.
  *
  * Content check (blocking_issues): existence of 70-docs.json is NOT sufficient on its own.
  * Once the feature-lane's five artifacts are all present, this hook additionally scans the
@@ -213,6 +217,16 @@ function checkBlockingIssuesStillOpen(cwd, dir) {
   };
 }
 
+// Whether the run's file names this session as its owner.
+function ownedBy(run, sessionId) {
+  return Boolean(run) && typeof run.session === 'string' && run.session !== '' && run.session === sessionId;
+}
+
+// Whether the run's file names an owner, and it is not this session.
+function ownedByAnother(run, sessionId) {
+  return Boolean(run) && typeof run.session === 'string' && run.session !== '' && run.session !== sessionId;
+}
+
 const OPEN_STATES = new Set(['queued', 'in_progress', 'parked']);
 
 // The main checkout's .gsd folder: under the parent of the git common dir, so a linked
@@ -306,7 +320,7 @@ function checkFeatureRuns(runs) {
 
 // Returns a candidate block descriptor, or null if this lane should not block.
 // `hasRunFile`: the run file decides, so only the blocking_issues check is left.
-function checkFeatureLane(cwd, hasRunFile) {
+function checkFeatureLane(cwd, hasRunFile, sessionId) {
   try {
     const branch = getBranch(cwd);
     if (!branch) return null;
@@ -316,7 +330,7 @@ function checkFeatureLane(cwd, hasRunFile) {
     if (!fs.existsSync(runFile)) return null;
     // Validate the run marker is real JSON; malformed content means we can't trust
     // the armed state, so bail out (fail open) rather than guess.
-    JSON.parse(fs.readFileSync(runFile, 'utf8'));
+    if (ownedByAnother(JSON.parse(fs.readFileSync(runFile, 'utf8')), sessionId)) return null;
 
     if (fs.existsSync(path.join(dir, 'HALT.md'))) return null; // escape valve 1
     if (fs.existsSync(path.join(dir, '70-docs.json'))) {
@@ -348,12 +362,12 @@ function checkFeatureLane(cwd, hasRunFile) {
   }
 }
 
-function checkTriageLane(cwd) {
+function checkTriageLane(cwd, sessionId) {
   try {
     const dir = path.join(cwd, '.gsd', 'triage');
     const runFile = path.join(dir, '00-run.json');
     if (!fs.existsSync(runFile)) return null;
-    JSON.parse(fs.readFileSync(runFile, 'utf8'));
+    if (!ownedBy(JSON.parse(fs.readFileSync(runFile, 'utf8')), sessionId)) return null;
 
     if (fs.existsSync(path.join(dir, 'HALT.md'))) return null; // escape valve 1
     if (fs.existsSync(path.join(dir, '90-summary.md'))) return null; // finished
@@ -382,8 +396,8 @@ function checkBugLane(cwd, sessionId) {
       const dir = path.join(bugRoot, slugify(branch));
       const runFile = path.join(dir, '00-run.json');
       if (fs.existsSync(runFile) && !fs.existsSync(path.join(dir, 'HALT.md'))) {
-        JSON.parse(fs.readFileSync(runFile, 'utf8'));
-        if (!fs.existsSync(path.join(dir, '80-ship.json'))) {
+        const run = JSON.parse(fs.readFileSync(runFile, 'utf8'));
+        if (!ownedByAnother(run, sessionId) && !fs.existsSync(path.join(dir, '80-ship.json'))) {
           let missing = null;
           const present = [];
           for (const name of BUG_ORDER) {
@@ -411,10 +425,7 @@ function checkBugLane(cwd, sessionId) {
       if (!fs.existsSync(queueFile)) return null;
     }
     const queue = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
-    if (fromMainCheckout) {
-      const owner = queue && queue.session;
-      if (typeof owner !== 'string' || !owner || owner !== sessionId) return null;
-    }
+    if (!ownedBy(queue, sessionId)) return null;
     const issues = Array.isArray(queue && queue.issues) ? queue.issues : [];
     const outstanding = issues.filter(
       (e) => e && (e.state === 'queued' || e.state === 'in_progress'),
@@ -537,9 +548,10 @@ function main() {
   const input = readStdinJson();
   const cwd = (input && input.cwd) || process.cwd();
 
-  const runs = ownFeatureRuns(cwd, input && input.session_id);
-  const candidate = checkFeatureRuns(runs) || checkFeatureLane(cwd, runs.length > 0) ||
-    checkTriageLane(cwd) || checkBugLane(cwd, input && input.session_id);
+  const sessionId = input && input.session_id;
+  const runs = ownFeatureRuns(cwd, sessionId);
+  const candidate = checkFeatureRuns(runs) || checkFeatureLane(cwd, runs.length > 0, sessionId) ||
+    checkTriageLane(cwd, sessionId) || checkBugLane(cwd, sessionId);
   if (!candidate) {
     process.exit(0); // nothing armed/unfinished -> allow
   }
