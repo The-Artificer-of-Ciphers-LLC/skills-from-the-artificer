@@ -66,7 +66,8 @@ if (process.env.GSD_CORE_SCOPE_ANY !== '1') {
  *   -- /triage-review ---- .gsd/triage/        (repo-scoped, not branch-scoped)
  *   00-run.json         Step 0   — ARMS THIS RUN
  *   10-worklist.md      Step 0/2 -> required by any gh issue comment/edit/close
- *   20-diagnosis/<N>.md Step 3   -> required to put `confirmed-bug` on issue N
+ *   20-diagnosis/<N>.md Step 3   -> required to put `confirmed-bug` on issue N, with a filled
+ *                                   `## Verified by the orchestrator` section
  *   30-decisions.json   Step 4/5 -> required by gh issue close (unless N is diagnosed)
  *   40-oos-queue.json   Step 4/5 -> required by gh pr create
  *   90-summary.md       Step 7   — DISARMS THE RUN
@@ -847,6 +848,107 @@ if (bugArmed && /\bgh\s+pr\s+merge\b/.test(command)) {
   }
 }
 
+// -- triage-review: which issues a command writes to ---------------------------
+/** Splits a command into simple commands of unquoted words. Heredoc bodies are dropped. */
+function shellCommands(text) {
+  const lines = text.replace(/\\\n/g, ' ').split('\n');
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    kept.push(lines[i]);
+    const h = lines[i].match(/(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_]\w*)\1/);
+    if (!h || /\b(?:ba|z)?sh\b/.test(lines[i])) continue;
+    while (i + 1 < lines.length && lines[i + 1].trim() !== h[2]) i++;
+    i++;
+  }
+  const src = kept.join('\n');
+  const out = [];
+  let words = [];
+  let word = null;
+  let quote = '';
+  let redirect = false;
+  const endWord = () => {
+    if (word === null) return;
+    if (!redirect) words.push(word);
+    word = null;
+    redirect = false;
+  };
+  const endCommand = () => { endWord(); if (words.length) out.push(words); words = []; };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quote) {
+      if (c === quote) quote = '';
+      else if (c === '\\' && quote === '"' && /["\\$`]/.test(src[i + 1] || '')) word += src[++i];
+      else word += c;
+    } else if (c === '"' || c === "'") { quote = c; word = word || ''; }
+    else if (c === '\\') word = (word || '') + (src[++i] || '');
+    else if (c === '#' && word === null) { while (i + 1 < src.length && src[i + 1] !== '\n') i++; }
+    else if (c === '<' || c === '>') {
+      if (word !== null && /^\d+$/.test(word)) word = null;
+      endWord();
+      while (/[<>&|]/.test(src[i + 1] || '')) i++;
+      redirect = true;
+    } else if (/[;&|\n()`]/.test(c)) endCommand();
+    else if (/\s/.test(c)) endWord();
+    else word = (word || '') + c;
+  }
+  endCommand();
+  return out;
+}
+
+// Flags of `gh issue edit|comment|close|reopen` that take no value; every other flag takes one.
+const GH_BOOLEAN_FLAGS = new Set(['-w', '--web', '-e', '--editor', '--edit-last', '--create-if-none',
+  '--delete-last', '--yes', '--remove-milestone', '--remove-parent', '--remove-type']);
+
+/**
+ * Every issue write in the command as { n, verb }. n is null when the target is not a
+ * literal number. Script text handed to `-c` or `$(...)` inside quotes is read too.
+ */
+function issueWrites(text) {
+  const found = [];
+  for (const words of shellCommands(text)) {
+    words.forEach((w, i) => {
+      if ((words[i - 1] === '-c' || /\$\(\s*gh\s|`\s*gh\s/.test(w)) && /\bgh\s/.test(w) && w !== text) {
+        found.push(...issueWrites(w.replace(/^[\s\S]*?(?=\$\(\s*gh\s|`\s*gh\s)/, '')));
+      }
+      if (!/(^|\/)gh$/.test(w)) return;
+      const verb = words[i + 2];
+      if (words[i + 1] === 'issue' && /^(comment|edit|close|reopen)$/.test(verb || '')) {
+        const targets = [];
+        for (let j = i + 3; j < words.length; j++) {
+          const a = words[j];
+          if (a.startsWith('-') && a.length > 1) {
+            if (!a.includes('=') && !GH_BOOLEAN_FLAGS.has(a)) j++;
+          } else targets.push(a);
+        }
+        if (!targets.length) found.push({ n: null, verb });
+        for (const t of targets) {
+          const m = t.match(/^(?:#?|https?:\/\/\S+\/issues\/)(\d+)$/);
+          found.push({ n: m ? m[1] : null, verb });
+        }
+      } else if (words[i + 1] === 'api') {
+        for (const a of words.slice(i + 2)) {
+          for (const m of a.matchAll(/\/issues\/(\d+|[$\{])/g)) {
+            found.push({ n: /^\d+$/.test(m[1]) ? m[1] : null, verb: 'api' });
+          }
+        }
+      }
+    });
+  }
+  return found;
+}
+
+/** True when a `## Verified` section of the diagnosis holds text. */
+function hasVerifiedSection(file) {
+  let body;
+  try { body = fs.readFileSync(file, 'utf8'); } catch { return false; }
+  let inside = false;
+  for (const line of body.split('\n')) {
+    if (line.startsWith('## ')) inside = line.startsWith('## Verified');
+    else if (inside && line.trim()) return true;
+  }
+  return false;
+}
+
 // -- triage-review: outward tracker writes ----------------------------------
 if (triageArmed) {
   const isIssueWrite = /\bgh\s+issue\s+(comment|edit|close|reopen)\b/.test(command);
@@ -867,31 +969,51 @@ if (triageArmed) {
 
   // `confirmed-bug` is the fix gate — it is what tells an AFK agent to start
   // writing code. It requires a written diagnosis for THAT issue.
-  if (/confirmed-bug/.test(command) && (isIssueWrite || isApiIssueWrite)) {
-    const n = numberAfter(/\bgh\s+issue\s+(?:comment|edit|close|reopen)\b/)
-      || (command.match(/\/issues\/(\d+)/) || [])[1];
-    if (!n) {
+  const isApiVariableWrite = /\bgh\s+api\b/.test(command) && /\/issues\/[$\{]/.test(command);
+  if (/confirmed-bug/.test(command) && (isIssueWrite || isApiIssueWrite || isApiVariableWrite)) {
+    let writes = issueWrites(command);
+    if (!writes.length) { // a form the parser cannot split: judge the first number
+      const first = numberAfter(/\bgh\s+issue\s+(?:comment|edit|close|reopen)\b/)
+        || (command.match(/\/issues\/(\d+)/) || [])[1];
+      writes = [{ n: first || null, verb: 'edit' }];
+    }
+    if (writes.some((w) => !w.n)) {
       deny(
         'TRIAGE GATE — cannot identify which issue this `confirmed-bug` write targets.\n\n' +
         'Pass the issue number positionally (`gh issue edit 1234 --add-label confirmed-bug`) ' +
         'so the gate can require the matching diagnosis artifact.\n' +
+        'Write one command per issue with the literal number; a loop variable cannot be checked.\n' +
         ESCAPE,
       );
     }
-    if (!hasTriage('20-diagnosis', `${n}.md`)) {
+    for (const { n } of writes) {
+      if (!hasTriage('20-diagnosis', `${n}.md`)) {
+        deny(
+          `TRIAGE GATE — \`confirmed-bug\` on #${n} is blocked: no diagnosis artifact exists for it.\n\n` +
+          `Missing: .gsd/triage/20-diagnosis/${n}.md\n\n` +
+          'This label means "reproduced, root-caused, ready for an agent to write the fix". It ' +
+          'is the highest-consequence write this command performs — an AFK agent acts on it ' +
+          'without re-verifying.\n\n' +
+          'Required sections: Reproduced (evidence, or this label is wrong) · Root cause (exact ' +
+          'file:line) · **Memtrace calls made** (tool + result, one line each; ' +
+          'the CodeGraph and git commands instead when Memtrace is unavailable) · Introduced by · ' +
+          'Blast radius · Coupled symbols · Regression test to write first · Negative space ' +
+          '(what the fix must NOT change).\n\n' +
+          'The Memtrace section is the point: a grep-only guess shows up as an empty section ' +
+          'instead of a confident label.\n' +
+          ESCAPE,
+        );
+      }
+    }
+    for (const { n, verb } of writes) {
+      // `gh issue close` cannot add a label
+      if (verb === 'close' || hasVerifiedSection(path.join(triageDir, '20-diagnosis', `${n}.md`))) continue;
       deny(
-        `TRIAGE GATE — \`confirmed-bug\` on #${n} is blocked: no diagnosis artifact exists for it.\n\n` +
-        `Missing: .gsd/triage/20-diagnosis/${n}.md\n\n` +
-        'This label means "reproduced, root-caused, ready for an agent to write the fix". It ' +
-        'is the highest-consequence write this command performs — an AFK agent acts on it ' +
-        'without re-verifying.\n\n' +
-        'Required sections: Reproduced (evidence, or this label is wrong) · Root cause (exact ' +
-        'file:line) · **Memtrace calls made** (tool + result, one line each; ' +
-        'the CodeGraph and git commands instead when Memtrace is unavailable) · Introduced by · ' +
-        'Blast radius · Coupled symbols · Regression test to write first · Negative space ' +
-        '(what the fix must NOT change).\n\n' +
-        'The Memtrace section is the point: a grep-only guess shows up as an empty section ' +
-        'instead of a confident label.\n' +
+        `TRIAGE GATE — \`confirmed-bug\` on #${n} is blocked: its root cause is not verified.\n\n` +
+        `Missing: a filled \`## Verified by the orchestrator\` section in .gsd/triage/20-diagnosis/${n}.md\n\n` +
+        'The session applying the label must first check the root cause itself, against current ' +
+        'source, and write what it ran or read, and what it saw, under ' +
+        '`## Verified by the orchestrator`. A diagnosis agent\'s report is not verification.\n' +
         ESCAPE,
       );
     }

@@ -1,15 +1,29 @@
 #!/bin/zsh
 # triage-cleanup.zsh — end-of-run cleanup for /triage-review (macOS, zsh).
 #
-#   triage-cleanup.zsh [--apply] [--repo PATH] [--size-limit-mb N]
+#   triage-cleanup.zsh [--apply] [--abandon] [--repo PATH] [--size-limit-mb N]
 #
 # Default is a DRY RUN that prints what would be removed and the bytes it would
 # free. --apply performs it. Always exits 0 on a partial failure so a cleanup
 # problem never masks the run's real result; failures are listed at the end.
 #
 # What it removes (in this order):
-#   1. the run's artifacts under <repo>/.gsd/triage/ (named files only; helpers
-#      and anything else in that directory are kept)
+#   1. this run, as <repo>/.gsd/triage/ records it: "session", "scratch" and
+#      "source_worktree" in 00-run.json; "entries" (with "pr"), "worktree", "branch" in 40-oos-queue.json
+#        - kept whole: run of another live session (or the registry is unreadable
+#          and the session is not this one), or no 90-summary.md (--abandon
+#          overrides only the latter)
+#        - then, in order: the scratch folder (only <base>/.../scratchpad/triage,
+#          never through a symlink; detached clean worktrees in it are removed,
+#          any other worktree or a process inside keeps it); the source worktree
+#          (<main checkout>/.claude/worktrees/triage-src-*, detached, no tracked
+#          changes, HEAD on a remote, not in use); the KB worktree and
+#          docs/ branch (clean, tip equal to the merged PR head); and the whole
+#          .gsd/triage directory, only when nothing above was kept
+#        - a queue entry whose PR is not MERGED (or an unreadable queue) keeps the
+#          KB worktree, branch and .gsd/triage, with --abandon too (the scratch
+#          folder and source worktree still go)
+#      The last line is CLEANUP: done | partial | dry run.
 #   2. dead worktree registrations (`git worktree prune`)
 #   3. scratch worktrees registered under /private/tmp or /tmp that are CLEAN,
 #      have no live process inside them, and whose work is already pushed
@@ -47,10 +61,11 @@
 emulate -L zsh
 setopt null_glob pipe_fail no_unset
 
-typeset apply=0 repo="" size_limit=2048
+typeset apply=0 abandon=0 repo="" size_limit=2048
 while (( $# )); do
   case "$1" in
     --apply) apply=1 ;;
+    --abandon) abandon=1 ;;
     --repo) repo="$2"; shift ;;
     --max-age-days) print "note: --max-age-days is retired and ignored; scratch is decided by owner"; shift ;;
     --size-limit-mb)
@@ -96,76 +111,11 @@ in_use() { # in_use <dir>  -> 0 when some process cwd is inside it
   print -r -- "$live_cwds" | awk -v d="$d" 'index($0, d)==1 && (length($0)==length(d) || substr($0, length(d)+1, 1)=="/") {f=1} END{exit f?0:1}'
 }
 
-# --- 1. run artifacts --------------------------------------------------------
-print "1. run artifacts"
-typeset T="$repo/.gsd/triage"
-typeset f
-for f in 00-run.json 10-worklist.md 20-diagnosis 30-decisions.json 40-oos-queue.json 90-summary.md _raw _memtrace.lock; do
-  [[ -e "$T/$f" ]] && remove_path "$T/$f" "artifact"
-done
-for f in "$T"/archive-*(N); do remove_path "$f" "artifact"; done
-
-# --- 2. dead registrations ---------------------------------------------------
-print "2. git worktree prune"
-if (( apply )); then git -C "$repo" worktree prune -v 2>&1 | sed 's/^/  /'; else git -C "$repo" worktree prune --dry-run -v 2>&1 | sed 's/^/  would: /'; fi
-
-# --- 3. scratch worktrees under /tmp ----------------------------------------
-print "3. scratch worktrees under /private/tmp"
-typeset default_branch
-default_branch="$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"
-[[ -n "$default_branch" ]] || default_branch="origin/next"
-typeset -a kept
-typeset wt_path="" wt_head="" wt_branch="" line
-typeset -a entries
-while IFS= read -r line; do
-  case "$line" in
-    "worktree "*) wt_path="${line#worktree }"; wt_head=""; wt_branch="" ;;
-    "HEAD "*) wt_head="${line#HEAD }" ;;
-    "branch "*) wt_branch="${line#branch refs/heads/}" ;;
-    "")
-      [[ -n "$wt_path" ]] && entries+=("$wt_path|$wt_head|$wt_branch")
-      wt_path=""
-      ;;
-  esac
-done < <(git -C "$repo" worktree list --porcelain; print)
-
-typeset e p h br pushed rtip b
-for e in "${entries[@]}"; do
-  p="${e%%|*}"; h="${${e#*|}%%|*}"; br="${e##*|}"
-  [[ "$p" == /private/tmp/* || "$p" == /tmp/* ]] || continue
-  [[ -d "$p" ]] || continue
-  if in_use "$p"; then kept+=("$p (process inside)"); continue; fi
-  if [[ -n "$(git -C "$p" status --porcelain 2>/dev/null)" ]]; then kept+=("$p (uncommitted changes)"); continue; fi
-  pushed=0
-  if [[ -z "$br" ]]; then
-    [[ -n "$(git -C "$repo" branch -r --contains "$h" 2>/dev/null)" ]] && pushed=1
-  else
-    rtip="$(git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$br" 2>/dev/null)"
-    [[ -n "$rtip" && "$rtip" == "$h" ]] && pushed=1
-    git -C "$repo" merge-base --is-ancestor "$h" "$default_branch" 2>/dev/null && pushed=1
-  fi
-  if (( ! pushed )); then kept+=("$p (work not on a remote: ${br:-detached $h[1,10]})"); continue; fi
-  b=$(bytes_of "$p"); [[ -n "$b" ]] || b=0
-  if (( apply )); then
-    if git -C "$repo" worktree remove "$p" 2>/dev/null; then freed=$(( freed + b )); print "  removed  worktree: $p"
-    else failures+=("worktree remove $p"); fi
-  else
-    freed=$(( freed + b )); print "  would remove  worktree: $p ($(( b / 1048576 )) MB)"
-  fi
-done
-(( apply )) && git -C "$repo" worktree prune
-for p in "${kept[@]}"; do print "  kept: $p"; done
-
-# --- 4. session scratch, by owner -------------------------------------------
+# --- what sections 1 and 4 both read -----------------------------------------
 typeset base="${TRIAGE_SCRATCH_BASE:-/private/tmp/claude-$UID}"
 base="${base:A}"
 typeset claude_home="${TRIAGE_CLAUDE_HOME:-$HOME/.claude}"
-print "4. session scratch under $base (by owning session)"
-typeset -a registered large_lines
-registered=("${(@f)$(git -C "$repo" worktree list --porcelain | sed -n 's/^worktree //p')}")
-registered=("${(@)registered:A}")
-holds_worktree() { local w; for w in "${registered[@]}"; do [[ "$w" == "$1"/* || "$w" == "$1" ]] && return 0; done; return 1; }
-
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 # --- sessions registry
 typeset -A live_sid sid_name sid_cwd
 typeset -a live_starts live_current
@@ -219,8 +169,302 @@ load_registry() { # fills live_sid/sid_name/sid_cwd; fails when liveness cannot 
   return 0
 }
 
+# --- snapshot of every cwd and open file under the scratch base
+typeset -A busy
+typeset snap="" frozen="" p4="" snap_failed=""
+snap="$(LC_ALL=en_US.UTF-8 lsof -n -P -w -u $UID -Fn 2>/dev/null)" || snap=""
+if [[ -z "$snap" ]]; then
+  frozen="lsof snapshot failed or is empty"; snap_failed="$frozen"
+else
+  while IFS= read -r p4; do
+    while [[ "$p4" == "$base"/* ]]; do busy[$p4]=1; p4="${p4:h}"; done
+  done < <(print -r -- "$snap" | B="n$base/" awk 'index($0, ENVIRON["B"])==1 {print substr($0,2)}')
+fi
+snap=""
+load_registry || frozen="$reg_reason"
+
+typeset current=" ${CLAUDE_CODE_SESSION_ID:-} ${CLAUDE_SESSION_ID:-} "
+# --- 1. this run -------------------------------------------------------------
+# 00-run.json names the session and its scratch folder, 40-oos-queue.json the
+# out-of-scope PRs and their worktree and branch. All of it goes, or a kept: line
+# says why. Everything is read before anything is deleted.
+print "1. this run"
+typeset T="$repo/.gsd/triage"
+typeset run_why="" keep_all="" unshipped="" sc_why="" kb_why="" q_bad="" src_wt="" src_why=""
+typeset run_session="" scratch="" sc="" kb_wt="" kb_real="" kb_branch="" kb_tip=""
+typeset sc_gone="" snapfile
+typeset -i sc_kb=0 kb_wt_done=0
+typeset -a prs merged_heads run_hold
+typeset -A wt_on wt_locked
+
+json_string() { [[ -f "$1" ]] && jq -r "$2 | strings" "$1" 2>/dev/null; }
+run_scratch() { # run_scratch <path>  -> REPLY resolved; fails for anything that is not a run scratch folder
+  local q="${1%/}"
+  REPLY="${q:A}"
+  [[ "$q" == /* && "$q/" != */../* ]] || return 1
+  [[ "$REPLY" == "$base"/?* && "${REPLY:t}" == triage && "${REPLY:h:t}" == scratchpad ]] || return 1
+  while [[ "$q" != / && "${q:A}" != "$base" ]]; do
+    [[ -L "$q" ]] && return 1
+    q="${q:h}"
+  done
+  return 0
+}
+held() { # held <path>  -> 0 when it belongs to a part of this run that is kept
+  local x h="${1:A}"
+  for x in "${run_hold[@]}"; do [[ "$h" == "$x" || "$h" == "$x"/* ]] && return 0; done
+  return 1
+}
+load_worktrees() { # fills wt_on[dir]=branch ("" when detached) and wt_locked
+  local line w=""
+  wt_on=() wt_locked=()
+  while IFS= read -r line; do
+    case "$line" in
+      "worktree "*) w="${${line#worktree }:A}"; wt_on[$w]="" ;;
+      "branch "*) wt_on[$w]="${line#branch refs/heads/}" ;;
+      locked*) wt_locked[$w]=1 ;;
+    esac
+  done < <(git -C "$repo" worktree list --porcelain)
+}
+dirty() { # dirty <worktree> <untracked mode>  -> 0 when changed, or when git cannot tell
+  local out
+  out="$(git -C "$1" -c core.fsmonitor=false status --porcelain --untracked-files="$2" 2>/dev/null)" || return 0
+  [[ -n "$out" ]]
+}
+check_shipped() { # sets unshipped, merged_heads
+  local pr out state oid
+  if [[ -n "$q_bad" ]]; then unshipped="not opened (40-oos-queue.json is unreadable)"; return; fi
+  for pr in "${prs[@]}"; do
+    if [[ "$pr" != <1-> ]]; then unshipped="not opened"; return; fi
+    out="$(cd "$repo" && GH_PROMPT_DISABLED=1 gh pr view "$pr" --json state,headRefOid </dev/null 2>/dev/null)" || out=""
+    state="$(print -r -- "$out" | jq -r '.state // empty' 2>/dev/null)"
+    oid="$(print -r -- "$out" | jq -r '.headRefOid // empty' 2>/dev/null)"
+    if [[ "$state" != MERGED ]]; then unshipped="#$pr"; return; fi
+    merged_heads+=("$oid")
+  done
+}
+check_kb() { # sets kb_why when the KB worktree and branch must stay
+  local w
+  [[ -n "$kb_wt" || -n "$kb_branch" ]] || return 0
+  load_worktrees
+  [[ -n "$kb_branch" ]] && kb_tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/$kb_branch" 2>/dev/null)"
+  [[ -z "$kb_tip" ]] && [[ -z "$kb_wt" || ! -e "$kb_wt" ]] && return 0 # already gone
+  if [[ "$kb_branch" != docs/?* ]]; then kb_why="branch ${kb_branch:-(none recorded)} has no docs/ prefix"; return; fi
+  if [[ -n "$kb_wt" && -e "$kb_wt" ]]; then
+    if (( ! ${+wt_on[$kb_real]} )); then kb_why="not a worktree of this repository"
+    elif [[ "$kb_real" == "${repo:A}" ]]; then kb_why="it is the repository itself"
+    elif [[ "${wt_on[$kb_real]}" != "$kb_branch" ]]; then kb_why="not on branch $kb_branch"
+    elif [[ -n "${wt_locked[$kb_real]:-}" ]]; then kb_why="worktree is locked"
+    elif dirty "$kb_real" normal; then kb_why="uncommitted changes"
+    elif in_use "$kb_real"; then kb_why="process inside"
+    fi
+    [[ -z "$kb_why" ]] || return
+  fi
+  for w in "${(@k)wt_on}"; do
+    [[ "$w" != "$kb_real" && "${wt_on[$w]}" == "$kb_branch" ]] && { kb_why="branch is checked out in $w"; return; }
+  done
+  [[ -z "$kb_tip" || " ${merged_heads[*]} " == *" $kb_tip "* ]] || kb_why="branch tip differs from the merged PR head"
+}
+remove_scratch() { # sets sc_why when the run scratch folder must stay
+  local w on
+  [[ -n "$scratch" ]] && [[ -e "$scratch" || -L "$scratch" ]] || return 0
+  if ! run_scratch "$scratch" || [[ ! -d "$REPLY" ]]; then sc_why="not a run scratch folder under $base"; return; fi
+  sc="$REPLY"
+  if [[ "${repo:A}/" == "$sc"/* ]]; then sc_why="holds the repository"
+  elif [[ -n "$snap_failed" ]]; then sc_why="$snap_failed"
+  elif [[ -n "${busy[$sc]:-}" ]]; then sc_why="process cwd or open file inside"
+  fi
+  [[ -z "$sc_why" ]] || return
+  load_worktrees
+  for w in "${(@k)wt_on}"; do
+    [[ "$w" == "$sc" || "$w" == "$sc"/* ]] && [[ -d "$w" ]] || continue
+    on="${wt_on[$w]}"
+    if [[ "$w" == "$kb_real" && -n "$kb_branch" && -z "$unshipped$kb_why" ]]; then
+      if (( apply )); then
+        git -C "$repo" worktree remove "$w" 2>/dev/null || { failures+=("worktree remove $w"); sc_why="could not remove worktree $w"; continue; }
+      fi
+      kb_wt_done=1; print "  ${verb}  worktree: $w"
+    elif [[ -n "${wt_locked[$w]:-}" ]]; then sc_why="holds locked worktree $w"
+    elif [[ -n "$on" ]]; then sc_why="holds worktree $w on branch $on"
+    elif dirty "$w" no; then sc_why="holds worktree $w with uncommitted changes"
+    else
+      if (( apply )); then
+        git -C "$repo" worktree remove --force "$w" 2>/dev/null || { failures+=("worktree remove $w"); sc_why="could not remove worktree $w"; continue; }
+      fi
+      print "  ${verb}  worktree: $w"
+    fi
+  done
+  [[ -z "$sc_why" ]] || return
+  sc_kb=$(( $(bytes_of "$sc") / 1024 ))
+  if (( apply )); then
+    if ! rm -rf -- "$sc"; then failures+=("rm $sc"); sc_why="removal failed"; return; fi
+  else sc_gone="$sc"; fi
+  freed=$(( freed + sc_kb * 1024 ))
+  print "  ${verb}  run scratch: $sc"
+}
+remove_source() { # sets src_why when the source worktree must stay
+  local main w open
+  [[ -n "$src_wt" ]] && [[ -e "$src_wt" || -L "$src_wt" ]] || return 0
+  w="${src_wt:A}"
+  load_worktrees
+  main="$(git -C "$repo" worktree list --porcelain | sed -n '1s/^worktree //p')"
+  main="${main:A}"
+  if (( ! ${+wt_on[$w]} )); then src_why="not a worktree of this repository"
+  elif [[ "$w" == "${repo:A}" || "$w" == "$main" ]]; then src_why="it is the repository or its main checkout"
+  elif [[ "${w:h}" != "$main/.claude/worktrees" || "${w:t}" != triage-src-* ]]; then src_why="not $main/.claude/worktrees/triage-src-*"
+  elif [[ -n "${wt_on[$w]}" ]]; then src_why="on branch ${wt_on[$w]}"
+  elif [[ -n "${wt_locked[$w]:-}" ]]; then src_why="worktree is locked"
+  elif dirty "$w" no; then src_why="uncommitted changes to tracked files"
+  elif [[ -z "$(git -C "$w" branch -r --contains HEAD 2>/dev/null)" ]]; then src_why="HEAD is on no remote branch"
+  elif in_use "$w"; then src_why="process cwd inside"
+  else
+    open="$(LC_ALL=en_US.UTF-8 lsof -n -P -w -u $UID -Fn 2>/dev/null)" || open=""
+    if [[ -z "$open" ]]; then src_why="lsof snapshot failed or is empty"
+    elif print -r -- "$open" | P="n$w/" awk 'index($0, ENVIRON["P"])==1 {f=1} END{exit f?0:1}'; then src_why="open file inside"
+    fi
+  fi
+  [[ -z "$src_why" ]] || return
+  local -i src_kb=$(( $(bytes_of "$w") / 1024 ))
+  if (( apply )); then
+    git -C "$repo" worktree remove --force "$w" 2>/dev/null || { failures+=("worktree remove $w"); src_why="could not remove the worktree"; return; }
+  fi
+  freed=$(( freed + src_kb * 1024 ))
+  print "  ${verb}  worktree: $w"
+}
+remove_kb() {
+  if (( ! kb_wt_done )) && [[ -n "$kb_real" ]] && (( ${+wt_on[$kb_real]} )); then
+    if (( apply )); then
+      git -C "$repo" worktree remove "$kb_real" 2>/dev/null || { failures+=("worktree remove $kb_real"); kb_why="could not remove the worktree"; return; }
+    fi
+    print "  ${verb}  worktree: $kb_real"
+  fi
+  [[ -n "$kb_tip" ]] || return 0
+  if (( apply )); then
+    git -C "$repo" branch -q -D "$kb_branch" 2>/dev/null || { failures+=("branch -D $kb_branch"); kb_why="could not delete the branch"; return; }
+  fi
+  print "  ${verb}  branch: $kb_branch"
+}
+remove_artifacts() {
+  local x b
+  local -a es
+  es=("$T"/*(ND))
+  b=$(bytes_of "$T"); [[ -n "$b" ]] || b=0
+  if (( apply )); then
+    if ! rm -rf -- "$T"; then failures+=("rm $T"); run_why="removal of .gsd/triage failed"; return; fi
+  fi
+  freed=$(( freed + b ))
+  for x in "${(@)es[1,40]}"; do [[ -n "$x" ]] && print -r -- "  ${verb}  artifact: $x"; done
+  (( ${#es} > 40 )) && print "  and $(( ${#es} - 40 )) more"
+}
+
+typeset verb="would remove"; (( apply )) && verb="removed"
+if [[ -d "$T" ]]; then
+  run_session="$(json_string "$T/00-run.json" '.session?')"
+  scratch="$(json_string "$T/00-run.json" '.scratch?')"
+  src_wt="$(json_string "$T/00-run.json" '.source_worktree?')"
+  snapfile="$T/40-oos-queue.json"
+  if [[ -e "$snapfile" ]]; then
+    if jq -e 'type == "object" and ((.entries // []) | type == "array" and all(.[]; type == "object"))' "$snapfile" >/dev/null 2>&1; then
+      prs=(${(f)"$(jq -r '(.entries // [])[] | .pr | if type == "number" then tostring else "-" end' "$snapfile")"})
+      kb_wt="$(json_string "$snapfile" '.worktree')"
+      kb_branch="$(json_string "$snapfile" '.branch')"
+      [[ -n "$kb_wt" ]] && kb_real="${kb_wt:A}"
+    else q_bad=1; fi
+  fi
+
+  if [[ -n "$run_session" && "$current" != *" $run_session "* && -n "${live_sid[$run_session]:-}" ]]; then
+    keep_all="run of a session that is still running"
+  elif [[ -n "$run_session" && "$current" != *" $run_session "* && -n "$reg_reason" ]]; then
+    keep_all="$reg_reason"
+  elif [[ -f "$T/00-run.json" && ! -f "$T/90-summary.md" ]] && (( ! abandon )); then
+    keep_all="run is not finished"
+  fi
+
+  if [[ -n "$keep_all" ]]; then
+    run_why="$keep_all"
+    [[ -n "$scratch" ]] && run_scratch "$scratch" && { sc="$REPLY"; run_hold+=("$sc"); }
+    [[ -n "$kb_real" ]] && run_hold+=("$kb_real")
+  else
+    check_shipped
+    [[ -n "$unshipped" ]] || check_kb
+    remove_scratch
+    remove_source
+    [[ -z "$unshipped$kb_why" ]] && remove_kb
+    [[ -n "$sc_why" ]] && { print -r -- "  kept: $scratch ($sc_why)"; [[ -n "$sc" ]] && run_hold+=("$sc"); }
+    [[ -n "$src_why" ]] && print -r -- "  kept: $src_wt ($src_why)"
+    [[ -n "$kb_why" ]] && print -r -- "  kept: ${kb_wt:-$kb_branch} and branch ${kb_branch:-(none)} ($kb_why)"
+    [[ -n "$unshipped$kb_why" && -n "$kb_real" ]] && run_hold+=("$kb_real")
+    if [[ -n "$unshipped" ]]; then run_why="out-of-scope PR not merged: $unshipped"
+    elif [[ -n "$src_why" ]]; then run_why="source worktree kept: $src_why"
+    elif [[ -n "$kb_why" ]]; then run_why="KB worktree or branch kept: $kb_why"
+    elif [[ -n "$sc_why" ]]; then run_why="run scratch kept: $sc_why"
+    elif [[ -L "$T" ]]; then run_why=".gsd/triage is a symlink"
+    else remove_artifacts
+    fi
+  fi
+  [[ -n "$run_why" ]] && print -r -- "  kept: $T ($run_why)"
+fi
+
+# --- 2. dead registrations ---------------------------------------------------
+print "2. git worktree prune"
+if (( apply )); then git -C "$repo" worktree prune -v 2>&1 | sed 's/^/  /'; else git -C "$repo" worktree prune --dry-run -v 2>&1 | sed 's/^/  would: /'; fi
+
+# --- 3. scratch worktrees under /tmp ----------------------------------------
+print "3. scratch worktrees under /private/tmp"
+typeset default_branch
+default_branch="$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"
+[[ -n "$default_branch" ]] || default_branch="origin/next"
+typeset -a kept
+typeset wt_path="" wt_head="" wt_branch="" line
+typeset -a entries
+while IFS= read -r line; do
+  case "$line" in
+    "worktree "*) wt_path="${line#worktree }"; wt_head=""; wt_branch="" ;;
+    "HEAD "*) wt_head="${line#HEAD }" ;;
+    "branch "*) wt_branch="${line#branch refs/heads/}" ;;
+    "")
+      [[ -n "$wt_path" ]] && entries+=("$wt_path|$wt_head|$wt_branch")
+      wt_path=""
+      ;;
+  esac
+done < <(git -C "$repo" worktree list --porcelain; print)
+
+typeset e p h br pushed rtip b
+for e in "${entries[@]}"; do
+  p="${e%%|*}"; h="${${e#*|}%%|*}"; br="${e##*|}"
+  [[ "$p" == /private/tmp/* || "$p" == /tmp/* ]] || continue
+  [[ -d "$p" ]] || continue
+  if held "$p"; then kept+=("$p (part of a kept run)"); continue; fi
+  if in_use "$p"; then kept+=("$p (process inside)"); continue; fi
+  if [[ -n "$(git -C "$p" status --porcelain 2>/dev/null)" ]]; then kept+=("$p (uncommitted changes)"); continue; fi
+  pushed=0
+  if [[ -z "$br" ]]; then
+    [[ -n "$(git -C "$repo" branch -r --contains "$h" 2>/dev/null)" ]] && pushed=1
+  else
+    rtip="$(git -C "$repo" rev-parse --verify --quiet "refs/remotes/origin/$br" 2>/dev/null)"
+    [[ -n "$rtip" && "$rtip" == "$h" ]] && pushed=1
+    git -C "$repo" merge-base --is-ancestor "$h" "$default_branch" 2>/dev/null && pushed=1
+  fi
+  if (( ! pushed )); then kept+=("$p (work not on a remote: ${br:-detached $h[1,10]})"); continue; fi
+  b=$(bytes_of "$p"); [[ -n "$b" ]] || b=0
+  if (( apply )); then
+    if git -C "$repo" worktree remove "$p" 2>/dev/null; then freed=$(( freed + b )); print "  removed  worktree: $p"
+    else failures+=("worktree remove $p"); fi
+  else
+    freed=$(( freed + b )); print "  would remove  worktree: $p ($(( b / 1048576 )) MB)"
+  fi
+done
+(( apply )) && git -C "$repo" worktree prune
+for p in "${kept[@]}"; do print "  kept: $p"; done
+
+# --- 4. session scratch, by owner -------------------------------------------
+print "4. session scratch under $base (by owning session)"
+[[ -n "$frozen" ]] && print "  KEEPING ALL of section 4: $frozen"
+typeset -a registered large_lines
+registered=("${(@f)$(git -C "$repo" worktree list --porcelain | sed -n 's/^worktree //p')}")
+registered=("${(@)registered:A}")
+holds_worktree() { local w; for w in "${registered[@]}"; do [[ "$w" == "$1"/* || "$w" == "$1" ]] && return 0; done; return 1; }
+
 # --- git checks
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
 git_at() { # git_at <worktree dir> <git args...>; never walks up to a parent repo
   local r="$1"; shift
   GIT_OPTIONAL_LOCKS=0 git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null --git-dir="$r/.git" --work-tree="$r" "$@"
@@ -285,21 +529,6 @@ common_dir() { # common_dir <dir>  -> resolved git common dir, empty when not a 
   local c
   c="$(env -u GIT_DIR -u GIT_COMMON_DIR git -C "$1" -c core.fsmonitor=false rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && print -r -- "${c:A}"
 }
-
-# --- snapshot of every cwd and open file under the scratch base
-typeset -A busy
-typeset snap="" frozen="" p4=""
-snap="$(LC_ALL=en_US.UTF-8 lsof -n -P -w -u $UID -Fn 2>/dev/null)" || snap=""
-if [[ -z "$snap" ]]; then
-  frozen="lsof snapshot failed or is empty"
-else
-  while IFS= read -r p4; do
-    while [[ "$p4" == "$base"/* ]]; do busy[$p4]=1; p4="${p4:h}"; done
-  done < <(print -r -- "$snap" | B="n$base/" awk 'index($0, ENVIRON["B"])==1 {print substr($0,2)}')
-fi
-snap=""
-load_registry || frozen="$reg_reason"
-[[ -n "$frozen" ]] && print "  KEEPING ALL of section 4: $frozen"
 
 # --- enumerate sessions and loose entries
 typeset -a s_dir s_ids loose units all_units
@@ -386,7 +615,6 @@ if (( window >= 0 && ${#numbered} && ${#live_starts} )); then
 fi
 
 # --- state of each session, and the issue numbers running sessions ask about
-typeset current=" ${CLAUDE_CODE_SESSION_ID:-} ${CLAUDE_SESSION_ID:-} "
 typeset repo_common="$(common_dir "$repo")"
 typeset -a s_state s_name s_sweep ids words
 typeset -A want
@@ -520,6 +748,7 @@ for (( i = 1; i <= ${#s_dir}; i++ )); do
         for r in "${reply[@]}"; do [[ -n "${done_num[$r]:-}" ]] || nwhy+=" #$r"; done
         if [[ -n "$nwhy" ]]; then why[$u]="running session, open or unknown:$nwhy"; continue; fi
       fi
+      if [[ -n "$sc" ]] && (( ${run_hold[(Ie)$sc]} )) && [[ "$sc" == "$u" || "$sc" == "$u"/* ]]; then why[$u]="part of a kept run"; hard[$u]=1; continue; fi
       if [[ -n "${busy[$u]:-}" ]]; then why[$u]="process cwd or open file inside"; hard[$u]=1; continue; fi
       cand+=("$u")
     done
@@ -568,6 +797,8 @@ for (( i = 1; i <= ${#s_dir}; i++ )); do
     fi
     rm_kb+=n; gone+=1
     freed=$(( freed + n * 1024 ))
+    # a dry run has already counted the run scratch in section 1
+    [[ -n "$sc_gone" && ( "$sc_gone" == "$u" || "$sc_gone" == "$u"/* ) ]] && freed=$(( freed - sc_kb * 1024 ))
     label="session scratch"
     cat_count[$label]=$(( ${cat_count[$label]:-0} + 1 ))
     cat_bytes[$label]=$(( ${cat_bytes[$label]:-0} + n * 1024 ))
@@ -635,5 +866,12 @@ done
 for k in "${large_lines[@]}"; do print -r -- "$k"; done
 print "$mode: $(( freed / 1048576 )) MB $( (( apply )) && print freed || print reclaimable )"
 if (( ${#failures} )); then print "FAILED:"; printf '  %s\n' "${failures[@]}"; fi
-print "leftover in $T:"; ls -A "$T" 2>/dev/null | sed 's/^/  /'
+[[ -d "$T" ]] && { print "leftover in $T:"; ls -A "$T" 2>/dev/null | sed 's/^/  /'; }
+typeset summary=""
+[[ -n "$run_why" ]] && summary="this run kept: $run_why"
+(( ${#failures} )) && summary+="${summary:+; }${#failures} removal(s) failed"
+if (( ! apply )); then
+  print -r -- "CLEANUP: dry run — $(( freed / 1048576 )) MB reclaimable${run_why:+; this run would be kept: $run_why}"
+elif [[ -n "$summary" ]]; then print -r -- "CLEANUP: partial — $summary"
+else print "CLEANUP: done — $(( freed / 1048576 )) MB freed"; fi
 exit 0
