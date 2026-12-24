@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * bug-watch: one answer to "what needs the agent now?" for /bug-fixer runs.
+ * bug-watch: one answer to "what needs the agent now?" for /bug-fixer and /feature-builder runs.
  * Read-only: it never writes to GitHub or git.
  *
  *   bug-watch.cjs status            every parked PR and the base branch, then exit 0
  *   bug-watch.cjs wait [<log> ...]  return as soon as something needs the agent
  *   bug-watch.cjs why <pr>          why a PR left the merge queue
+ *
+ * The run file is .gsd/bug/queue.json; with --feature <N> it is .gsd/phase/run-<N>.json.
+ * For a feature run `status` also says which queued entries are READY and which WAIT.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,6 +17,7 @@ const { execFileSync } = require('node:child_process');
 
 const USAGE = `usage: bug-watch.cjs status | wait [<log> ...] | why <pr>
 options: --repo owner/name  --base <branch>  --interval <seconds>  --quiet-minutes <n>
+         --feature <N>  (the run file of feature run N instead of the bug queue)
 `;
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -145,9 +149,12 @@ function errorText(e) {
   return clean(text.split('\n')[0]).slice(0, 240);
 }
 
-function queuePath() {
+/** The run file, relative to the main checkout: the bug queue, or feature run `feature`. */
+const queueName = (feature) => (feature ? `.gsd/phase/run-${feature}.json` : '.gsd/bug/queue.json');
+
+function queuePath(feature) {
   const common = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
-  return path.join(path.dirname(common), '.gsd', 'bug', 'queue.json');
+  return path.join(path.dirname(common), queueName(feature));
 }
 
 /** An ISO 8601 time in ms; missing or invalid means "from the beginning". */
@@ -156,11 +163,11 @@ function seenTime(v) {
   return Number.isNaN(t) ? -Infinity : t;
 }
 
-/** { parked: Map<pr, {issues, hold, seen}>, unnumbered: issues[], repo, base } or { error } */
-function readQueue() {
-  let file = '.gsd/bug/queue.json';
+/** { parked: Map<pr, {issues, hold, seen}>, unnumbered: issues[], entries, repo, base } or { error } */
+function readQueue(feature) {
+  let file = queueName(feature);
   try {
-    file = queuePath();
+    file = queuePath(feature);
     const q = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!q || !Array.isArray(q.issues)) throw new Error('no "issues" array');
     if (q.repo != null && !validRepo(q.repo)) throw new Error('invalid "repo"');
@@ -180,7 +187,7 @@ function readQueue() {
         p.seen = Math.max(p.seen, seenTime(e.comment_seen));
       }
     }
-    return { parked, unnumbered, repo: q.repo || null, base: q.base_branch || null };
+    return { parked, unnumbered, entries: q.issues, repo: q.repo || null, base: q.base_branch || null };
   } catch (e) {
     return { error: `cannot read ${file}: ${errorText(e)}` };
   }
@@ -254,13 +261,25 @@ function fetchBase(repo, base) {
 
 // ---------------------------------------------------------------- commands
 
+/** One line per queued entry: READY, or WAITS for the `after` entries that are not merged. */
+function startLines(entries) {
+  const merged = new Set(entries.filter((e) => e?.state === 'merged').map((e) => String(e.issue)));
+  return entries.filter((e) => e?.state === 'queued').map((e) => {
+    const open = [].concat(e.after ?? []).map(String).filter((n) => !merged.has(n));
+    if (!open.length) return `READY #${clean(e.issue)} [!]`;
+    return `WAITS #${clean(e.issue)} after ${open.map((n) => `#${clean(n)}`).join(', ')}`;
+  });
+}
+
 function status(opts) {
-  const queue = readQueue();
+  const queue = readQueue(opts.feature);
   if (queue.error) {
     console.log(queue.error);
     return 1;
   }
   for (const issue of queue.unnumbered) console.log(`#${issue} is parked without a PR number`);
+  // Only `status` says these: they are not events, so `wait` never returns for them.
+  if (opts.feature) for (const line of startLines(queue.entries)) console.log(line);
   try {
     const repo = resolveRepo(opts, queue);
     const base = fetchBase(repo, opts.base || queue.base || 'next');
@@ -296,7 +315,7 @@ function logEvent(file, since, quietMinutes) {
 }
 
 async function wait(opts, logs) {
-  let queue = readQueue();
+  let queue = readQueue(opts.feature);
   let watching = !queue.error;
   if (queue.error) {
     console.log(queue.error);
@@ -319,7 +338,7 @@ async function wait(opts, logs) {
 
     if (watching && Date.now() >= nextRound) {
       nextRound = Date.now() + interval;
-      const fresh = readQueue();
+      const fresh = readQueue(opts.feature);
       if (!fresh.error) {
         queue = fresh;
         badQueue = 0;
@@ -373,7 +392,7 @@ function logLines(text) {
 }
 
 function why(opts, number) {
-  const queue = readQueue();
+  const queue = readQueue(opts.feature);
   try {
     const repo = resolveRepo(opts, queue.error ? null : queue);
     const pr = fetchPrs(repo, [number]).get(number);
@@ -434,7 +453,7 @@ function why(opts, number) {
 const positive = (v) => /^\d*\.?\d+$/.test(v) && Number(v) > 0;
 
 function parseArgs(argv) {
-  const opts = { repo: null, base: null, interval: 60, quietMinutes: 60 };
+  const opts = { repo: null, base: null, feature: null, interval: 60, quietMinutes: 60 };
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -447,6 +466,7 @@ function parseArgs(argv) {
     const value = eq < 0 ? argv[++i] : a.slice(eq + 1);
     if (name === '--repo' && validRepo(value)) opts.repo = value;
     else if (name === '--base' && validBase(value)) opts.base = value;
+    else if (name === '--feature' && prNumber(value)) opts.feature = prNumber(value);
     else if (name === '--interval' && positive(value)) opts.interval = Number(value);
     else if (name === '--quiet-minutes' && positive(value)) opts.quietMinutes = Number(value);
     else return null;

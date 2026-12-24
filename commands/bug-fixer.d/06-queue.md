@@ -35,8 +35,9 @@ Read it on GitHub: comments, reviews and inline threads. Then set `comment_seen`
 
 ## Red check
 1. Open the log of the failed job and read the failure itself.
-2. Reproduce it, fix the cause **in this PR**, new test run, review of the new part, push. The PR is still armed.
-3. It is not your code? See *Proof of a cause*. A fragile test that your PR ran into is fixed here too.
+2. `git fetch origin next`, then read what merged since your base in the files concerned. Another run may have fixed it already; two fixes were once built twice.
+3. Reproduce it, fix the cause **in this PR**, new test run, review of the new part, push. The PR is still armed.
+4. It is not your code? See *Proof of a cause*. A fragile test that your PR ran into is fixed here too.
 
 Do not re-run a failed job. Two cases are not re-runs of a failure: a metadata check that was **cancelled**, and a `Base branch health` result from a time when the base was red. For the second, set `hold: "base"`;
 once the base is green, close and reopen your own PR. When the owner tells you to re-run something, do it.

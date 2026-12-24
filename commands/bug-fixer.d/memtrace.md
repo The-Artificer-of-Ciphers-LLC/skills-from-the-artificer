@@ -14,7 +14,6 @@ Two runs once rebuilt the same fixes because neither had said what it was doing.
 |---|---|
 | start of the run | `fleet_status`, then `fleet_branch_context({repo_id, agent_id, branch: "next"})`. An issue that a peer is working on → `skipped`. |
 | an issue is claimed, and again when the diagnosis names the files | `fleet_publish_intent({repo_id, agent_id: "agent-<N>", branch: "next", intent: {"bug_fix": {"surface": "function"}}, assignment: "#<N>: <title>", touched: [<symbols and files>]})` |
-| before taking the next number in a shared list (ADR, a section in `docs/FEATURES.md`) | `fleet_acquire_lease({repo_id, agent_id, scope: ["<file>::number"], ttl_seconds: 1800})`, then `fleet_release_lease` |
 | the fix is green | `fleet_record_episode` for the changed symbols |
 
 - `branch` is always the base, never the issue's branch: another branch is another room with nobody in it.

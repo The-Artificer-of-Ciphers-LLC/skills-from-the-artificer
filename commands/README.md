@@ -9,7 +9,7 @@ permission prompt, so allow its `gh`, `git`, `codegraph`, `jq` and `npm run lint
 
 | Command | Replaces | What it does |
 |---|---|---|
-| [`feature-builder.md`](feature-builder.md) | `Feature Implementation.md` | Implements a feature issue or epic. Graph-backed research, recorded-decision and known-defect gauntlets, epic decomposition with seam validation, then a per-deliverable loop: design → TDD → mutation gate → two orthogonal reviews → docs → rebase → PR. |
+| [`feature-builder.md`](feature-builder.md) | `Feature Implementation.md` | Takes one approved feature or epic from its issue **through merge**. Research and recorded decisions → one plan the owner approves once → for each part: design → failing tests → code → docs → two fresh reviews → PR → merge queue. Checks at the end that every promise was delivered, then removes its worktrees, branches and files. The steps are in [`feature-builder.d/`](feature-builder.d/); testing, review, shipping and the queue are shared with `/bug-fixer`. |
 | [`bug-fixer.md`](bug-fixer.md) | `Bug Remediation and Diag.md` | Sweeps confirmed defects unattended and runs each **through merge** — diagnosis → failing test first → two fresh reviewers → PR → merge queue. Works several issues at once; only real decisions are asked. The steps are in [`bug-fixer.d/`](bug-fixer.d/), read as each one is reached. Ends by removing its worktrees, branches and files. |
 | [`triage-review.md`](triage-review.md) | `Feature Review Directive.md` | Batch-triages untriaged issues. Defects get a diagnosis + agent brief + `confirmed-bug`; enhancements and features get a maintainer decision recorded on the tracker. Agents only investigate: the session checks each cause itself before it sets the label. It ends by removing its scratch, worktrees and `.gsd/triage/`. Its steps live in [`triage-review.d/`](triage-review.d/) and are read from `ARTIFICER_DIR` when reached, as for `review-open-prs`. |
 | [`review-open-prs.md`](review-open-prs.md) | `PR Review.md` | Reviews **every** open PR you did not author, on its own: one fresh Claude Code session per PR, started by [`run-queue.cjs`](review-open-prs.d/run-queue.cjs), so nothing wears out over a long queue. A ledger comment tied to the head commit skips what has nothing new. It posts one AI-assisted review per PR, merges (enqueues) what it approves once CI is green, never waits or pauses, carries on past a failed PR, resumes after an interruption, and ends with one summary. After the last PR it regenerates conflicted generated files on contributors' branches, and pushes them once `gsd-test` passes. Then it asks its open questions one at a time, and removes every worktree, ref and scratch folder it made. Pass a PR number or `next` for just one. Its per-PR sections live in [`review-open-prs.d/`](review-open-prs.d/) and are read from `ARTIFICER_DIR` as each section is reached; the symlink install keeps them in place, a copy install must keep this repo checked out at the same path. |
@@ -48,19 +48,19 @@ different repo will produce confident references to things you do not have. Adap
   contributor's branch ([`10-regenerate.md`](review-open-prs.d/10-regenerate.md)). Its reviews never do.
 - **The controlling files.** They defer to `CLAUDE.md` / `AGENTS.md` > `CONTRIBUTING.md` >
   `docs/adr/*` > `CONTEXT.md`. Repoint at yours.
-- **The known-defect gauntlet** in `feature-builder.md` is a list of *that repo's* real recorded
+- **The list of what a feature drags along** in [`feature-builder.d/03-design.md`](feature-builder.d/03-design.md) holds *that repo's* real recorded
   failures — Windows argv limits, config-key whitelists, path-separator normalization. Yours will be
-  different. Keep the mechanism, replace the entries; a gauntlet of someone else's bugs is theater.
+  different. Keep the mechanism, replace the entries; a list of someone else's bugs is theater.
 - **Memtrace and CodeGraph.** Memtrace comes first for every graph question. When it is not installed, not
   connected, failing or out of quota, CodeGraph and git take over, also part way through a run: see
-  `<memtrace_unavailable>` in `feature-builder.md`, *Tools* in `bug-fixer.md` and `triage-review.md`, and *Memtrace first* in `review-open-prs.md`. With neither, those steps have nothing to stand on,
+  *Tools* in `feature-builder.md`, `bug-fixer.md` and `triage-review.md`, and *Memtrace first* in `review-open-prs.md`. With neither, those steps have nothing to stand on,
   since the directives forbid grep over source as evidence.
 - **Label and branch vocabulary.** `confirmed-bug`, `needs-reproduction`, `.out-of-scope/`, and the
   `<prefix>/<n>-slug` branch convention are project-specific.
 
 ## The artifact gates
 
-`feature-builder` opens with an `<artifact_contract>` block, and `bug-fixer` and `triage-review` have the same contract under *The run's files*:
+`feature-builder`, `bug-fixer` and `triage-review` have an artifact contract under *The run's files*:
 every blocking step writes a file, and the next action is denied until it exists. That is not
 decoration — it is the mechanism that keeps the rest of the file from being skipped.
 

@@ -58,8 +58,8 @@ Not hooks. Nothing registers them; the commands run them by path.
 
 | Script | Called by | Does |
 |---|---|---|
-| `bug-watch.cjs` | `/bug-fixer` | Says which pull requests of the run need work, waits until one does, and explains a removal from the merge queue. Reads only. |
-| `bug-cleanup.zsh` | `/bug-fixer` | Removes a run's worktrees, branches, artifact folders and scratch. Dry run without `--apply`. |
+| `bug-watch.cjs` | `/bug-fixer`, `/feature-builder` (`--feature <N>`) | Says which pull requests of the run need work, waits until one does, and explains a removal from the merge queue. Reads only. |
+| `bug-cleanup.zsh` | `/bug-fixer`, `/feature-builder` (`--feature <N>`) | Removes a run's worktrees, branches, artifact folders and scratch. Dry run without `--apply`. |
 | `triage-cleanup.zsh` | `/triage-review` | The same for a triage run, and for scratch of ended sessions. |
 | `cleanup-lib.zsh` | both cleanup scripts | Shared checks: live sessions, files in use, worktree state. |
 

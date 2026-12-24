@@ -362,7 +362,7 @@ if (isEdit && rel && !EXEMPT.test(rel)) {
       `Missing: .gsd/bug/${slug}/10-diagnosis.md\n\n` +
       'A fix written before the root cause is written down is a guess with a diff ' +
       'attached. Produce the diagnosis first:\n' +
-      '  /diagnose + /root-cause-analysis on the located code\n' +
+      '  /diagnosing-bugs             — on the located code\n' +
       '  find_code / find_symbol      — root cause as an exact file:line, not a hunch\n' +
       '  get_timeline / get_evolution — which episode introduced it (or "long-standing")\n' +
       '  get_impact                   — blast radius rating per symbol\n' +
