@@ -49,6 +49,19 @@ that repo's `CLAUDE.md` path and no-ops everywhere else:
 `run-incomplete-guard.cjs` reads `.gsd/` lane artifacts, but the lanes it guards
 (`bug-fixer`, `feature-builder`, `triage`) are global skills usable in any repo, and it
 fails open where those artifacts don't exist — so it belongs at user scope too.
+For a bug run it also finds the queue in the main checkout when the session is in a linked worktree,
+and there it only holds the session named in the queue's `session` field.
+
+### `bin/`: scripts the commands call
+
+Not hooks. Nothing registers them; the commands run them by path.
+
+| Script | Called by | Does |
+|---|---|---|
+| `bug-watch.cjs` | `/bug-fixer` | Says which pull requests of the run need work, waits until one does, and explains a removal from the merge queue. Reads only. |
+| `bug-cleanup.zsh` | `/bug-fixer` | Removes a run's worktrees, branches, artifact folders and scratch. Dry run without `--apply`. |
+| `triage-cleanup.zsh` | `/triage-review` | The same for a triage run, and for scratch of ended sessions. |
+| `cleanup-lib.zsh` | both cleanup scripts | Shared checks: live sessions, files in use, worktree state. |
 
 The `gsd-` prefix is also the GSD product's own namespace in `~/.claude/hooks/`
 (`gsd-statusline.js`, `gsd-workflow-guard.js`, …, installed by GSD itself). Personal

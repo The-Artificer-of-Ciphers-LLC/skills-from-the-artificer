@@ -84,103 +84,15 @@ typeset freed=0
 typeset mode="DRY-RUN"; (( apply )) && mode="APPLY"
 print "triage-cleanup [$mode] repo=$repo"
 
-bytes_of() { du -sk "$1" 2>/dev/null | awk '{print $1*1024}'; }
-
-typeset -A cat_count cat_bytes
-remove_path() { # remove_path <path> <label>; scratch dirs are summarised, artifacts listed
-  typeset p="$1" label="$2" b
-  b=$(bytes_of "$p"); [[ -n "$b" ]] || b=0
-  if (( apply )); then
-    if rm -rf -- "$p"; then
-      freed=$(( freed + b ))
-      [[ "$label" == artifact ]] && print "  removed  $label: $p"
-    else failures+=("rm $p"); return; fi
-  else
-    freed=$(( freed + b ))
-    [[ "$label" == artifact ]] && print "  would remove  $label: $p"
-  fi
-  cat_count[$label]=$(( ${cat_count[$label]:-0} + 1 ))
-  cat_bytes[$label]=$(( ${cat_bytes[$label]:-0} + b ))
-}
-
-# live cwd map: every directory a running process is sitting in
-typeset live_cwds
-live_cwds="$(lsof -a -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
-in_use() { # in_use <dir>  -> 0 when some process cwd is inside it
-  typeset d="${1%/}"
-  print -r -- "$live_cwds" | awk -v d="$d" 'index($0, d)==1 && (length($0)==length(d) || substr($0, length(d)+1, 1)=="/") {f=1} END{exit f?0:1}'
-}
-
 # --- what sections 1 and 4 both read -----------------------------------------
-typeset base="${TRIAGE_SCRATCH_BASE:-/private/tmp/claude-$UID}"
-base="${base:A}"
-typeset claude_home="${TRIAGE_CLAUDE_HOME:-$HOME/.claude}"
-unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
-# --- sessions registry
-typeset -A live_sid sid_name sid_cwd
-typeset -a live_starts live_current
-typeset reg_reason=""
-pid_live() { # pid_live <pid> <procStart>  -> 0 when live, or when it cannot be told apart
-  local pid="$1" start="$2" now
-  local -a a b
-  [[ "$pid" == <1-> ]] || return 0
-  kill -0 "$pid" 2>/dev/null || return 1
-  b=(${=start})
-  (( ${#b} == 5 )) || return 0
-  now="$(TZ=UTC LC_ALL=C ps -o lstart= -p "$pid" 2>/dev/null)"
-  a=(${=now})
-  (( ${#a} == 5 )) || return 0
-  [[ "${a[*]}" == "${b[*]}" ]]
-}
-load_registry() { # fills live_sid/sid_name/sid_cwd; fails when liveness cannot be known
-  live_sid=() sid_name=() sid_cwd=() live_starts=() live_current=() reg_reason=""
-  local rdir="$claude_home/sessions" f out id epoch good=0
-  local -a files row words
-  if [[ ! -d "$rdir" || ! -r "$rdir" || ! -x "$rdir" ]]; then reg_reason="sessions registry missing or unreadable: $rdir"; return 1; fi
-  command -v jq >/dev/null 2>&1 || { reg_reason="jq not found, cannot read the sessions registry"; return 1; }
-  files=("$rdir"/*.json(ND))
-  for f in "${files[@]}"; do
-    out="$(jq -r '[.pid, .sessionId, .name, .cwd, .procStart,
-        (.formerNames | if type == "array" then [.[] | objects | .sessionId | strings] | join(" ") else "" end)] | map((. // "") | tostring | gsub("[\n\u001f]"; " ")) | join("\u001f")' "$f" 2>/dev/null)" || out=""
-    row=("${(@ps:\x1f:)out}")
-    if [[ -z "$out" || ${#row} -ne 6 || -z "${row[2]}" ]]; then
-      # an unreadable entry of a running process could belong to any session
-      if [[ "${f:t:r}" == <1-> ]] && kill -0 "${f:t:r}" 2>/dev/null; then
-        reg_reason="unreadable registry file of a running process: $f"; return 1
-      fi
-      continue
-    fi
-    good=$(( good + 1 ))
-    if ! pid_live "${row[1]}" "${row[5]}"; then
-      [[ -n "${row[3]}" && -z "${live_sid[${row[2]}]:-}" ]] && sid_name[${row[2]}]="${row[3]}"
-      continue
-    fi
-    # the process's current session, and every session it left behind with /clear
-    for id in "${row[2]}" ${=row[6]}; do
-      live_sid[$id]=1
-      sid_cwd[$id]+="${row[4]}"$'\n'
-      [[ -n "${row[3]}" ]] && sid_name[$id]="${row[3]}"
-    done
-    words=(${=row[5]})
-    epoch="$(LC_ALL=C date -j -u -f '%a %b %d %T %Y' "${words[*]}" +%s 2>/dev/null)" || epoch=""
-    if [[ "$epoch" == <-> ]]; then live_starts+=("$epoch"); live_current+=("${row[2]}"); fi
-  done
-  (( good )) || { reg_reason="sessions registry has no readable json: $rdir"; return 1; }
-  return 0
-}
-
-# --- snapshot of every cwd and open file under the scratch base
-typeset -A busy
-typeset snap="" frozen="" p4="" snap_failed=""
-snap="$(LC_ALL=en_US.UTF-8 lsof -n -P -w -u $UID -Fn 2>/dev/null)" || snap=""
-if [[ -z "$snap" ]]; then
-  frozen="lsof snapshot failed or is empty"; snap_failed="$frozen"
-else
-  while IFS= read -r p4; do
-    while [[ "$p4" == "$base"/* ]]; do busy[$p4]=1; p4="${p4:h}"; done
-  done < <(print -r -- "$snap" | B="n$base/" awk 'index($0, ENVIRON["B"])==1 {print substr($0,2)}')
-fi
-snap=""
+typeset lib="${0:A:h}/cleanup-lib.zsh"
+[[ -r "$lib" ]] || { print -u2 "triage-cleanup: missing $lib"; exit 2; }
+source "$lib"
+typeset -A cat_count cat_bytes
+set_bases "${TRIAGE_SCRATCH_BASE:-}" "${TRIAGE_CLAUDE_HOME:-}"
+typeset frozen="" p4=""
+load_snapshot
+frozen="$snap_failed"
 load_registry || frozen="$reg_reason"
 
 typeset current=" ${CLAUDE_CODE_SESSION_ID:-} ${CLAUDE_SESSION_ID:-} "
@@ -194,42 +106,8 @@ typeset run_why="" keep_all="" unshipped="" sc_why="" kb_why="" q_bad="" src_wt=
 typeset run_session="" scratch="" sc="" kb_wt="" kb_real="" kb_branch="" kb_tip=""
 typeset sc_gone="" snapfile
 typeset -i sc_kb=0 kb_wt_done=0
-typeset -a prs merged_heads run_hold
-typeset -A wt_on wt_locked
+typeset -a prs merged_heads
 
-json_string() { [[ -f "$1" ]] && jq -r "$2 | strings" "$1" 2>/dev/null; }
-run_scratch() { # run_scratch <path>  -> REPLY resolved; fails for anything that is not a run scratch folder
-  local q="${1%/}"
-  REPLY="${q:A}"
-  [[ "$q" == /* && "$q/" != */../* ]] || return 1
-  [[ "$REPLY" == "$base"/?* && "${REPLY:t}" == triage && "${REPLY:h:t}" == scratchpad ]] || return 1
-  while [[ "$q" != / && "${q:A}" != "$base" ]]; do
-    [[ -L "$q" ]] && return 1
-    q="${q:h}"
-  done
-  return 0
-}
-held() { # held <path>  -> 0 when it belongs to a part of this run that is kept
-  local x h="${1:A}"
-  for x in "${run_hold[@]}"; do [[ "$h" == "$x" || "$h" == "$x"/* ]] && return 0; done
-  return 1
-}
-load_worktrees() { # fills wt_on[dir]=branch ("" when detached) and wt_locked
-  local line w=""
-  wt_on=() wt_locked=()
-  while IFS= read -r line; do
-    case "$line" in
-      "worktree "*) w="${${line#worktree }:A}"; wt_on[$w]="" ;;
-      "branch "*) wt_on[$w]="${line#branch refs/heads/}" ;;
-      locked*) wt_locked[$w]=1 ;;
-    esac
-  done < <(git -C "$repo" worktree list --porcelain)
-}
-dirty() { # dirty <worktree> <untracked mode>  -> 0 when changed, or when git cannot tell
-  local out
-  out="$(git -C "$1" -c core.fsmonitor=false status --porcelain --untracked-files="$2" 2>/dev/null)" || return 0
-  [[ -n "$out" ]]
-}
 check_shipped() { # sets unshipped, merged_heads
   local pr out state oid
   if [[ -n "$q_bad" ]]; then unshipped="not opened (40-oos-queue.json is unreadable)"; return; fi
@@ -267,7 +145,7 @@ check_kb() { # sets kb_why when the KB worktree and branch must stay
 remove_scratch() { # sets sc_why when the run scratch folder must stay
   local w on
   [[ -n "$scratch" ]] && [[ -e "$scratch" || -L "$scratch" ]] || return 0
-  if ! run_scratch "$scratch" || [[ ! -d "$REPLY" ]]; then sc_why="not a run scratch folder under $base"; return; fi
+  if ! run_scratch "$scratch" triage || [[ ! -d "$REPLY" ]]; then sc_why="not a run scratch folder under $base"; return; fi
   sc="$REPLY"
   if [[ "${repo:A}/" == "$sc"/* ]]; then sc_why="holds the repository"
   elif [[ -n "$snap_failed" ]]; then sc_why="$snap_failed"
@@ -302,7 +180,7 @@ remove_scratch() { # sets sc_why when the run scratch folder must stay
   print "  ${verb}  run scratch: $sc"
 }
 remove_source() { # sets src_why when the source worktree must stay
-  local main w open
+  local main w
   [[ -n "$src_wt" ]] && [[ -e "$src_wt" || -L "$src_wt" ]] || return 0
   w="${src_wt:A}"
   load_worktrees
@@ -316,11 +194,7 @@ remove_source() { # sets src_why when the source worktree must stay
   elif dirty "$w" no; then src_why="uncommitted changes to tracked files"
   elif [[ -z "$(git -C "$w" branch -r --contains HEAD 2>/dev/null)" ]]; then src_why="HEAD is on no remote branch"
   elif in_use "$w"; then src_why="process cwd inside"
-  else
-    open="$(LC_ALL=en_US.UTF-8 lsof -n -P -w -u $UID -Fn 2>/dev/null)" || open=""
-    if [[ -z "$open" ]]; then src_why="lsof snapshot failed or is empty"
-    elif print -r -- "$open" | P="n$w/" awk 'index($0, ENVIRON["P"])==1 {f=1} END{exit f?0:1}'; then src_why="open file inside"
-    fi
+  else open_reason "$w"; src_why="$REPLY"
   fi
   [[ -z "$src_why" ]] || return
   local -i src_kb=$(( $(bytes_of "$w") / 1024 ))
@@ -381,7 +255,7 @@ if [[ -d "$T" ]]; then
 
   if [[ -n "$keep_all" ]]; then
     run_why="$keep_all"
-    [[ -n "$scratch" ]] && run_scratch "$scratch" && { sc="$REPLY"; run_hold+=("$sc"); }
+    [[ -n "$scratch" ]] && run_scratch "$scratch" triage && { sc="$REPLY"; run_hold+=("$sc"); }
     [[ -n "$kb_real" ]] && run_hold+=("$kb_real")
   else
     check_shipped

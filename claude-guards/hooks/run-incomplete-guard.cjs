@@ -14,6 +14,11 @@
  *     artifact is reported in order: 10-diagnosis.md -> 50-test-matrix.md -> 60-review.json
  *     -> 80-ship.json. The QUEUE check is the load-bearing one: a bug sweep's usual failure
  *     is ending the turn with issues still queued, which no per-branch artifact can express.
+ *     Bug runs work in linked worktrees while the queue stays in the main checkout, so a cwd
+ *     with no .gsd/bug/queue.json falls back to the main checkout's queue (dirname of the git
+ *     common dir). That queue counts ONLY when its top-level `session` equals the hook
+ *     input's `session_id`, so another session in the same repository is never blocked by it.
+ *     HALT.md and the repeat counter live beside whichever queue was used.
  *
  * Content check (blocking_issues): existence of 70-docs.json is NOT sufficient on its own.
  * Once the feature-lane's five artifacts are all present, this hook additionally scans the
@@ -268,10 +273,25 @@ function checkTriageLane(cwd) {
 
 const BUG_ORDER = ['10-diagnosis.md', '50-test-matrix.md', '60-review.json', '80-ship.json'];
 
-function checkBugLane(cwd) {
+// The main checkout's bug directory: the parent of the git common dir, so a linked
+// worktree finds the queue its run keeps there. Null when cwd is not in a git repo.
+function mainCheckoutBugRoot(cwd) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const commonDir = out.trim();
+    return commonDir ? path.join(path.dirname(commonDir), '.gsd', 'bug') : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+function checkBugLane(cwd, sessionId) {
   try {
     const bugRoot = path.join(cwd, '.gsd', 'bug');
-    if (!fs.existsSync(bugRoot)) return null;
     if (fs.existsSync(path.join(bugRoot, 'HALT.md'))) return null; // escape valve 1 (sweep-wide)
 
     // (a) Per-branch: an armed issue that never reached its ship gate.
@@ -298,9 +318,20 @@ function checkBugLane(cwd) {
     // (b) Sweep-wide: issues still outstanding in the queue. This is the case the
     // per-branch check cannot see — the branch for the LAST issue can be fully
     // shipped while 40 issues remain unstarted.
-    const queueFile = path.join(bugRoot, 'queue.json');
-    if (!fs.existsSync(queueFile)) return null;
+    let queueRoot = bugRoot;
+    let queueFile = path.join(queueRoot, 'queue.json');
+    const fromMainCheckout = !fs.existsSync(queueFile);
+    if (fromMainCheckout) {
+      queueRoot = mainCheckoutBugRoot(cwd);
+      if (!queueRoot || fs.existsSync(path.join(queueRoot, 'HALT.md'))) return null;
+      queueFile = path.join(queueRoot, 'queue.json');
+      if (!fs.existsSync(queueFile)) return null;
+    }
     const queue = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
+    if (fromMainCheckout) {
+      const owner = queue && queue.session;
+      if (typeof owner !== 'string' || !owner || owner !== sessionId) return null;
+    }
     const issues = Array.isArray(queue && queue.issues) ? queue.issues : [];
     const outstanding = issues.filter(
       (e) => e && (e.state === 'queued' || e.state === 'in_progress'),
@@ -310,7 +341,8 @@ function checkBugLane(cwd) {
     const terminal = issues.length - outstanding.length;
     return {
       lane: 'bug-sweep',
-      dir: bugRoot,
+      dir: queueRoot,
+      queuePath: fromMainCheckout ? queueFile : '.gsd/bug/queue.json',
       missing: `${outstanding.length} issue(s) still outstanding (next: #${outstanding[0].issue})`,
       // Terminal count is the progress signal: the streak resets as issues land,
       // so a long sweep is never permanently gagged by the repeat limit.
@@ -374,8 +406,8 @@ function buildReason(candidate) {
   if (candidate.lane === 'bug-sweep') {
     return (
       `GSD bug sweep is unfinished: ${candidate.missing}. Take the next issue off ` +
-      `.gsd/bug/queue.json and continue the loop — the sweep ends when every entry reaches a ` +
-      `terminal state (merged / needs-decision / skipped / closed), not when an issue is ` +
+      `${candidate.queuePath} and continue the loop — the sweep ends when every entry reaches a ` +
+      `terminal state (merged / parked / needs-decision / skipped / closed), not when an issue is ` +
       `reported on. If this is a legitimate stop, write ${haltPath} with the reason instead of ` +
       `ending the turn.`
     );
@@ -412,7 +444,8 @@ function main() {
   const input = readStdinJson();
   const cwd = (input && input.cwd) || process.cwd();
 
-  const candidate = checkFeatureLane(cwd) || checkTriageLane(cwd) || checkBugLane(cwd);
+  const candidate = checkFeatureLane(cwd) || checkTriageLane(cwd) ||
+    checkBugLane(cwd, input && input.session_id);
   if (!candidate) {
     process.exit(0); // nothing armed/unfinished -> allow
   }
