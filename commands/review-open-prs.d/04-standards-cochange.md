@@ -8,7 +8,7 @@ Violations are findings:
 - `RULESET.TESTS.no-timing-assertion=do not assert on wall-clock elapsed time; use clock-seam pattern with node:test mock.timers`
 - `RULESET.TESTS.property-based-testing=modules implementing parsing / transformation / budget-limit / bijective contracts must include at least one fast-check (fc) property test`
 - `RULESET.TESTS.delete-bad-tests=pass-always / vacuous-truth / source-grep / elapsed-time / real-race tests are DELETED and replaced with compliant tests in the same PR`
-- `RULESET.TESTS.mutation-score=Stryker runs incremental (--since origin/next); default threshold 80% killed/total; surviving mutants block merge`
+- `RULESET.TESTS.mutation-score=Stryker runs incremental (--since origin/next); default threshold 80% killed/total; surviving mutants block merge` — read the score from the PR's CI; never run Stryker or a mutant here (hard rule 10).
 
 **Quality pass:** when the PR adds symbols, one `find_dead_code` (fallback: `codegraph callers` on each added symbol). An added symbol with zero callers (excluding exports, entry points and tests) is a dead-code finding; say it is reachability from the graph, not a grep. Flag changed functions whose complexity the repo's lint config already limits, and cite the lint rule rather than a band you computed.
 
