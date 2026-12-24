@@ -49,8 +49,8 @@ that repo's `CLAUDE.md` path and no-ops everywhere else:
 `run-incomplete-guard.cjs` reads `.gsd/` lane artifacts, but the lanes it guards
 (`bug-fixer`, `feature-builder`, `triage`) are global skills usable in any repo, and it
 fails open where those artifacts don't exist — so it belongs at user scope too.
-For a bug run it also finds the queue in the main checkout when the session is in a linked worktree,
-and there it only holds the session named in the queue's `session` field.
+For a bug run it also finds the queue in the main checkout when the session is in a linked worktree.
+A bug queue or triage run only holds the session named in its `session` field, wherever that session runs.
 
 ### `bin/`: scripts the commands call
 

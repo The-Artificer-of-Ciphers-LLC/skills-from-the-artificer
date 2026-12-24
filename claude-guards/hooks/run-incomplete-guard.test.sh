@@ -44,8 +44,12 @@ reset; queue "$B" '"mine"' merged parked skipped closed needs-decision; stop "$W
 reset; printf 'not json' > "$B/queue.json"; stop "$W"; allowed "malformed main queue"
 reset; queue "$B" '"mine"' in_progress; mkdir -p "$W/.gsd"; stop "$W"; blocked "worktree with a .gsd folder and no queue" "#1"
 
-reset; queue "$B" '' queued; stop "$R" other; blocked "cwd queue, no session field" 'Take the next issue off .gsd/bug/queue.json and'
-reset; queue "$B" '"mine"' queued; stop "$R" other; blocked "cwd queue ignores the session" "#1"
+reset; queue "$B" '"mine"' queued; stop "$R"; blocked "cwd queue, own session" 'Take the next issue off .gsd/bug/queue.json and'
+reset; stop "$R" other; allowed "cwd queue, other session"
+[ ! -e "$B/.stop-guard-count" ] && pass "other session leaves the owner's counter alone" || fail "counter" "written by another session"
+stop "$R" other; stop "$R" other; stop "$R"; blocked "owner still blocked after other sessions stopped" "#1"
+reset; stop "$R" ""; allowed "cwd queue, input without session_id"
+reset; queue "$B" '' queued; stop "$R"; allowed "cwd queue, no session field"
 reset; queue "$W/.gsd/bug" '' merged; queue "$B" '"mine"' queued; stop "$W"; allowed "cwd queue wins over the main one"
 
 reset; queue "$B" '"mine"' queued
@@ -55,6 +59,18 @@ reset; queue "$B" '"mine"' queued; mkdir -p "$W/.gsd/bug/fix-1-x"; echo '{}' > "
 stop "$W"; blocked "per-branch check comes first" 'Missing artifact: 10-diagnosis.md'
 reset; queue "$B" '"mine"' merged; mkdir -p "$W/.gsd/bug/fix-1-x"; echo '{}' > "$W/.gsd/bug/fix-1-x/00-run.json"
 stop "$W" other; blocked "per-branch block needs no session" 'Missing artifact: 10-diagnosis.md'
+echo '{"session":"mine"}' > "$W/.gsd/bug/fix-1-x/00-run.json"; rm -f "$W/.gsd/bug/fix-1-x/.stop-guard-count"
+stop "$W" other; allowed "per-branch file names another session"
+stop "$W"; blocked "per-branch file names this session" 'Missing artifact: 10-diagnosis.md'
+
+T=$W/.gsd/triage
+triage() { reset; rm -f "$B/queue.json"; mkdir -p "$T"; printf '%s' "$1" > "$T/00-run.json"; }
+triage '{"session":"mine"}'; stop "$W"; blocked "triage, own session" 'Missing artifact: 90-summary.md'
+triage '{"session":"mine"}'; stop "$W" other; allowed "triage, other session"
+[ ! -e "$T/.stop-guard-count" ] && pass "other session leaves the triage counter alone" || fail "triage counter" "written by another session"
+triage '{}'; stop "$W"; allowed "triage, no session field"
+triage '{"session":"mine"}'; touch "$T/90-summary.md"; stop "$W"; allowed "triage, finished"
+triage '{"session":"mine"}'; queue "$B" '"other"' queued; stop "$W" other; blocked "another session's triage does not hide the own queue" "bug sweep"
 
 reset; mkdir -p "$D/plain"; stop "$D/plain"; allowed "not a git repo"
 
@@ -101,6 +117,8 @@ freset; run 49 mine queued; arm; touch "$L/HALT.md"; stop "$W"; blocked "HALT.md
 freset; run 49 mine merged; arm; stop "$W"; allowed "run file replaces the missing-artifact check"
 freset; run 49 other queued; arm; stop "$W"; blocked "another session's run file: as before" "Missing artifact: 40-design.md"
 freset; run 49 mine queued; arm; stop "$W" ""; blocked "no session_id: as before" "Missing artifact: 40-design.md"
+freset; arm; echo '{"session":"other"}' > "$L/00-run.json"; stop "$W"; allowed "part file names another session"
+freset; arm; echo '{"session":"mine"}' > "$L/00-run.json"; stop "$W"; blocked "part file names this session" "Missing artifact: 40-design.md"
 freset; printf 'not json' > "$P/run-49.json"; arm; stop "$W"; blocked "unreadable run file: as before" "Missing artifact: 40-design.md"
 freset; run 49 mine merged; arm; echo '{"blocking_issues":[7]}' > "$L/70-docs.json"; stop "$W"; blocked "blocking_issues still checked" "#7"
 freset; run 49 mine parked; echo 'node bug-watch.cjs wait --feature 49' > "$D/ps"; arm; echo '{"blocking_issues":[7]}' > "$L/70-docs.json"
