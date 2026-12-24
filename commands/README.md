@@ -12,7 +12,7 @@ permission prompt, so allow its `gh`, `git`, `codegraph`, `jq` and `npm run lint
 | [`feature-builder.md`](feature-builder.md) | `Feature Implementation.md` | Implements a feature issue or epic. Graph-backed research, recorded-decision and known-defect gauntlets, epic decomposition with seam validation, then a per-deliverable loop: design → TDD → mutation gate → two orthogonal reviews → docs → rebase → PR. |
 | [`bug-fixer.md`](bug-fixer.md) | `Bug Remediation and Diag.md` | Sweeps confirmed defects unattended and runs each **through merge** — diagnosis → failing-first TDD → two orthogonal reviews → PR → CI watch → merge. A blocked issue parks with a reason; the sweep continues. |
 | [`triage-review.md`](triage-review.md) | `Feature Review Directive.md` | Batch-triages untriaged issues. Defects get a diagnosis + agent brief + `confirmed-bug`; enhancements and features get a maintainer decision recorded on the tracker. |
-| [`review-open-prs.md`](review-open-prs.md) | `PR Review.md` | Reviews **every** open PR you did not author, on its own: one fresh Claude Code session per PR, started by [`run-queue.cjs`](review-open-prs.d/run-queue.cjs), so nothing wears out over a long queue. A ledger comment tied to the head commit skips what has nothing new. It posts one AI-assisted review per PR, merges (enqueues) what it approves once CI is green, never waits or pauses, carries on past a failed PR, resumes after an interruption, and ends with one summary. Pass a PR number or `next` for just one. Its per-PR sections live in [`review-open-prs.d/`](review-open-prs.d/) and are read from `ARTIFICER_DIR` as each section is reached; the symlink install keeps them in place, a copy install must keep this repo checked out at the same path. |
+| [`review-open-prs.md`](review-open-prs.md) | `PR Review.md` | Reviews **every** open PR you did not author, on its own: one fresh Claude Code session per PR, started by [`run-queue.cjs`](review-open-prs.d/run-queue.cjs), so nothing wears out over a long queue. A ledger comment tied to the head commit skips what has nothing new. It posts one AI-assisted review per PR, merges (enqueues) what it approves once CI is green, never waits or pauses, carries on past a failed PR, resumes after an interruption, and ends with one summary. After the last PR it regenerates conflicted generated files on contributors' branches, and pushes them once `gsd-test` passes. Pass a PR number or `next` for just one. Its per-PR sections live in [`review-open-prs.d/`](review-open-prs.d/) and are read from `ARTIFICER_DIR` as each section is reached; the symlink install keeps them in place, a copy install must keep this repo checked out at the same path. |
 | [`test.md`](test.md) | — | Runs the test suite on Mac, Linux Docker, and Windows Docker in parallel, then categorizes failures by which platforms they hit (all-fail = real bug; single-platform = environment-specific). |
 
 ## Install
@@ -43,9 +43,9 @@ different repo will produce confident references to things you do not have. Adap
   gate keys on a remote dockerized runner (`gsd-test`) and its
   `{"type":"verdict","outcome":"passed"}` line, including the rule that a passing verdict is bound to
   an exact commit sha. Substitute your own runner *and* its equivalent "this pass belongs to this
-  sha" evidence — that binding is the part that matters, not the tool. `triage-review.md` and
-  `review-open-prs.md` never invoke it — they diagnose, report and merge without editing, so there is
-  nothing to substitute there.
+  sha" evidence — that binding is the part that matters, not the tool. `triage-review.md` never
+  invokes it. `review-open-prs.md` runs it in one place only: before it pushes regenerated files to a
+  contributor's branch ([`10-regenerate.md`](review-open-prs.d/10-regenerate.md)). Its reviews never do.
 - **The controlling files.** They defer to `CLAUDE.md` / `AGENTS.md` > `CONTRIBUTING.md` >
   `docs/adr/*` > `CONTEXT.md`. Repoint at yours.
 - **The known-defect gauntlet** in `feature-builder.md` is a list of *that repo's* real recorded

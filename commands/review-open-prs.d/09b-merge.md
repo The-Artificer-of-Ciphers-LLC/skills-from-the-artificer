@@ -33,7 +33,7 @@ tests the PR on top of `next` and the entries ahead of it, then merges it or dro
    not add `--delete-branch` (gh refuses it with a merge queue), `--auto` or `--admin`.
    - **Denied by `gsd-merge-authority-guard.cjs`, or refused by GitHub** → record `refused: <the reason given>`. That is final for this
      commit. No second form of the command, no `--admin`, no raw API merge, no `GSD_MERGE_GATE_OVERRIDE`. On a repo without a merge
-     queue the guard refuses a PR that is behind; this command does not update a contributor's branch, so say that in the report.
+     queue the guard refuses a PR that is behind; this command does not update a contributor's branch for being behind (§10 covers only conflicts in generated files), so say that in the report.
 4. **Read back what happened** with item 1's query and record it in the ledger as `merge: {state, sha, reason}`: `merged`, or `queued`
    when it is in the queue or armed. Never report `merged` on the strength of the command's exit code. Then end this PR: do not
    watch the queue and do not wait for CI on `next`.

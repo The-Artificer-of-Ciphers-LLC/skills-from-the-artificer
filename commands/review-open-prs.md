@@ -67,7 +67,8 @@ released or merged.
 5. **Merge what you approve, and only that (owner ruling 2026-12-22).** Right after posting `--approve`, merge per §9B. All of
    these must hold, re-read live at that moment: no open finding; CI complete and green for the exact head sha that was
    reviewed; the head unchanged since the review; GitHub reports the PR `MERGEABLE`; `next` is not red. Never `--admin`,
-   never a raw API merge, never a guard override, never a rebase-push or `update-branch` on a contributor's branch. A
+   never a raw API merge, never a guard override, never a rebase-push or `update-branch` on a contributor's branch. The only
+   push to a contributor's branch is the tested one in §10, made by the queue session (owner ruling 2026-12-23). A
    denial from a merge guard is final: record it and move on.
 6. **Voice.** Every review and comment the run posts opens with the line `AI-assisted review by @trek-e.` and never
    presents itself as an anonymous bot.
@@ -202,6 +203,7 @@ section the PR does not reach. A delta review applies each section to the delta 
 | §8 Compose and post the review | `08-compose-post.md` | every PR |
 | §9 Release queued fork CI | `09-release-ci.md` | `pending > 0` and no finding above Nit |
 | §9B Merge what was approved | `09b-merge.md` | the verdict is `approved`, posted now or stored in the ledger |
+| §10 Regenerate conflicted generated files | `10-regenerate.md` | never in a PR's session; the queue session runs it after the last PR |
 
 **HALT** inside a section means: stop reviewing **this PR**, post what the section says to post (if anything), update the
 ledger, and write the report. It never ends a queue run.
@@ -275,7 +277,8 @@ merge nothing; write what would have happened in the report.
    Blockers is never reported as "just needs a rebase" or "just needs CI".
 
 ## Working the queue
-With no PR named, this session starts the queue and stays with it until the last PR. It does not review anything itself.
+With no PR named, this session starts the queue and stays with it until the last PR. It does not review anything itself;
+its own work is §10, after the last PR.
 
 1. From the gsd-core checkout, run this with the Bash tool in the background (`run_in_background: true`), adding
    `--dry-run` or the PR numbers when they were given:
@@ -285,7 +288,8 @@ With no PR named, this session starts the queue and stays with it until the last
    In a session that puts a time limit on background commands (a `claude -p` run or a cloud session), also pass
    `--minutes 30` and the longest `timeout` the tool allows.
 2. When it finishes, read its last line:
-   - `RUN: done` → report. Give the summary it printed, every PR included, and the `QUESTIONS FOR @trek-e`. Then stop.
+   - `RUN: done` → run §10 (`10-regenerate.md`) once, unless this is a dry run. Then report: the summary it printed, every PR included,
+     the result of §10, and the `QUESTIONS FOR @trek-e`. Then stop.
    - `RUN: more` or `RUN: interrupted`, or no `RUN:` line because the command was stopped → run the same command again, at
      once. It carries on where it left off.
    - `RUN: stopped` with exit code 4 → child sessions cannot do the work on this machine. Do the rest here, per
