@@ -53,7 +53,7 @@ result with `gsd-test`, and pushes it. It never changes a file that a person wro
    regenerated, the commit, that `gsd-test` passed on it, and that they need to pull before their next commit. If their code has not been
    reviewed yet, say so. If the PR body has a `## Self-test report`, add that its `head_sha` now names their previous commit, so the advisory
    `Self-test report` check is red because of this push and needs nothing from them until they push again.
-6. **Clean up.** Remove the worktree and `refs/review/<PR>`, whatever the outcome.
+6. **Clean up.** Remove the worktree and `refs/review/<PR>`, whatever the outcome. §11 catches one that was missed.
 7. **Review what was pushed.** After the last PR, run `run-queue.cjs run <the pushed PRs>` once. The head changed, so each gets the
    review the conflict held back. Leave the ledger to that review. Do not run this section again after it.
 

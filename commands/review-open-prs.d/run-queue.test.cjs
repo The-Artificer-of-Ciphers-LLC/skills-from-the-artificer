@@ -60,7 +60,25 @@ const [, n, dry] = a[1].match(/^\\/review-open-prs (\\d+)( --dry-run)?$/);
 fs.appendFileSync(F + '.claude', JSON.stringify({ n: Number(n), dry: !!dry, args: a, key: process.env.ANTHROPIC_API_KEY || null, child: process.env.REVIEW_OPEN_PRS_CHILD, ceiling: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS }) + '\\n');
 const p = w.prs[n];
 const act = (p.script || []).shift() || { outcome: 'approved', merge: 'queued' };
-const result = (o) => { fs.writeFileSync(F, JSON.stringify(w)); process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok', permission_denials: act.denied || [], ...o })); process.exit(0); };
+const path = require('path');
+const { execFileSync } = require('child_process');
+const sid = a.includes('--session-id') ? a[a.indexOf('--session-id') + 1] : '';
+if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sid)) { process.stderr.write('stub claude: --session-id missing or not a UUID'); process.exit(2); }
+let report = '/tmp/review-' + n + '.md';
+if (act.leave) {
+  const root = process.env.REVIEW_SCRATCH_ROOT;
+  const pad = path.join(root, 's', String(100000 + Number(n)), 'scratchpad');
+  fs.mkdirSync(pad, { recursive: true });
+  if (!fs.existsSync(path.join(pad, 'wt-' + n))) execFileSync('git', ['worktree', 'add', '-q', '--detach', path.join(pad, 'wt-' + n)]);
+  execFileSync('git', ['update-ref', 'refs/review/' + n, 'HEAD']);
+  report = path.join(pad, 'review-' + n + '.md');
+  fs.writeFileSync(path.join(pad, 'pr-' + n + '.diff'), 'diff');
+  fs.writeFileSync(report, 'report');
+  fs.mkdirSync(path.join(root, '-slug', sid, 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(root, '-slug', sid, 'tasks', 'x.output'), 'x');
+}
+if (act.report) report = act.report;
+const result = (o) => { fs.writeFileSync(F, JSON.stringify(w)); process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok', session_id: sid, permission_denials: act.denied || [], ...o })); process.exit(0); };
 if (act.hang) { fs.writeFileSync(F, JSON.stringify(w)); setInterval(() => {}, 1000); return; }
 if (act.crash) { fs.writeFileSync(F, JSON.stringify(w)); process.stderr.write('boom'); process.exit(1); }
 if (act.apiError) result({ is_error: true, api_error: act.apiError, result: act.text || '' });
@@ -73,7 +91,7 @@ if (!dry && act.outcome !== 'blocked') {
   if (merge === 'queued') p.queued = true;
   if (merge === 'merged') p.state = 'MERGED';
 }
-const block = 'PR #' + n + ' — ' + p.title + '\\nOUTCOME: ' + act.outcome + '\\nFINDINGS: blocker 0 · major ' + (act.f || []).length + ' · minor 0 · nit 0\\nCI: green\\nMERGE: ' + merge + '\\nQUESTIONS FOR @trek-e: ' + (act.q || 'none') + '\\nREPORT: /tmp/review-' + n + '.md';
+const block = 'PR #' + n + ' — ' + p.title + '\\nOUTCOME: ' + act.outcome + '\\nFINDINGS: blocker 0 · major ' + (act.f || []).length + ' · minor 0 · nit 0\\nCI: green\\nMERGE: ' + merge + '\\nQUESTIONS FOR @trek-e: ' + (act.q || 'none') + '\\nREPORT: ' + report;
 if (act.early) result({ earlier_results: [block], result: 'A background task finished; nothing to add.' });
 result({ result: 'Done.\\n\\n' + block });
 `;
@@ -91,16 +109,21 @@ function setup(prs, base = GREEN) {
   const dir = path.join(ROOT, `t${seq}`);
   fs.mkdirSync(dir);
   execFileSync('git', ['init', '-q', dir]);
+  execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'base']);
+  const scratch = path.join(ROOT, `scratch${seq}`);
+  fs.mkdirSync(scratch);
   execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://github.com/open-gsd/gsd-core.git']);
   const world = path.join(ROOT, `world${seq}.json`);
   const all = {};
   for (const [n, p] of Object.entries(prs)) all[n] = { number: Number(n), title: `PR ${n}`, author: 'someone', state: 'OPEN', sha: `sha${n}`, ...p };
   fs.writeFileSync(world, JSON.stringify({ base, prs: all }));
-  const env = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, WORLD: world, REVIEW_STATE_DIR: path.join(ROOT, `state${seq}`), ANTHROPIC_API_KEY: 'should-not-be-passed' };
+  const env = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, WORLD: world, REVIEW_STATE_DIR: path.join(ROOT, `state${seq}`), ANTHROPIC_API_KEY: 'should-not-be-passed', REVIEW_SCRATCH_ROOT: fs.realpathSync(scratch) };
   delete env.REVIEW_OPEN_PRS_CHILD;
   delete env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
   const t = {
     env, dir, world,
+    scratch: env.REVIEW_SCRATCH_ROOT,
+    state: env.REVIEW_STATE_DIR,
     go: (...args) => { const r = spawnSync('node', [RUNNER, ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60e3 }); return { code: r.status, out: r.stdout + r.stderr }; },
     sessions: () => { try { return fs.readFileSync(`${world}.claude`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } },
     order: () => t.sessions().map((s) => s.n).join(','),
@@ -134,7 +157,7 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
   check('the merged PR is reported as merged', /## Merged \(1\)\n- #40/.test(r.out), r.out);
   check('findings and questions reach the one summary', /#14 PR 14 — changes-requested · blocker 0 · major 1/.test(r.out) && /## Questions\n- #13: which track is this\?\n {2}- second line/.test(r.out), r.out);
   const s = t.sessions();
-  check('sessions get the command itself as their prompt and are marked as children', s[0].args.join(' ') === '-p /review-open-prs 12 --output-format json' && s.every((x) => x.child === '1'), JSON.stringify(s[0]));
+  check('sessions get the command itself as their prompt and are marked as children', s[0].args[1] === '/review-open-prs 12' && /^-p \/review-open-prs 12 --output-format json --session-id [0-9a-f-]{36}$/.test(s[0].args.join(' ')) &&s.every((x) => x.child === '1'), JSON.stringify(s[0]));
   check('no API key is passed on, and background reviewers are not cut off', s.every((x) => x.key === null && x.ceiling === '0'), JSON.stringify(s[0]));
   check('the script itself never writes to GitHub', t.writes().length === 0, t.writes().join('\n'));
 
@@ -171,11 +194,25 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
     6: { comments: [ledger({ lastReviewedSha: 'sha6', verdict: 'changes-requested', hours: 50, nudges: [iso(1)] })] },
     7: { comments: [ledger({ lastReviewedSha: 'sha7', verdict: 'approved', by: 'mallory' })] },
     8: { ci: 'running', comments: [ledger({ lastReviewedSha: 'sha8', verdict: 'waiting-on-ci' })] },
-    9: { ci: 'held', comments: [ledger({ lastReviewedSha: 'sha9', verdict: 'waiting-on-ci' })], script: [{ outcome: 'commented' }] },
-    10: { unreadable: true, script: [{ outcome: 'commented' }] },
+    9: { ci: 'held', comments: [ledger({ lastReviewedSha: 'sha9', verdict: 'waiting-on-ci' })], script: [{ outcome: 'changes-requested' }] },
+    10: { unreadable: true, script: [{ outcome: 'changes-requested' }] },
   });
   t.go('run');
   check('sessions only for: new commit, new comment, nudge due, forged ledger, CI held for approval, unreadable', t.order() === '2,3,5,7,9,10', t.order());
+}
+
+// 4b. The stale clock counts the close from the first nudge, never from the review.
+{
+  const old = (sha, nudges) => [ledger({ lastReviewedSha: sha, verdict: 'changes-requested', hours: 240, nudges })];
+  const t = setup({
+    1: { comments: old('sha1', []) },
+    2: { comments: old('sha2', [iso(2)]) },
+    3: { comments: old('sha3', [iso(144)]) },
+    4: { comments: [ledger({ lastReviewedSha: 'sha4', verdict: 'commented' })] },
+  });
+  const r = t.go('run');
+  check('old but never nudged gets the nudge; a recent nudge waits; "commented" in an old ledger is redone', t.order() === '1,4', t.order());
+  check('five days after the first nudge the close is asked, not done', /## Questions\n- #3: Close #3 as stale\?/.test(r.out), r.out);
 }
 
 // 5. Approved PRs and the merge queue.
@@ -207,7 +244,7 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
   check('while next stays red the approved PR is listed as held, without another session', t.order() === '1,2' && /## Approved, not merged \(1\)[^#]*#1[^\n]*held: next is red \(Tests\)/.test(r.out), `${t.order()}\n${r.out}`);
 }
 {
-  const t = setup({ 1: { script: [{ outcome: 'approved', merge: 'queued' }, { outcome: 'approved', merge: 'ejected: timeout', q: 'the group timed out' }] }, 2: { script: [{ outcome: 'commented', world: { 1: { queued: false } } }] } });
+  const t = setup({ 1: { script: [{ outcome: 'approved', merge: 'queued' }, { outcome: 'approved', merge: 'ejected: timeout', q: 'the group timed out' }] }, 2: { script: [{ outcome: 'changes-requested', world: { 1: { queued: false } } }] } });
   const r = t.go('run');
   check('a PR dropped from the queue during the run is caught before it ends', t.order() === '1,2,1' && /ejected: timeout/.test(r.out) && /## Questions\n- #1/.test(r.out), `${t.order()}\n${r.out}`);
 }
@@ -220,15 +257,21 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
 
 // 6. Results.
 {
-  const t = setup({ 1: { script: [{ outcome: 'commented', early: true }] }, 2: { script: [{ silent: true }, { outcome: 'commented' }] } });
+  const t = setup({ 1: { script: [{ outcome: 'changes-requested', early: true }] }, 2: { script: [{ silent: true }, { outcome: 'changes-requested' }] } });
   const r = t.go('run');
-  check('a result block followed by a late turn is still read', /#1 PR 1 — commented/.test(r.out) && t.order() === '1,2,2', r.out);
-  check('"looks fine" without a result block is not a review', /#2 PR 2 — failed · the session ended without a result/.test(r.out) && /#2 PR 2 — commented/.test(r.out), r.out);
+  check('a result block followed by a late turn is still read', /#1 PR 1 — changes-requested/.test(r.out) && t.order() === '1,2,2', r.out);
+  check('"looks fine" without a result block is not a review', /#2 PR 2 — failed · the session ended without a result/.test(r.out) && /#2 PR 2 — changes-requested/.test(r.out), r.out);
+}
+
+{
+  const t = setup({ 1: { script: [{ outcome: 'commented' }, { outcome: 'commented' }] } });
+  const r = t.go('run');
+  check('"commented" is not accepted as a verdict', /#1 PR 1 — failed · the session ended without a result/.test(r.out) && !/— commented/.test(r.out), r.out);
 }
 
 // 7. Stops that would hit every PR.
 {
-  const t = setup({ 1: { script: [{ outcome: 'commented' }] }, 2: { script: [{ apiError: 'rate_limit', text: 'usage limit reached' }, { outcome: 'commented' }] }, 3: { script: [{ outcome: 'commented' }] } });
+  const t = setup({ 1: { script: [{ outcome: 'changes-requested' }] }, 2: { script: [{ apiError: 'rate_limit', text: 'usage limit reached' }, { outcome: 'changes-requested' }] }, 3: { script: [{ outcome: 'changes-requested' }] } });
   const r = t.go('run');
   check('a usage limit stops the run and says what is left', r.code === 3 && t.order() === '1,2' && /RUN: stopped — rate_limit/.test(r.out) && /Not reached yet \(2\)/.test(r.out), r.out);
   const r2 = t.go('run');
@@ -245,7 +288,7 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
     if (!m) break;
     seen.push(m[1]);
     const f = path.join(t.dir, 'r.md');
-    fs.writeFileSync(f, `report\n\nPR #${m[1]} — x\nOUTCOME: commented\nFINDINGS: blocker 0 · major 0 · minor 0 · nit 0\nCI: green\nMERGE: none\nQUESTIONS FOR @trek-e: none\nREPORT: ${f}\n`);
+    fs.writeFileSync(f, `report\n\nPR #${m[1]} — x\nOUTCOME: changes-requested\nFINDINGS: blocker 0 · major 0 · minor 0 · nit 0\nCI: green\nMERGE: none\nQUESTIONS FOR @trek-e: none\nREPORT: ${f}\n`);
     t.go('record', m[1], f);
   }
   check('next/record then walks the whole queue in the open session', seen.join(',') === '1,2,3' && /3 of 3 PRs handled/.test(t.go('summary').out), seen.join(','));
@@ -277,13 +320,13 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
 
 // 8. Time limits, pausing, dry run, new commits.
 {
-  const t = setup({ 1: { script: [{ hang: true }, { outcome: 'commented' }] }, 2: { script: [{ outcome: 'commented' }] } });
+  const t = setup({ 1: { script: [{ hang: true }, { outcome: 'changes-requested' }] }, 2: { script: [{ outcome: 'changes-requested' }] } });
   t.env.REVIEW_SESSION_MINUTES = '0.02';
   const r = t.go('run');
   check('a session that hangs is ended, recorded, and tried once more at the end', t.order() === '1,2,1' && /no result after 0.02 minutes/.test(r.out) && /2 of 2/.test(r.out), r.out);
 }
 {
-  const t = setup({ 1: { script: [{ outcome: 'commented' }] }, 2: { script: [{ outcome: 'commented' }] } });
+  const t = setup({ 1: { script: [{ outcome: 'changes-requested' }] }, 2: { script: [{ outcome: 'changes-requested' }] } });
   const r = t.go('run', '--minutes', '0.0000001');
   check('--minutes pauses between PRs', r.code === 0 && /RUN: more — 1 PRs left/.test(r.out), r.out);
   t.edit((w) => { w.prs[3] = { ...w.prs[2], number: 3, title: 'PR 3', sha: 'sha3' }; });
@@ -298,13 +341,113 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
   check('a dry run does not count as a review', t.order() === '1,1', t.order());
 }
 
-// 9. Interrupted by the harness in the middle of a PR.
+// 9. Cleanup.
+const exists = (...p) => fs.existsSync(path.join(...p));
+const padOf = (t, pr) => path.join(t.scratch, 's', String(100000 + pr), 'scratchpad');
+const git = (t, ...args) => execFileSync('git', ['-C', t.dir, ...args], { encoding: 'utf8' });
+const hasRef = (t, pr) => git(t, 'for-each-ref', `refs/review/${pr}`).trim() !== '';
+const hasTree = (t, p) => git(t, 'worktree', 'list', '--porcelain').split('\n').includes(`worktree ${p}`);
+const outputs = (t) => (exists(t.scratch, '-slug') ? fs.readdirSync(path.join(t.scratch, '-slug')).length : 0);
+const gone = (t, pr) => !exists(padOf(t, pr)) && !exists(path.dirname(padOf(t, pr))) && !hasTree(t, path.join(padOf(t, pr), `wt-${pr}`))
+  && !hasRef(t, pr) && !exists(t.state, `pr-${pr}.log`);
+const dangling = (t) => (fs.readFileSync(path.join(t.state, 'summary.md'), 'utf8').match(/\S*review-\d+\.md/g) || []).filter((f) => !fs.existsSync(f));
+{
+  const t = setup({ 1: { script: [{ outcome: 'approved', merge: 'merged', leave: true }] }, 2: { script: [{ outcome: 'blocked', leave: true }, { outcome: 'blocked', leave: true }] } });
+  t.go('run');
+  check('the run leaves its files behind', exists(padOf(t, 1), 'wt-1') && hasRef(t, 1) && outputs(t) >= 2 && exists(t.state, 'pr-1.log'), outputs(t));
+  const l = t.go('cleanup', '--list');
+  check('--list removes nothing', l.code === 0 && /would remove/.test(l.out) && /CLEANUP: list only/.test(l.out) && exists(padOf(t, 1), 'wt-1') && hasRef(t, 1) && hasRef(t, 2) && exists(t.state, 'pr-1.log'), l.out);
+  const c = t.go('cleanup');
+  check('cleanup removes scratchpad, numbered folder, worktree, ref and log', c.code === 0 && /CLEANUP: done/.test(c.out) && gone(t, 1), c.out);
+  check('the summary has no dangling report path', dangling(t).length === 0, dangling(t));
+  check('a blocked PR keeps its files while open, but not its worktree and ref', exists(padOf(t, 2), 'review-2.md') && exists(padOf(t, 2), 'pr-2.diff') && exists(t.state, 'pr-2.log')
+    && outputs(t) >= 1 && !hasTree(t, path.join(padOf(t, 2), 'wt-2')) && !hasRef(t, 2) && /kept {2}working files of #2/.test(c.out), c.out);
+  t.edit((w) => { w.prs[2].state = 'CLOSED'; });
+  const c2 = t.go('cleanup');
+  check('once the blocked PR is closed, the next cleanup removes them', c2.code === 0 && gone(t, 2) && outputs(t) === 0 && dangling(t).length === 0, `${c2.out}\n${outputs(t)}`);
+}
+{
+  const t = setup({ 1: { script: [{ crash: true, leave: true }, { crash: true, leave: true }] } });
+  t.go('run');
+  t.edit((w) => { w.prs[1].state = 'CLOSED'; });
+  const c = t.go('cleanup');
+  check('a crashed session is cleaned up once its PR is closed', c.code === 0 && gone(t, 1) && outputs(t) === 0, `${c.out}\n${outputs(t)}`);
+}
+{
+  const t = setup({ 1: { script: [{ outcome: 'approved', merge: 'merged', leave: true }] }, 2: { script: [{ outcome: 'approved', merge: 'merged', leave: true }] } });
+  t.go('run', '1');
+  t.go('run', '2');
+  const c = t.go('cleanup');
+  check('leftovers of an earlier run with another scope are still removed', c.code === 0 && gone(t, 1) && gone(t, 2) && outputs(t) === 0, c.out);
+}
+{
+  const t = setup({ 12: {} });
+  const shared = path.join(t.scratch, 'queue', 'scratchpad');
+  const other = path.join(t.scratch, 'other', 'scratchpad');
+  const branch = path.join(ROOT, 'branch', 'wt-12');
+  fs.mkdirSync(shared, { recursive: true });
+  fs.mkdirSync(other, { recursive: true });
+  for (const f of ['pr-12.diff', 'pr-123.diff', 'review-12.md', 'notes.txt']) fs.writeFileSync(path.join(shared, f), 'x');
+  git(t, 'worktree', 'add', '-q', '-b', 'mine', branch);
+  git(t, 'worktree', 'add', '-q', '--detach', path.join(other, 'wt-12'));
+  git(t, 'update-ref', 'refs/review/99', 'HEAD');
+  // A scratchpad is another session's when it is older than the child session by more than the 5 s of slack.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5500);
+  t.edit((w) => { w.prs[12].script = [{ outcome: 'approved', merge: 'merged', report: path.join(shared, 'review-12.md') }]; });
+  t.go('run');
+  const c = t.go('cleanup');
+  check('only the entries named after the PR leave a shared scratchpad', c.code === 0 && !exists(shared, 'pr-12.diff') && !exists(shared, 'review-12.md')
+    && exists(shared, 'pr-123.diff') && exists(shared, 'notes.txt'), c.out);
+  check('unrelated worktrees and refs survive', hasTree(t, fs.realpathSync(branch)) && hasTree(t, path.join(other, 'wt-12')) && hasRef(t, 99), git(t, 'worktree', 'list'));
+}
+{
+  const merged = { script: [{ outcome: 'approved', merge: 'merged', leave: true }] };
+  const t = setup({ 1: merged, 2: merged });
+  t.go('run');
+  const locked = path.join(padOf(t, 1), 'wt-1');
+  const side = path.join(padOf(t, 2), 'side');
+  git(t, 'worktree', 'lock', locked);
+  git(t, 'worktree', 'add', '-q', '-b', 'side', side);
+  for (const tree of [locked, side]) fs.writeFileSync(path.join(tree, 'work.txt'), 'x');
+  const intact = () => hasTree(t, locked) && hasTree(t, side) && exists(locked, 'work.txt') && exists(side, 'work.txt')
+    && [1, 2].every((pr) => exists(padOf(t, pr), `pr-${pr}.diff`) && exists(padOf(t, pr), `review-${pr}.md`));
+  const said = (out) => out.includes(`kept  ${padOf(t, 1)}: it holds the worktree ${locked}`)
+    && out.includes(`kept  ${padOf(t, 2)}: it holds the worktree ${side}`) && /, 2 folders kept, 0 failed/.test(out);
+  const l = t.go('cleanup', '--list');
+  const c = t.go('cleanup');
+  check('a folder holding a locked or branch worktree is never removed', l.code === 0 && c.code === 0 && said(l.out) && said(c.out) && intact(), `${l.out}\n${c.out}`);
+  git(t, 'worktree', 'unlock', locked);
+  git(t, 'worktree', 'remove', '--force', side);
+  const c2 = t.go('cleanup');
+  check('once the worktrees are free, the next cleanup removes the kept folders', c2.code === 0 && gone(t, 1) && gone(t, 2) && !/folders kept/.test(c2.out), c2.out);
+}
+{
+  const t = setup({ 1: { script: [{ outcome: 'changes-requested' }] }, 2: { script: [{ apiError: 'rate_limit' }] } });
+  t.go('run');
+  const unfinished = t.go('cleanup');
+  check('cleanup is refused while the run is unfinished', unfinished.code === 2 && /not finished/.test(unfinished.out), unfinished.out);
+  const s = t.go('status');
+  check('status counts an unfinished run', s.code === 0 && /^1 of 2 PRs finished\./.test(s.out) && !/run is over/.test(s.out), s.out);
+  t.go('run');
+  const over = t.go('status');
+  check('status says the run is over', /^2 of 2 PRs finished; the run is over\./.test(over.out) && /Finished in the last 30 minutes:/.test(over.out), over.out);
+  const lockFile = path.join(t.state, 'open-gsd-gsd-core.json.lock');
+  fs.writeFileSync(lockFile, String(process.pid));
+  const held = t.go('cleanup');
+  check('cleanup is refused while another process holds the lock', held.code === 2 && /another run/.test(held.out), held.out);
+  fs.rmSync(lockFile);
+  t.env.REVIEW_OPEN_PRS_CHILD = '1';
+  const inChild = t.go('cleanup');
+  check('cleanup is refused in a child session', inChild.code === 2 && /queue session cleans up/.test(inChild.out), inChild.out);
+}
+
+// 10. Interrupted by the harness in the middle of a PR.
 (async () => {
-  const t = setup({ 1: { script: [{ outcome: 'commented' }] }, 2: { script: [{ hang: true }, { outcome: 'commented' }] }, 3: { script: [{ outcome: 'commented' }] } });
+  const t = setup({ 1: { script: [{ outcome: 'changes-requested' }] }, 2: { script: [{ hang: true, leave: true }, { outcome: 'changes-requested' }] }, 3: { script: [{ outcome: 'changes-requested' }] } });
   const p = spawn('node', [RUNNER, 'run'], { cwd: t.dir, env: t.env });
   let out = '';
   p.stdout.on('data', (d) => { out += d; });
-  while (t.sessions().length < 2) await new Promise((r) => { setTimeout(r, 50); });
+  while (t.sessions().length < 2 || !exists(padOf(t, 2), 'review-2.md')) await new Promise((r) => { setTimeout(r, 50); });
   const second = t.go('run');
   check('a second run at the same time is refused', second.code === 2 && /another run/.test(second.out), second.out);
   await new Promise((r) => { setTimeout(r, 200); });
@@ -312,6 +455,10 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
   const code = await new Promise((r) => { p.on('close', r); });
   check('stopping it says so', code === 143 && /RUN: interrupted/.test(out), out);
   t.edit((w) => { w.prs[1].sha = 'sha1b'; });
+  const recorded = JSON.parse(fs.readFileSync(path.join(t.state, 'open-gsd-gsd-core.json'), 'utf8')).artifacts || [];
+  check('what the interrupted session left is on record', recorded.some((a) => a.pr === 2 && a.scratch === padOf(t, 2)), JSON.stringify(recorded));
+  const killed = t.sessions()[1].args;
+  check('so is the interrupted session itself', recorded.some((a) => a.pr === 2 && a.session === killed[killed.indexOf('--session-id') + 1]), JSON.stringify(recorded));
   const r = t.go('run');
   check('the next start redoes only the interrupted PR, the rest, and a PR with a new commit', t.order() === '1,2,1,2,3' && /3 of 3 PRs handled/.test(r.out), `${t.order()}\n${r.out}`);
   console.log(`${n} checks, ${failed} failed`);

@@ -17,7 +17,10 @@ tests the PR on top of `next` and the entries ahead of it, then merges it or dro
    - `headRefOid` is the reviewed commit. Changed → the approval is stale: do not merge, go back to core step 2 for a delta review.
    - No follow-up newer than the ledger's `seenAt` or `reviewedAt` asks for a change, disputes the review, or asks to wait. One that
      does → answer it per core step 5 first, and hold the merge if it needs the maintainer.
-   - CI for this commit is complete and green: §1.6a with the latest-per-name dedup, **and** §1.6b with `pending = 0`. Red or
+   - CI for this commit is complete and green: §1.6a with the latest-per-name dedup, **and** §1.6b with `pending = 0`. **Not counted in
+     `pending` here (owner ruling 2026-12-24):** a held run whose `event` is `pull_request_review` and whose `name` is exactly
+     `Reviewed or Maintainer` or `Dismiss Unauthorized PR Approvals`. The approval starts them, GitHub's approve endpoint refuses them, and
+     neither is a required check. Every other held run still counts, tests above all. Red or
      unfinished → not mergeable now; update the ledger's `ci`, and record `held: CI <state>`.
    - `mergeable` is `MERGEABLE`. `UNKNOWN` → read it once more. `CONFLICTING` → a real finding: post `--request-changes` naming the
      conflict (§1.5), set the verdict to `changes-requested`, and end this PR. Merely being behind `next` is the queue's job, not a finding.

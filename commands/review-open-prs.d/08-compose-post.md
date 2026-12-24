@@ -11,7 +11,7 @@
    4. `/code-review` — the subagent run and the `FILE:` path it returned.
    5. `/security-review` — the subagent run and the `FILE:` path it returned.
    6. Isolated adversarial pass — the fresh-subagent run and the `FILE:` path it returned.
-   7. Deterministic Review Pass (§3D) — the commands run and their results.
+   7. Deterministic Review Pass (§3D) — the commands run and their results, and `diff: whole, <bytes> of <bytes>` or `diff: CodeGraph, <n> of <n> changed symbols`. Two different numbers mean the step did not run.
    8. Every other step the track names (`/diagnose`, `/root-cause-analysis` or the manual comparison it requires, `/rubber-duck`, `/codebase-design`, `/writing-documentation-with-diataxis`, the ADR and documentation gates).
    The ledger never contains a "not run", "skipped", "not needed" or "covered by" row, and the review body never carries an "Other passes" paragraph that explains an absent pass by diff size or by the agent's own reading. A review posted without the complete ledger is a violation; correct it per hard rule 9.
 
@@ -32,7 +32,7 @@ Under that heading, document target and finding for:
 
 The hook only checks that a blast-radius call is named. Only you can check that it answered; never name a call that did not run.
 
-`gh pr review --comment` is **exempt** from this gate — use the comment form for direction/mechanical-block notes (red CI, rebase-needed, pending-approval CI) where a full graph pass isn't warranted.
+`gh pr review --comment` is **exempt** from this gate, and is not a way around it: a comment is never a verdict (hard rule 11). The run posts one only as a stale nudge (§1.8).
 
 #### 8.2 Posting mechanics — `--body-file` must be a LITERAL, fully-expanded path
 The hook reads the body by `sed`-extracting the path from the **raw command text** (`.tool_input.command`), never from shell-expanded argv. Anything requiring the shell to expand is invisible to it and denies with the misleading *"No body found"*:
@@ -59,8 +59,5 @@ If the verdict carries any finding, post `changes-requested` now. §9's CI relea
 finding is a Nit; with any Blocker/Major/Minor finding, CI stays queued (the fix push triggers it, and releasing now would
 double the CI cost).
 
-Post-review status updates:
-1. Apply the appropriate GitHub label (`changes-requested` or `approved`).
-2. Clear outdated review-status labels.
-3. Apply the domain-area label.
-4. After an `--approve`, go straight on to §9B and merge.
+After an `--approve`, go straight on to §9B and merge. Labels come after that, in core step 7: setting one starts CI checks again
+and would hold the merge.
