@@ -62,6 +62,7 @@ if (process.env.GSD_CORE_SCOPE_ANY !== '1') {
  *   60-review.json      Step 4   -> required by git push
  *   80-ship.json        Step 6   -> required by gh pr merge
  *   queue.json          Phase A  -> required by `git checkout -b` for the NEXT issue
+ *                                   (`needs-decision` counts only with `decision.question`)
  *
  *   -- /triage-review ---- .gsd/triage/        (repo-scoped, not branch-scoped)
  *   00-run.json         Step 0   — ARMS THIS RUN
@@ -98,7 +99,10 @@ if (process.env.GSD_CORE_SCOPE_ANY !== '1') {
  * ## Merge authority is machine-checked, not asserted
  *
  * `gh pr merge` reads 80-ship.json and enforces CLAUDE.md -> Merge Constraints
- * directly: a red check or a conflicting branch DENIES, and `--admin` is permitted
+ * directly: a red check or a conflicting branch DENIES. Pending checks are
+ * allowed when recorded (`green:false`, `failing:[]`, non-empty `pending`): `next`
+ * has a merge queue, and gsd-merge-authority-guard.cjs checks GitHub live. With
+ * `--admin` checks must be green, and `--admin` is permitted
  * for exactly one reason — a missing secondary reviewer. That is the sanctioned
  * use of admin merge and the only one; it may never bypass CI or a conflict.
  *
@@ -728,14 +732,14 @@ if (bugArmed && /(^|[\s;|&])git(\s+-[^\s]+)*\s+checkout\s+(-b|-B)(\s|$)/.test(co
   const run = readJson(path.join(bugDir, '00-run.json')) || {};
   const current = run.issue;
   const queue = readJson(gsd('bug', 'queue.json'));
-  const TERMINAL = new Set(['merged', 'parked', 'skipped', 'closed']);
+  const TERMINAL = new Set(['merged', 'parked', 'skipped', 'closed', 'needs-decision']);
 
   if (!queue || !Array.isArray(queue.issues)) {
     deny(
       'BUG GATE — starting the next issue is blocked: the work queue has no readable record.\n\n' +
       'Missing or malformed: .gsd/bug/queue.json\n\n' +
-      'Shape: {"issues":[{"issue":123,"branch":"fix/123-slug","state":"merged|parked|skipped|closed",' +
-      '"reason":"<required when parked>","pr":456}]}\n\n' +
+      'Shape: {"issues":[{"issue":123,"branch":"fix/123-slug","state":"merged|parked|skipped|closed|needs-decision",' +
+      '"reason":"<required when parked>","decision":{"question":"<required when needs-decision>"},"pr":456}]}\n\n' +
       'The Parked Log is the one deliverable of an unattended sweep that nobody is awake ' +
       'to read. As a promise in a final report it is unfalsifiable; as a file it is the ' +
       'thing the next branch depends on.\n' +
@@ -749,10 +753,21 @@ if (bugArmed && /(^|[\s;|&])git(\s+-[^\s]+)*\s+checkout\s+(-b|-B)(\s|$)/.test(co
       `BUG GATE — issue #${current} has no terminal state in the queue, so the next issue cannot start.\n\n` +
       'File: .gsd/bug/queue.json\n' +
       `Found: ${entry ? JSON.stringify(entry) : '(no entry for this issue)'}\n\n` +
-      `Record one of: ${[...TERMINAL].join(' | ')} — and when parked, the reason.\n\n` +
+      `Record one of: ${[...TERMINAL].join(' | ')} — when parked, the reason; when ` +
+      'needs-decision, the question in `decision.question`.\n\n' +
       'Parking is a legitimate outcome and never halts the sweep. Silently moving on is ' +
       'the thing this blocks: an issue left with no recorded state is indistinguishable ' +
       'from one that was quietly abandoned.\n' +
+      ESCAPE,
+    );
+  }
+  const question = entry.decision && entry.decision.question;
+  if (String(entry.state) === 'needs-decision' && !(typeof question === 'string' && question.trim())) {
+    deny(
+      `BUG GATE — issue #${current} is needs-decision but the question is missing, so the next issue cannot start.\n\n` +
+      'File: .gsd/bug/queue.json\n' +
+      `Found: ${JSON.stringify(entry)}\n\n` +
+      'Record what has to be decided: "decision": {"question": "<the question>"}\n' +
       ESCAPE,
     );
   }
@@ -769,6 +784,8 @@ if (bugArmed && /\bgh\s+pr\s+merge\b/.test(command)) {
       'Shape:\n' +
       '  {"pr":123,"checks":{"green":true,"failing":[]},"mergeable":"MERGEABLE",\n' +
       '   "verdict_sha":"<40-hex>","merge":{"method":"squash","admin":false,"admin_reason":null}}\n\n' +
+      'While checks are still pending (merge queue, never with --admin):\n' +
+      '  "checks":{"green":false,"failing":[],"pending":["Tests"]}\n\n' +
       'This command ends at MERGE, not at "PR opened" — so the merge is where the evidence ' +
       'is demanded. Record the CI state you actually observed via `gh pr checks`, not the ' +
       'state you expect.\n' +
@@ -777,10 +794,21 @@ if (bugArmed && /\bgh\s+pr\s+merge\b/.test(command)) {
   }
 
   const failing = Array.isArray(ship.checks && ship.checks.failing) ? ship.checks.failing : [];
-  if (!(ship.checks && ship.checks.green === true) || failing.length) {
+  const pending = ship.checks && ship.checks.pending;
+  // Pending form: `gh pr merge` only enqueues, so unfinished checks may be recorded
+  // as such. It needs a real empty `failing` array and never covers --admin.
+  const queuedPending = ship.checks && ship.checks.green === false &&
+    Array.isArray(ship.checks.failing) &&
+    Array.isArray(pending) && pending.length > 0 &&
+    pending.every((c) => typeof c === 'string' && c.trim()) &&
+    !/--admin(?![\w-])/.test(command);
+  if (!((ship.checks && ship.checks.green === true) || queuedPending) || failing.length) {
     deny(
-      'BUG GATE — merge blocked: 80-ship.json does not record a green CI.\n\n' +
-      `checks.green: ${JSON.stringify(ship.checks && ship.checks.green)}   failing: ${JSON.stringify(failing)}\n\n` +
+      'BUG GATE — merge blocked: 80-ship.json records neither a green CI nor honestly pending checks.\n\n' +
+      `checks.green: ${JSON.stringify(ship.checks && ship.checks.green)}   failing: ${JSON.stringify(failing)}   pending: ${JSON.stringify(pending)}\n\n` +
+      'Allowed: "checks":{"green":true,"failing":[]}, or, while checks are still running ' +
+      '(never with --admin):\n' +
+      '  "checks":{"green":false,"failing":[],"pending":["Tests"]}\n\n' +
       'A red check is a defect — yours, regardless of which file it points at. Diagnose the ' +
       'mechanism, fix the root cause, re-run gsd-test on the new sha, push, and re-watch. A ' +
       'failure that does not reproduce is not a flake; it is a defect concealing itself.\n\n' +
