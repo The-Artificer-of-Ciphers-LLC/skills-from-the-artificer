@@ -3,7 +3,7 @@
 Arguments, files, states, scripts and gates of the commands in [`commands/`](../README.md). `ARTIFICER_DIR` is the checkout of this repository.
 
 - [Overview](#overview)
-- [/feature-builder](#feature-builder) · [/bug-fixer](#bug-fixer) · [/triage-review](#triage-review) · [/review-open-prs](#review-open-prs) · [/test](#test)
+- [/feature-builder](#feature-builder) · [/bug-fixer](#bug-fixer) · [/triage-review](#triage-review) · [/review-open-prs](#review-open-prs)
 - [Run files](#run-files) · [Entry states](#entry-states) · [Artifacts and gates](#artifacts-and-gates) · [Stop hook](#stop-hook)
 - [Scripts](#scripts) · [Requirements](#requirements) · [Source files](#source-files)
 
@@ -15,9 +15,8 @@ Arguments, files, states, scripts and gates of the commands in [`commands/`](../
 | `/bug-fixer` | all open `confirmed-bug` issues | every one is merged, or has a recorded state | yes, through the merge queue | yes |
 | `/triage-review` | all open `needs-triage` and `needs-reproduction` issues | every one has a recorded outcome | only its own PR that records denied requests | no |
 | `/review-open-prs` | all open PRs not written by the owner | every one has an outcome | PRs it approved, once CI is green | only before it pushes regenerated files |
-| `/test` | the current branch | the summary is printed | no | yes |
 
-The first four remove their own local files at the end.
+All of them remove their own local files at the end.
 
 ## /feature-builder
 
@@ -144,13 +143,6 @@ generated files, tests the result and pushes it to the author's branch.
 
 Each reviewed PR carries one *ledger* comment, tied to its head commit. Progress is kept in `~/.claude/state/review-open-prs/`; an unfinished run can be continued for 24 hours.
 
-## /test
-
-No arguments. Runs `gsd-test-both`, reads the JSON Lines results in `/tmp/`, and groups failures into: all platforms, Mac only, Linux only, Windows only, missing on one platform. Windows is skipped when `~/.config/gsd-test/windows-hosts` is
-empty.
-
-`gsd-test-both`, `gsd-test-local` and `gsd-test-windows` are not part of this repository. Without `gsd-test-both` on the `PATH`, the command cannot run. The other commands do not use them; they call `gsd-test`.
-
 ## Run files
 
 `<main>` is the main checkout of the target repository, `<worktree>` the linked worktree of one issue or part.
@@ -204,7 +196,7 @@ A feature entry can also have `after`: the parts that must be merged before it s
 
 - In feature and bug runs, the gate also checks the text of a PR for open questions and unticked acceptance boxes.
 - The two gates on edits look at the folder of the session. They do not act in a session that runs in the main checkout; the gates on push, PR and merge do.
-- `/review-open-prs` and `/test` have no artifact gate.
+- `/review-open-prs` has no artifact gate.
 - [`artifact-gates/`](../../artifact-gates/) is the configurable version for other projects. Its [`full-example.json`](../../artifact-gates/contracts/full-example.json) covers the same three workflows, without `70-docs.json` and without the
   form that records checks as pending.
 
@@ -252,9 +244,8 @@ Cleanup keeps work that is uncommitted or unpushed, worktrees that are locked or
 |---|---|
 | macOS with zsh, Node, `git`, `gh` (signed in), `jq` | all |
 | `gsd-test` and its test machines | `/feature-builder`, `/bug-fixer`; `/review-open-prs` for regenerated files |
-| `gsd-test-both` | `/test` |
 | A GitHub merge queue on the base branch | `/feature-builder`, `/bug-fixer`; `/review-open-prs` can do without, but then cannot merge a PR that is behind |
-| Memtrace (MCP server), or CodeGraph | all except `/test` |
+| Memtrace (MCP server), or CodeGraph | all |
 
 **Scripts in the target project.** `/feature-builder` and `/bug-fixer` call `gsd-verify-and-record.cjs` and `gsd-journal.sh` in `<main>/.claude/hooks/`. The first is in [`gsd-core-hooks/hooks/`](../../gsd-core-hooks/hooks/); the second is not in this repository.
 
@@ -280,7 +271,7 @@ Cleanup keeps work that is uncommitted or unpushed, worktrees that are locked or
 
 ## Source files
 
-Each command is a main file. The first four also have a folder of section files, which the session reads as it reaches each step.
+Each command is a main file and a folder of section files, which the session reads as it reaches each step.
 
 | Command | Main file | Sections |
 |---|---|---|
@@ -288,6 +279,5 @@ Each command is a main file. The first four also have a folder of section files,
 | `/bug-fixer` | [`bug-fixer.md`](../bug-fixer.md) | [`bug-fixer.d/`](../bug-fixer.d/); its `memtrace.md` builds on the one of `/triage-review` |
 | `/triage-review` | [`triage-review.md`](../triage-review.md) | [`triage-review.d/`](../triage-review.d/) |
 | `/review-open-prs` | [`review-open-prs.md`](../review-open-prs.md) | [`review-open-prs.d/`](../review-open-prs.d/) |
-| `/test` | [`test.md`](../test.md) | none |
 
 All agent briefs start from [`claude-guards/agent-contract.md`](../../claude-guards/agent-contract.md).
