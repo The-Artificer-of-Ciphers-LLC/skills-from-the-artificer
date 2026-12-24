@@ -1112,7 +1112,9 @@ Cleanup is one zsh script, not an inline `rm` (the old inline form died with
 `zsh: no matches found: …/archive-*`, aborted before deleting anything, and still printed a plausible
 listing). The script is zsh-native, uses `(N)` globs, and covers four things: this run's artifacts,
 dead worktree registrations, scratch worktrees under `/private/tmp` whose work is already pushed,
-and stale per-session scratch under `/private/tmp/claude-$UID/` (idle > 2 days, no live process inside).
+and session scratch under `/private/tmp/claude-$UID/`, decided by the owning session, not by age
+(ended sessions are cleared; running and unknown owners are kept, except closed-issue folders of a running
+session in this repository).
 It keeps anything uncommitted, unpushed or in use, and lists what it kept and why.
 
 ```zsh
