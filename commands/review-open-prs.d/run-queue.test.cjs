@@ -78,6 +78,14 @@ if (act.leave) {
   fs.writeFileSync(path.join(root, '-slug', sid, 'tasks', 'x.output'), 'x');
 }
 if (act.report) report = act.report;
+// What the transcript says about a refused call: the main one, or a subagent's when "sub" is set.
+for (const s of act.said || []) {
+  const dir = path.join(process.env.REVIEW_PROJECTS_DIR, '-slug');
+  const file = s.sub ? path.join(dir, sid, 'subagents', 'agent-x.jsonl') : path.join(dir, sid + '.jsonl');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const content = s.blocks ? [{ type: 'text', text: s.text }] : s.text;
+  fs.appendFileSync(file, 'not json: tool_result\\nnull\\n' + JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: s.id, is_error: true, content }] } }) + '\\n');
+}
 const result = (o) => { fs.writeFileSync(F, JSON.stringify(w)); process.stdout.write(JSON.stringify({ type: 'result', is_error: false, result: 'ok', session_id: sid, permission_denials: act.denied || [], ...o })); process.exit(0); };
 if (act.hang) { fs.writeFileSync(F, JSON.stringify(w)); setInterval(() => {}, 1000); return; }
 if (act.crash) { fs.writeFileSync(F, JSON.stringify(w)); process.stderr.write('boom'); process.exit(1); }
@@ -117,7 +125,7 @@ function setup(prs, base = GREEN) {
   const all = {};
   for (const [n, p] of Object.entries(prs)) all[n] = { number: Number(n), title: `PR ${n}`, author: 'someone', state: 'OPEN', sha: `sha${n}`, ...p };
   fs.writeFileSync(world, JSON.stringify({ base, prs: all }));
-  const env = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, WORLD: world, REVIEW_STATE_DIR: path.join(ROOT, `state${seq}`), ANTHROPIC_API_KEY: 'should-not-be-passed', REVIEW_SCRATCH_ROOT: fs.realpathSync(scratch) };
+  const env = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, WORLD: world, REVIEW_STATE_DIR: path.join(ROOT, `state${seq}`), ANTHROPIC_API_KEY: 'should-not-be-passed', REVIEW_SCRATCH_ROOT: fs.realpathSync(scratch), REVIEW_PROJECTS_DIR: path.join(ROOT, `projects${seq}`) };
   delete env.REVIEW_OPEN_PRS_CHILD;
   delete env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS;
   const t = {
@@ -316,6 +324,47 @@ function check(name, ok, detail) { n += 1; if (!ok) failed += 1; console.log(`${
   const t = setup({ 1: {} });
   execFileSync('git', ['-C', t.dir, 'remote', 'set-url', 'origin', 'https://github.com/someone/else.git']);
   check('refuses to run outside a gsd-core checkout', t.go('run').code === 2 && t.sessions().length === 0, '');
+}
+
+// 7b. A call a hook redirected is not a missing permission; the child's transcript tells the two apart.
+const call = (id, command) => ({ tool_name: 'Bash', tool_use_id: id, tool_input: { command } });
+const REDIRECT = 'PreToolUse:Bash hook error: zsh-guard. RUN THIS INSTEAD: cat x(N)';
+const CLASSIFIER = 'Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]. If you have other tasks, continue.';
+const VARIABLE = "A variable in this command can't be checked before it runs\nRewrite it.";
+const noteOf = (out, pr) => (out.match(new RegExp(`#${pr} PR ${pr} — [^\n]*`)) || [''])[0];
+{
+  const redirected = { outcome: 'blocked', denied: [call('a', 'cat *.md')], said: [{ id: 'a', text: REDIRECT }] };
+  const t = setup({ 1: { script: [redirected] }, 2: { script: [redirected] }, 3: { script: [{ outcome: 'changes-requested' }] } });
+  const r = t.go('run');
+  check('hook redirects are not noted and do not stop the queue', r.code === 0 && t.order() === '1,2,3' && !/denied:|missing permissions/.test(r.out), r.out);
+}
+{
+  const real = { outcome: 'blocked', denied: [call('a', 'node x.cjs')], said: [{ id: 'a', text: CLASSIFIER }] };
+  const t = setup({ 1: { script: [real] }, 2: { script: [real] }, 3: {} });
+  const r = t.go('run');
+  check('a real denial is noted with its reason and still stops the queue', r.code === 4 && t.order() === '1,2'
+    && r.out.includes('missing permissions (Bash: node x.cjs (auto mode: Undermining Oversight))'), r.out);
+}
+{
+  const denied = [call('a', 'cat *.md'), call('b', 'node x.cjs'), call('b', 'node x.cjs'), call('c', 'rm $F'), call('d', 'unsaid')];
+  const said = [{ id: 'a', text: REDIRECT, blocks: true }, { id: 'b', text: CLASSIFIER, blocks: true }, { id: 'c', text: VARIABLE }];
+  const t = setup({ 1: { script: [{ outcome: 'blocked', denied, said }] } });
+  const r = t.go('run');
+  check('a mix keeps only what was refused, once each, with a one-line reason; no message keeps the call',
+    noteOf(r.out, 1).endsWith("denied: Bash: node x.cjs (auto mode: Undermining Oversight); Bash: rm $F (A variable in this command can't be checked before it runs); Bash: unsaid"), r.out);
+}
+{
+  const denied = [call('a', 'cat *.md'), call('b', 'node x.cjs')];
+  const said = [{ id: 'a', text: REDIRECT, sub: true }, { id: 'b', text: CLASSIFIER, sub: true }];
+  const t = setup({ 1: { script: [{ outcome: 'blocked', denied, said }] } });
+  const r = t.go('run');
+  check('a subagent transcript is read too', noteOf(r.out, 1).endsWith('denied: Bash: node x.cjs (auto mode: Undermining Oversight)'), r.out);
+}
+{
+  const t = setup({ 1: { script: [{ outcome: 'blocked', denied: [call('a', 'cat *.md')] }] } });
+  t.env.REVIEW_PROJECTS_DIR = path.join(ROOT, 'no-such-projects');
+  const r = t.go('run');
+  check('a missing transcript keeps the denial', r.code === 0 && noteOf(r.out, 1).endsWith('denied: Bash: cat *.md'), r.out);
 }
 
 // 8. Time limits, pausing, dry run, new commits.

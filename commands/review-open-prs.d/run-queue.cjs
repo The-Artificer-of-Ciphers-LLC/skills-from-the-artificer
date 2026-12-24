@@ -321,16 +321,54 @@ function session(number, id) {
   });
 }
 
+const PROJECTS_DIR = process.env.REVIEW_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects');
+/** What the session's transcripts, its subagents' too, say came back from each refused call. Unreadable means unknown. */
+function refusals(id, ids) {
+  const said = new Map();
+  const list = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
+  const read = (file) => {
+    let body = '';
+    try { body = fs.readFileSync(file, 'utf8'); } catch { return; }
+    for (const line of body.split('\n')) {
+      if (!line.includes('tool_result')) continue;
+      try {
+        for (const b of JSON.parse(line).message.content) {
+          if (b.type !== 'tool_result' || !ids.has(b.tool_use_id)) continue;
+          said.set(b.tool_use_id, Array.isArray(b.content) ? b.content.map((c) => c.text || '').join('\n') : String(b.content));
+        }
+      } catch { /* half-written, or not a message */ }
+    }
+  };
+  // The project folder is named after the session's cwd: look in each for this session rather than guess the name.
+  for (const project of list(PROJECTS_DIR)) {
+    const base = path.join(PROJECTS_DIR, project, id);
+    read(`${base}.jsonl`);
+    for (const f of list(path.join(base, 'subagents'))) if (f.endsWith('.jsonl')) read(path.join(base, 'subagents', f));
+  }
+  return said;
+}
+/** Why a call was refused, short enough for the note. */
+function shortReason(message) {
+  const auto = message.match(/denied by the Claude Code auto mode classifier\. Reason: \[([^\]\n]+)\]/);
+  return (auto ? `auto mode: ${auto[1]}` : message.trim().split('\n')[0]).slice(0, 80);
+}
+
 /** { result } to record, or { stop: exit code, reason } when the next PR would fail the same way. */
-function judge(ran, number) {
+function judge(ran, number, id) {
   if (ran.startError) return { stop: 4, reason: `could not start claude: ${ran.startError}` };
   let json = null;
   try { json = JSON.parse(ran.out); } catch { /* crashed or killed */ }
   const text = json ? [...(json.earlier_results || []), json.result || ''].join('\n') : '';
   fs.writeFileSync(path.join(STATE_DIR, `pr-${number}.log`), `${text || ran.out}\n${ran.err}`);
-  const denied = [...new Set(((json && json.permission_denials) || []).map((d) => {
+  // permission_denials also lists calls a PreToolUse hook redirected. Those are not missing permissions.
+  const entries = (json && json.permission_denials) || [];
+  const said = entries.length ? refusals(id, new Set(entries.map((d) => d.tool_use_id))) : new Map();
+  const denied = [...new Set(entries.flatMap((d) => {
+    const message = said.get(d.tool_use_id) || '';
+    if (message.startsWith('PreToolUse:') && message.includes('hook error:')) return [];
     const cmd = d.tool_input && d.tool_input.command;
-    return cmd ? `${d.tool_name}: ${String(cmd).split('\n')[0].slice(0, 80)}` : d.tool_name;
+    const call = cmd ? `${d.tool_name}: ${String(cmd).split('\n')[0].slice(0, 80)}` : d.tool_name;
+    return [message.trim() ? `${call} (${shortReason(message)})` : call];
   }))];
   const result = parseResult(text, number);
   if (result) return { result, denied };
@@ -564,7 +602,7 @@ async function run(only, { minutes, fresh }) {
     const id = randomUUID();
     leftovers = watchLeftovers(st, current, id);
     const ran = await session(current.number, id);
-    const { result, stop, reason, denied = [] } = judge(ran, current.number);
+    const { result, stop, reason, denied = [] } = judge(ran, current.number, id);
     leftovers(result);
     leftovers = null;
     if (stop) {
