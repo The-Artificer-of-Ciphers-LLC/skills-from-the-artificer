@@ -1,6 +1,6 @@
 # How to install the workflow commands
 
-This makes `/feature-builder`, `/bug-fixer`, `/triage-review`, `/review-open-prs` and `/test` available in Claude Code. What each one needs to run is listed under [Requirements](reference.md#requirements).
+This makes `/feature-builder`, `/bug-fixer`, `/triage-review` and `/review-open-prs` available in Claude Code. What each one needs to run is listed under [Requirements](reference.md#requirements).
 
 The commands are written for one project. For any other repository, [adapt them](adapt-to-your-repo.md) before the first run.
 
@@ -45,7 +45,7 @@ The hooks hold a run to its steps. Read each script before you register it: it r
 
 ## 5. Check
 
-Start a new Claude Code session and type `/`. The five commands are in the list.
+Start a new Claude Code session and type `/`. The four commands are in the list.
 
 If they are missing, look for broken links:
 

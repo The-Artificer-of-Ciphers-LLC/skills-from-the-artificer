@@ -90,7 +90,7 @@ project's* suite. `claude-guards/` is cross-project policy.
 
 ## Commands
 
-[`commands/`](commands/) holds workflows as Claude Code **slash commands**: `/triage-review`, `/bug-fixer`, `/feature-builder`, `/review-open-prs` and `/test`.
+[`commands/`](commands/) holds workflows as Claude Code **slash commands**: `/triage-review`, `/bug-fixer`, `/feature-builder` and `/review-open-prs`.
 They take issues and pull requests from the tracker to the merge. They are written for one project's test runner, labels and hooks, so adapt them before you use them elsewhere.
 
 [Overview](commands/README.md) · [Install](commands/docs/install-the-commands.md) · [Run](commands/docs/run-the-commands.md) · [Adapt](commands/docs/adapt-to-your-repo.md) · [Reference](commands/docs/reference.md) · [Design](commands/docs/about-the-design.md)

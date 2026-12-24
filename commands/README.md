@@ -8,7 +8,6 @@ Workflows for Claude Code as **slash commands**: they triage issues, fix bugs, b
 | [`/bug-fixer`](docs/reference.md#bug-fixer) | Fixes every `confirmed-bug` issue: diagnosis, failing test, fix, two reviews | merged PRs |
 | [`/feature-builder`](docs/reference.md#feature-builder) | Builds one approved feature or epic from a plan you approve once | merged PRs, every promise checked |
 | [`/review-open-prs`](docs/reference.md#review-open-prs) | Reviews every open PR you did not write, each in a fresh session | a verdict on each PR; approved ones merged |
-| [`/test`](docs/reference.md#test) | Runs the test suite on Mac, Linux and Windows and compares the failures | a summary |
 
 ```text
 new issue ──▶ /triage-review ──┬─ confirmed-bug ─────▶ /bug-fixer ───────┐

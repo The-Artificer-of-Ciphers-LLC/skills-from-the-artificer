@@ -33,7 +33,7 @@ grep -rln 'gsd-test\|gsd-verify-and-record' commands --include='*.md' --exclude-
 
 Keep one property: **a pass belongs to one exact commit**. Your replacement must be able to show which commit passed.
 
-`/review-open-prs` uses the runner only in [`10-regenerate.md`](../review-open-prs.d/10-regenerate.md). If you have no generated files that conflict, remove that step. `/test` is only a wrapper around `gsd-test-both`; replace or delete it.
+`/review-open-prs` uses the runner only in [`10-regenerate.md`](../review-open-prs.d/10-regenerate.md). If you have no generated files that conflict, remove that step.
 
 ## 3. Point to your own rules
 
