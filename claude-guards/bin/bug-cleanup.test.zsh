@@ -16,7 +16,7 @@ trap cleanup EXIT INT TERM
 
 check() { # check <name> <command...>
   local name="$1"; shift
-  if "$@"; then print "PASS $name"; else print "FAIL $name"; fails+=1; fi
+  if "$@"; then print "PASS $label$name"; else print "FAIL $label$name"; fails+=1; fi
 }
 there() { [[ -e "$1" || -L "$1" ]]; }
 gone() { [[ ! -e "$1" && ! -L "$1" ]]; }
@@ -30,14 +30,17 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 unset CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID GIT_DIR GIT_WORK_TREE
 
-typeset F base home repo T sc out fakebin me
+typeset F base home repo T Q sc out fakebin me
+# the suite runs once as a bug run (feature="") and once as feature run $feature
+typeset feature="" label=""
 typeset -a entries
 typeset -i seq=0
 
 new_fixture() { # a repo (path with spaces) on main with origin/next, a live unrelated session, a fake gh
   F="$(mktemp -d)"; F="${F:A}"; tmps+=("$F")
   base="$F/scratch base"; home="$F/claude"; repo="$F/the repo"; fakebin="$F/bin"
-  T="$repo/.gsd/bug"
+  T="$repo/.gsd/bug"; Q="$T/queue.json"
+  [[ -z "$feature" ]] || { T="$repo/.gsd/phase"; Q="$T/run-$feature.json"; }
   mkdir -p "$base" "$home/sessions" "$fakebin" "$F/prs"
   git init -q --bare -b main "$F/remote.git"
   git init -q -b main "$repo"
@@ -47,7 +50,7 @@ new_fixture() { # a repo (path with spaces) on main with origin/next, a live unr
   git -C "$repo" push -q origin main main:next
   mkdir -p "$T"
   uuid; me=$REPLY; export CLAUDE_CODE_SESSION_ID=$me
-  sc="$base/-slug/$me/scratchpad/bug"; mkdir -p "$sc"; print data > "$sc/a file"
+  sc="$base/-slug/$me/scratchpad/${${feature:+feature-$feature}:-bug}"; mkdir -p "$sc"; print data > "$sc/a file"
   live_pid; register $REPLY 99999999-0000-4000-8000-999999999999
   entries=()
   # PR_DIR/<n> holds "STATE oid"; a missing file is a PR that does not exist
@@ -87,7 +90,7 @@ entry() { # entry <issue> <branch> <worktree> <state> <pr>   ("" = null)
 }
 queue() { # queue [session] [scratch]
   print -r -- "[${(j:,:)entries}]" | jq --arg s "${1-$me}" --arg c "${2-$sc}" \
-    '{session:$s,scratch:$c,base_branch:"next",issues:.}' > "$T/queue.json"
+    '{session:$s,scratch:$c,base_branch:"next",issues:.}' > "$Q"
 }
 # work <issue> [branch] -> a worktree on the branch with one commit, a lane and nothing else
 typeset wt tip br lane
@@ -99,9 +102,15 @@ work() {
   mkdir -p "$lane"; print x > "$lane/00-run.json"
 }
 merged() { work $1; pr $(( $1 + 1000 )) MERGED $tip; entry $1 "$br" "$wt" merged $(( $1 + 1000 )); }
-run() { out="$(cd "${RUN_CWD:-$F}" && PATH="$fakebin:$PATH" BUG_SCRATCH_BASE="$base" BUG_CLAUDE_HOME="$home" zsh "$script" --repo "$repo" "$@" 2>&1)"; rc=$?; }
+run() {
+  local -a f=(); [[ -z "$feature" ]] || f=(--feature $feature)
+  out="$(cd "${RUN_CWD:-$F}" && PATH="$fakebin:$PATH" BUG_SCRATCH_BASE="$base" BUG_CLAUDE_HOME="$home" zsh "$script" --repo "$repo" "${f[@]}" "$@" 2>&1)"; rc=$?
+}
+# HALT.md goes in a bug run; a feature run has no rule for it
+halted() { if [[ -z "$feature" ]]; then gone "$T/HALT.md"; else there "$T/HALT.md"; fi; }
 listing() { { find "$repo" "$base" -not -path '*/.git/*' -print | sort; git -C "$repo" for-each-ref --format='%(refname) %(objectname)'; git -C "$repo" worktree list --porcelain; } }
 
+central() {
 # ------------------------------------------------------------------- shipped run
 new_fixture
 merged 1; w1="$wt" l1="$lane" b1="$br"
@@ -116,8 +125,9 @@ work 3; w3="$wt" b3="$br"; pr 13 MERGED $tip; entry 3 "$br" "" merged 13
 work 4; w4="$wt" b4="$br"; git -C "$wt" reset -q --hard main; entry 4 "$br" "$wt" skipped ""
 # closed with an open PR, branch and worktree never there: lane only
 mkdir -p "$T/fix-5-x"; entry 5 fix/5-x "" closed 15; pr 15 OPEN 0
-print x > "$T/queue.json.bak"; print x > "$T/HALT.md"; print x > "$T/.stop-guard-count"; print x > "$T/final-report.md"
-rm "$T/queue.json.bak"
+if [[ -z "$feature" ]]; then
+  print x > "$T/HALT.md"; print x > "$T/.stop-guard-count"; print x > "$T/final-report.md"
+else print x > "$T/.stop-guard-count-$feature"; fi
 git -C "$repo" worktree add -q --detach "$sc/det wt" main
 git init -q "$sc/fixture clone"; git -C "$sc/fixture clone" commit -q --allow-empty -m c
 queue
@@ -150,7 +160,8 @@ check "last line done" last "CLEANUP: done"
 check "gh stdin is closed" [ "$(grep -c stdin-open $PR_DIR/calls)" = 0 ]
 before="$(listing)"
 run --apply
-check "second apply: nothing recorded" says "nothing recorded"
+if [[ -z "$feature" ]]; then check "second apply: nothing recorded" says "nothing recorded"
+else check "second apply: no run file" says "no run file: $Q"; fi
 check "second apply changes nothing" [ "$before" = "$(listing)" ]
 check "second apply: done" last "CLEANUP: done"
 
@@ -211,7 +222,7 @@ check "reason: not on origin/next" says "not on origin/next"
 check "unshipped entry keeps its probe" has_branch probe/1-a
 check "scratch kept, names the issues" says "kept: $sc \(entries kept: #1, #2, #3,"
 check "scratch is there" there "$sc/a file"
-check "run files kept" there "$T/queue.json"
+check "run files kept" there "$Q"
 check "deliberate keeps are not partial" last "CLEANUP: done"
 
 new_fixture
@@ -258,10 +269,10 @@ check "no registry, own session: cleaned" gone "$wt"
 
 new_fixture; merged 1
 for bad in '{"issues":[' '[]' '{"issues":[{"issue":"1"}]}' '{"issues":[{"issue":1,"pr":"5"}]}' ''; do
-  print -r -- "$bad" > "$T/queue.json"
+  print -r -- "$bad" > "$Q"
   run --apply --abandon
   check "malformed queue [$bad]: kept" there "$wt"
-  check "malformed queue [$bad]: reason" says "queue.json is unreadable or malformed"
+  check "malformed queue [$bad]: reason" says "${Q:t} is unreadable or malformed"
 done
 
 new_fixture; merged 1; queue
@@ -269,7 +280,7 @@ GH_FAIL=1 run --apply
 check "gh down: worktree kept" there "$wt"
 check "gh down: branch kept" has_branch "$br"
 check "gh down: lane kept" there "$lane"
-check "gh down: run files kept" there "$T/queue.json"
+check "gh down: run files kept" there "$Q"
 check "gh down: not partial" last "CLEANUP: done"
 
 # -------------------------------------------------------------- open questions
@@ -279,16 +290,17 @@ asked() { # asked <label> <state> <pr state or ""> <expect kept: 1|0>
   entry 7 "" "" $2 "${3:+61}"; queue; print x > "$T/HALT.md"
   run
   check "$1: dry run keeps HALT.md" there "$T/HALT.md"
-  check "$1: dry run would remove HALT.md" says "would remove  artifact: $T/HALT.md"
+  if [[ -z "$feature" ]]; then check "$1: dry run would remove HALT.md" says "would remove  artifact: $T/HALT.md"
+  else check "$1: HALT.md is not a run file" says "kept: $T/HALT.md \(not a run file\)"; fi
   run --apply
-  check "$1: HALT.md removed" gone "$T/HALT.md"
+  check "$1: HALT.md" halted
   if (( $4 )); then
     if [[ "$2" == parked ]]; then check "$1: reason" says "kept: #7 \(pull request still open or unknown\)"
     else check "$1: reason" says "kept: #7 \(question not answered\)"; fi
-    check "$1: queue.json kept" there "$T/queue.json"
+    check "$1: queue.json kept" there "$Q"
     check "$1: scratch kept, names it" says "kept: $sc \(entries kept: #7\)"
   else
-    check "$1: queue.json removed" gone "$T/queue.json"
+    check "$1: queue.json removed" gone "$Q"
     check "$1: scratch removed" gone "$sc"
   fi
 }
@@ -299,32 +311,17 @@ asked "parked, open PR" parked OPEN 1
 asked "parked, merged PR" parked MERGED 0
 asked "parked, closed PR" parked CLOSED 0
 new_fixture; pr 61 MERGED 0; entry 7 "" "" parked 61; queue; GH_FAIL=1 run --apply
-check "parked, PR unknown: queue.json kept" there "$T/queue.json"
+check "parked, PR unknown: queue.json kept" there "$Q"
 new_fixture; entry 7 "" "" queued ""; queue; print x > "$T/HALT.md"
 run --apply
-check "unfinished own run: HALT.md removed" gone "$T/HALT.md"
-check "unfinished own run: queue.json kept" there "$T/queue.json"
+check "unfinished own run: HALT.md" halted
+check "unfinished own run: queue.json kept" there "$Q"
 new_fixture; uuid; other=$REPLY; live_pid; register $REPLY $other; queue $other; print x > "$T/HALT.md"
 run --apply
 check "live other session: HALT.md kept" there "$T/HALT.md"
 queue 11111111-0000-4000-8000-000000000000
 run --apply
-check "ended session: HALT.md removed" gone "$T/HALT.md"
-
-# --------------------------------------------------------------------- batching
-new_fixture
-tip="$(git -C "$repo" rev-parse main)"
-for i in {1..51}; do git -C "$repo" branch fix/$i-x; pr $i MERGED $tip; entry $i fix/$i-x "" merged $i; done
-queue
-run --apply
-check "51 PRs: two calls" [ "$(<$PR_DIR/batches)" = $'batch 50\nbatch 1' ]
-check "51 PRs: first branch removed" no_branch fix/1-x
-check "51 PRs: last branch removed" no_branch fix/51-x
-
-new_fixture; merged 1; queue; jq '.repo="own/name"' "$T/queue.json" > "$F/q" && mv "$F/q" "$T/queue.json"
-run --apply
-check "queue repo is used" grep -q 'owner: "own", name: "name"' "$PR_DIR/calls"
-check "queue repo: no repo view" [ "$(grep -c 'repo view' $PR_DIR/calls)" = 0 ]
+check "ended session: HALT.md" halted
 
 # ------------------------------------------------------------------------ lanes
 new_fixture
@@ -335,7 +332,7 @@ run --apply
 check "symlinked lane: target intact" there "$F/target/keep"
 check "symlinked lane: link kept" there "$T/fix-1-x"
 check "symlinked lane: reason" says "not a real directory"
-check "slug ..: .gsd intact" there "$T/queue.json"
+check "slug ..: .gsd intact" there "$Q"
 check "slug ..: reason" says "not a usable lane name"
 
 new_fixture
@@ -356,7 +353,7 @@ check "older lane with a local branch: kept" there "$T/fix-9-x"
 check "older lanes counted" says "kept: 27 older lanes \(no shipped PR on record\)"
 check "older lanes: 20 names" [ "$(print -r -- "$out" | grep -c '^      ')" = 20 ]
 check "stray file kept and listed" says "kept: $T/stray file \(not a run file\)"
-check "run files removed" gone "$T/queue.json"
+check "run files removed" gone "$Q"
 check "T not empty: kept" there "$T"
 
 # ---------------------------------------------------------------------- scratch
@@ -368,14 +365,14 @@ for bad in branch dirty locked process openfile outside link; do
     locked) git -C "$repo" worktree add -q --detach "$sc/wt" main; git -C "$repo" worktree lock "$sc/wt" ;;
     process) (cd "$sc" && exec sleep 300 >/dev/null 2>&1 </dev/null) & pids+=($!); sleep 1 ;;
     openfile) sleep 300 < "$sc/a file" >/dev/null 2>&1 & pids+=($!); sleep 1 ;;
-    outside) s="$F/x/scratchpad/bug"; mkdir -p "$s"; print data > "$s/a file" ;;
+    outside) s="$F/x/scratchpad/${sc:t}"; mkdir -p "$s"; print data > "$s/a file" ;;
     link) mv "$sc" "$F/real"; ln -s "$F/real" "$sc" ;;
   esac
   queue $me "$s"
   run --apply
   check "scratch $bad: kept" there "$s/a file"
   check "scratch $bad: said" says "kept: $s \(*\)"
-  check "scratch $bad: run files kept" there "$T/queue.json"
+  check "scratch $bad: run files kept" there "$Q"
 done
 
 new_fixture; merged 1; queue "" ""
@@ -413,14 +410,104 @@ chmod 700 "$lane"
 check "failed removal: exit 0" [ $rc -eq 0 ]
 check "failed removal: partial" last "CLEANUP: partial"
 check "failed removal: listed" says "FAILED:*rm $lane"
-check "failed removal: run files kept" there "$T/queue.json"
+check "failed removal: run files kept" there "$Q"
+
+}
+central
+feature=7 label="feature: "; central
+feature="" label=""
+
+# --------------------------------------------------------------------- batching
+new_fixture
+tip="$(git -C "$repo" rev-parse main)"
+for i in {1..51}; do git -C "$repo" branch fix/$i-x; pr $i MERGED $tip; entry $i fix/$i-x "" merged $i; done
+queue
+run --apply
+check "51 PRs: two calls" [ "$(<$PR_DIR/batches)" = $'batch 50\nbatch 1' ]
+check "51 PRs: first branch removed" no_branch fix/1-x
+check "51 PRs: last branch removed" no_branch fix/51-x
+
+new_fixture; merged 1; queue; jq '.repo="own/name"' "$T/queue.json" > "$F/q" && mv "$F/q" "$T/queue.json"
+run --apply
+check "queue repo is used" grep -q 'owner: "own", name: "name"' "$PR_DIR/calls"
+check "queue repo: no repo view" [ "$(grep -c 'repo view' $PR_DIR/calls)" = 0 ]
+
+# ------------------------------------------------------------ feature run files
+feature=7 label="feature: "
+new_fixture
+merged 1; own="$lane"
+old() { mkdir -p "$T/$1"; print -r -- "{\"pr\":$2}" > "$T/$1/80-ship.json"; }
+old theirs 71; old free 71; pr 71 MERGED a
+print -r -- '{"session":"x","issues":[{"issue":3,"branch":"theirs"},{"issue":4,"branch":null}]}' > "$T/run-8.json"
+print x > "$T/.stop-guard-count-8"; print x > "$T/.stop-guard-count-7"; print x > "$T/HALT.md"
+queue
+run --apply
+check "own lane removed" gone "$own"
+check "unclaimed older lane removed" gone "$T/free"
+check "older lane of another run kept" there "$T/theirs"
+check "own run file removed" gone "$Q"
+check "own counter removed" gone "$T/.stop-guard-count-7"
+check "other run file kept" there "$T/run-8.json"
+check "other counter kept" there "$T/.stop-guard-count-8"
+check "other run files not reported" silent "run-8.json \(not a run file\)"
+check "other counter not reported" silent "stop-guard-count-8"
+check "HALT.md reported" says "kept: $T/HALT.md \(not a run file\)"
+check "HALT.md kept" there "$T/HALT.md"
+check "phase not empty: kept" there "$T"
+
+new_fixture; merged 2; queue
+print -r -- '{"issues":[{"issue":2,"branch":"fix/2-x"}]}' > "$T/run-8.json"
+run --apply
+check "own entry lane another run claims: kept" there "$lane"
+check "own entry lane another run claims: reason" says "run-8.json has an entry for it"
+check "own entry lane another run claims: worktree still removed" gone "$wt"
+check "own entry lane another run claims: run file kept" there "$Q"
+
+for bad in malformed dangling unreadable fifo; do
+  new_fixture; merged 1
+  old free 71; pr 71 MERGED a
+  case $bad in
+    malformed) print '{"issues":[' > "$T/run-9.json" ;;
+    dangling) ln -s "$F/nowhere" "$T/run-9.json" ;;
+    unreadable) print '{"issues":[]}' > "$T/run-9.json"; chmod 000 "$T/run-9.json" ;;
+    fifo) mkfifo "$T/run-9.json" ;;
+  esac
+  queue
+  run --apply
+  check "$bad other run: older lane kept" there "$T/free"
+  check "$bad other run: said once" [ "$(print -r -- "$out" | grep -c "kept: all older lanes (unreadable or malformed run file: $T/run-9.json)")" = 1 ]
+  check "$bad other run: own lane still removed" gone "$lane"
+done
+
+new_fixture; merged 1; old free 71; pr 71 MERGED a; queue; mv "$Q" "$T/run-8.json"
+before="$(listing)"
+run --apply --abandon
+check "no run file: said" says "no run file: $Q \(nothing removed\)"
+check "no run file: nothing removed" [ "$before" = "$(listing)" ]
+check "no run file: exit 0" [ $rc -eq 0 ]
+
+for s in bug feature-8; do
+  new_fixture; s="${sc:h}/$s"; mkdir -p "$s"; print data > "$s/a file"; queue $me "$s"
+  run --apply
+  check "scratch ${s:t}: not this run's folder, kept" there "$s/a file"
+done
+
+feature="" label="bug run: "
+new_fixture; merged 1; queue
+mkdir -p "$repo/.gsd/phase/free"; print '{"pr":71}' > "$repo/.gsd/phase/free/80-ship.json"; pr 71 MERGED a
+print x > "$repo/.gsd/phase/run-7.json"; print x > "$repo/.gsd/phase/HALT.md"
+before="$(find "$repo/.gsd/phase" | sort)"
+run --apply
+check ".gsd/phase untouched" [ "$before" = "$(find "$repo/.gsd/phase" | sort)" ]
+check ".gsd/phase not mentioned" silent ".gsd/phase"
+label=""
 
 new_fixture; rmdir "$T" "$repo/.gsd"
 run
 check "no .gsd/bug: said" says "nothing recorded"
 check "no .gsd/bug: last line" last "CLEANUP: dry run"
-for args in --bogus --issue "--issue x" --repo; do
-  out="$(zsh "$script" ${=args} 2>&1)"; rc=$?
+for args in --bogus --issue "--issue x" --repo --feature "--feature x" "--feature 0" "--feature -1"; do
+  out="$(zsh "$script" --repo "$repo" ${=args} 2>&1)"; rc=$?
   check "bad usage ($args): exit 2" [ $rc -eq 2 ]
 done
 mkdir "$F/alone"; cp "$script" "$F/alone/"

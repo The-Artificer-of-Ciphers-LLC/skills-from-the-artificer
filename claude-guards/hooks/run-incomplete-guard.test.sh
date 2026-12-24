@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behavioral suite for run-incomplete-guard.cjs, bug lane: queue in the cwd and in the main checkout.
+# Behavioral suite for run-incomplete-guard.cjs: the bug queue (cwd and main checkout) and feature run files.
 #   bash claude-guards/hooks/run-incomplete-guard.test.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR
@@ -57,5 +57,64 @@ reset; queue "$B" '"mine"' merged; mkdir -p "$W/.gsd/bug/fix-1-x"; echo '{}' > "
 stop "$W" other; blocked "per-branch block needs no session" 'Missing artifact: 10-diagnosis.md'
 
 reset; mkdir -p "$D/plain"; stop "$D/plain"; allowed "not a git repo"
+
+# ---- feature lane, run files. A fake ps (the processes in $D/ps) and gh come first in PATH.
+BIN=$D/bin; mkdir -p "$BIN"
+cat > "$BIN/ps" <<EOF
+#!/bin/sh
+[ -f "$D/ps-fails" ] && exit 1
+[ "\$*" = "-axo command=" ] || exit 1
+cat "$D/ps"
+EOF
+printf '#!/bin/sh\necho %s\n' "'{\"state\":\"OPEN\"}'" > "$BIN/gh"
+chmod +x "$BIN/ps" "$BIN/gh"
+export PATH=$BIN:$PATH
+git -C "$R" remote add origin https://github.com/o/r.git
+P=$R/.gsd/phase; L=$W/.gsd/phase/fix-1-x
+freset() { reset; rm -rf "$P" "$B"; rm -f "$D/ps-fails"; : > "$D/ps"; mkdir -p "$P" "$B"; }
+run() { # N session state...
+  local n=$1 s=$2 items="" i=0; shift 2
+  for st in "$@"; do i=$((i+1)); items="$items${items:+,}{\"issue\":$n$i,\"state\":\"$st\"}"; done
+  printf '{"session":"%s","issues":[%s]}\n' "$s" "$items" > "$P/run-$n.json"
+}
+arm() { mkdir -p "$L"; echo '{}' > "$L/00-run.json"; }
+
+for st in queued in_progress parked; do
+  freset; run 49 mine merged "$st"; stop "$W"; blocked "run file, $st entry" "#492 ($st)"
+done
+printf '%s' "$OUT" | grep -qF "node $(dirname "$PWD")/bin/bug-watch.cjs wait --feature 49 [logs]" && ! printf '%s' "$OUT" | grep -q HALT \
+  && pass "message names the waiter, not HALT.md" || fail "message" "$OUT"
+[ -f "$P/.stop-guard-count-49" ] && [ ! -e "$W/.gsd" ] && pass "counter is beside the run file" || fail "run counter" "not in $P"
+stop "$R"; blocked "run file, cwd is the main checkout" "#492"
+freset; run 49 mine needs-decision merged skipped closed; stop "$W"; allowed "no open entry"
+freset; run 49 mine queued; echo "node /x/bug-watch.cjs wait --feature 49 /tmp/a.log" > "$D/ps"; stop "$W"; allowed "live waiter"
+freset; run 49 mine queued; echo "node /x/bug-watch.cjs wait --feature=49" > "$D/ps"; stop "$W"; allowed "live waiter, = form"
+for cmd in "node /x/bug-watch.cjs wait --feature 4908" "node /x/bug-watch.cjs wait --feature 4" "node /x/bug-watch.cjs status --feature 49" \
+  "node /x/other.cjs wait --feature 49" "node /x/bug-watch.cjs waiting --feature 49"; do
+  freset; run 49 mine queued; echo "$cmd" > "$D/ps"; stop "$W"; blocked "no waiter: ${cmd#node /x/}" "#491"
+done
+freset; run 49 mine queued; touch "$D/ps-fails"; stop "$W"; allowed "ps fails"
+freset; run 49 mine queued; yes "some other process line" | head -100000 > "$D/ps"; stop "$W"; blocked "ps output over 1 MB" "#491"
+freset; printf '{"issues":[{"issue":1,"state":"queued"}]}' > "$P/run-49.json"; arm; stop "$W" ""; blocked "no session anywhere: as before" "Missing artifact: 40-design.md"
+
+freset; run 49 mine queued; arm; touch "$L/HALT.md"; stop "$W"; blocked "HALT.md does not silence a run file" "#491"
+freset; run 49 mine merged; arm; stop "$W"; allowed "run file replaces the missing-artifact check"
+freset; run 49 other queued; arm; stop "$W"; blocked "another session's run file: as before" "Missing artifact: 40-design.md"
+freset; run 49 mine queued; arm; stop "$W" ""; blocked "no session_id: as before" "Missing artifact: 40-design.md"
+freset; printf 'not json' > "$P/run-49.json"; arm; stop "$W"; blocked "unreadable run file: as before" "Missing artifact: 40-design.md"
+freset; run 49 mine merged; arm; echo '{"blocking_issues":[7]}' > "$L/70-docs.json"; stop "$W"; blocked "blocking_issues still checked" "#7"
+freset; run 49 mine parked; echo 'node bug-watch.cjs wait --feature 49' > "$D/ps"; arm; echo '{"blocking_issues":[7]}' > "$L/70-docs.json"
+stop "$W"; blocked "blocking_issues checked with a live waiter" "#7"
+
+freset; run 49 mine queued; run 50 mine queued; echo 'node bug-watch.cjs wait --feature 49' > "$D/ps"; stop "$W"; blocked "second run of the session, no waiter" "#501"
+freset; run 49 mine queued; queue "$B" '"mine"' queued; echo 'node bug-watch.cjs wait --feature 49' > "$D/ps"; stop "$W"; blocked "bug lane still runs" "bug sweep"
+
+freset; run 49 mine queued
+stop "$W"; blocked "run: first stop" "#491"; stop "$W"; blocked "run: second stop" "#491"; stop "$W"; allowed "run: third stop in a row"
+run 49 mine parked; stop "$W"; blocked "run: a changed state blocks again" "#491"
+stop "$W"; stop "$W"; echo 'node bug-watch.cjs wait --feature 49' > "$D/ps"; stop "$W"; : > "$D/ps"
+stop "$W"; blocked "run: a live waiter resets the streak" "#491"
+freset; run 49 mine queued; printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"AskUserQuestion"}]}}' > "$D/t.jsonl"
+OUT=$(printf '{"cwd":"%s","session_id":"mine","transcript_path":"%s"}' "$W" "$D/t.jsonl" | node "$HOOK"); allowed "run: AskUserQuestion"
 
 echo "$N checks, $F failed"; [ "$F" -eq 0 ]

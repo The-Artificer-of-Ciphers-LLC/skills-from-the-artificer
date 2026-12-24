@@ -1,7 +1,7 @@
 #!/bin/zsh
-# bug-cleanup.zsh — cleanup for one /bug-fixer run (macOS, zsh).
+# bug-cleanup.zsh — cleanup for one /bug-fixer or /feature-builder run (macOS, zsh).
 #
-#   bug-cleanup.zsh [--apply] [--abandon] [--issue N] [--repo PATH]
+#   bug-cleanup.zsh [--feature N] [--apply] [--abandon] [--issue M] [--repo PATH]
 #
 # Default is a DRY RUN. Exit 0 also on partial failure, 2 on bad usage. The last
 # line is CLEANUP: done | partial | dry run; partial means a removal was tried and
@@ -18,6 +18,12 @@
 # an open question: it counts as kept (so queue.json and scratch stay). HALT.md
 # goes whenever the run is this session's or an ended one, even if the run is kept.
 #
+# --feature N is the /feature-builder run .gsd/phase/run-N.json, with lanes in
+# .gsd/phase and the scratch folder feature-N. Same keep rules, except: no HALT.md
+# rule, only run-N.json and .stop-guard-count-N are removed, a lane of an entry of
+# any other run-*.json is never touched (one unreadable one keeps all older
+# lanes), and .gsd/phase goes only when empty.
+#
 # Test hooks: BUG_SCRATCH_BASE, BUG_CLAUDE_HOME (default ~/.claude).
 
 emulate -L zsh
@@ -25,7 +31,7 @@ setopt null_glob pipe_fail no_unset
 exec </dev/null # no git or gh child ever waits for input
 
 typeset -i apply=0 abandon=0 freed=0
-typeset repo="" only=""
+typeset repo="" only="" feature=""
 while (( $# )); do
   case "$1" in
     --apply) apply=1 ;;
@@ -33,6 +39,9 @@ while (( $# )); do
     --issue)
       [[ "${2:-}" == <1-> ]] || { print -u2 "--issue needs a number"; exit 2; }
       only="$2"; shift ;;
+    --feature)
+      [[ "${2:-}" == <1-> ]] || { print -u2 "--feature needs a number"; exit 2; }
+      feature="$2"; shift ;;
     --repo)
       [[ -n "${2:-}" ]] || { print -u2 "--repo needs a path"; exit 2; }
       repo="$2"; shift ;;
@@ -54,7 +63,14 @@ command -v jq >/dev/null 2>&1 || { print -u2 "bug-cleanup: jq not found"; exit 2
 typeset cwd_wt="$(git rev-parse --show-toplevel 2>/dev/null)"
 [[ -n "$cwd_wt" ]] && cwd_wt="${cwd_wt:A}"
 repo="${main:A}"
-typeset T="$repo/.gsd/bug" Q="$repo/.gsd/bug/queue.json"
+typeset T="$repo/.gsd/bug" scratch_name=bug
+typeset Q="$T/queue.json"
+typeset -a run_files=(queue.json HALT.md .stop-guard-count final-report.md)
+if [[ -n "$feature" ]]; then
+  T="$repo/.gsd/phase" scratch_name="feature-$feature"
+  Q="$T/run-$feature.json"
+  run_files=("${Q:t}" ".stop-guard-count-$feature")
+fi
 typeset verb="would remove"; (( apply )) && verb="removed"
 typeset -a failures
 
@@ -70,20 +86,23 @@ finish() {
 keep_run() { print -r -- "  kept: $T ($1)"; finish; }
 
 print -r -- "bug-cleanup [$( (( apply )) && print APPLY || print DRY-RUN )] repo=$repo"
+[[ -z "$feature" || -e "$Q" || -L "$Q" ]] || { print -r -- "no run file: $Q (nothing removed)"; finish; }
 [[ -e "$T" || -L "$T" ]] || { print "nothing recorded"; finish; }
-[[ -d "$T" && ! -L "$T" && "${T:A}" == "$T" ]] || keep_run ".gsd/bug is not a real directory"
+[[ -d "$T" && ! -L "$T" && "${T:A}" == "$T" ]] || keep_run "${T#$repo/} is not a real directory"
 
 # =============================================================== read everything
 typeset session="" scratch="" base_branch="" nwo=""
 typeset -a e_issue e_branch e_wt e_state e_pr rows row
-if [[ -e "$Q" || -L "$Q" ]]; then
-  jq -es 'length == 1 and (.[0] | type == "object"
+valid_run() { # valid_run <file>  -> 0 when it has the shape of a run file
+  [[ -f "$1" ]] && jq -es 'length == 1 and (.[0] | type == "object"
       and all(.session, .scratch, .base_branch, .repo; . == null or (type == "string" and (test("[\n\u001f]") | not)))
       and (.issues | type == "array" and all(.[]; type == "object"
         and (.issue | type == "number" and . > 0 and floor == .)
         and all(.branch, .worktree, .state; . == null or (type == "string" and (test("[\n\u001f]") | not)))
-        and (.pr == null or (.pr | type == "number" and . > 0 and floor == .)))))' "$Q" >/dev/null 2>&1 \
-    || keep_run "queue.json is unreadable or malformed"
+        and (.pr == null or (.pr | type == "number" and . > 0 and floor == .)))))' "$1" >/dev/null 2>&1
+}
+if [[ -e "$Q" || -L "$Q" ]]; then
+  valid_run "$Q" || keep_run "${Q:t} is unreadable or malformed"
   session="$(json_string "$Q" '.session')"
   scratch="$(json_string "$Q" '.scratch')"
   base_branch="$(json_string "$Q" '.base_branch')"
@@ -104,7 +123,7 @@ fi
 
 typeset -A planned
 # HALT.md silences the run-incomplete guard, so it never outlives a cleanup
-if [[ -z "$only" && -e "$Q" ]] && [[ -f "$T/HALT.md" || -L "$T/HALT.md" ]]; then
+if [[ -z "$feature$only" && -e "$Q" ]] && [[ -f "$T/HALT.md" || -L "$T/HALT.md" ]]; then
   remove_path "$T/HALT.md" artifact && planned[$T/HALT.md]=1
 fi
 
@@ -139,11 +158,25 @@ for (( i = 1; i <= n; i++ )); do
   [[ -n "${e_wt[i]}" ]] && e_wt[i]="${e_wt[i]:A}"
 done
 
+# lanes that another feature run owns: that run may be live
+typeset -A foreign
+typeset other_bad="" f
+if [[ -n "$feature" ]]; then
+  for f in "$T"/run-*.json(ND); do
+    [[ "$f" == "$Q" ]] && continue
+    if ! valid_run "$f"; then other_bad="$f"; continue; fi
+    for br in ${(f)"$(jq -r '.issues[].branch | strings' "$f")"}; do
+      slug_of "$br"; foreign[$REPLY]="${f:t}"
+    done
+  done
+fi
+
 # lanes of earlier runs, and the PR each one shipped
 typeset -a old_lanes
 typeset -A old_pr
 typeset d pr
-if [[ -z "$only" ]]; then
+if [[ -z "$only" && -z "$other_bad" ]]; then
+  for br in "${(@k)foreign}"; do [[ "$br" != (.|..) ]] && run_hold+=("$T/$br"); done
   for (( i = 1; i <= n; i++ )); do
     [[ -n "${e_slug[i]}" && "${e_slug[i]}" != (.|..) ]] && run_hold+=("$T/${e_slug[i]}")
   done
@@ -309,6 +342,7 @@ for i in "${sel[@]}"; do
   if (( has_lane )); then
     if [[ "$slug" == (.|..) ]]; then why="not a usable lane name"
     elif [[ -L "$lane" || ! -d "$lane" ]]; then why="lane is not a real directory"
+    elif [[ -n "${foreign[$slug]:-}" ]]; then why="${foreign[$slug]} has an entry for it"
     elif (( wt_left || br_left )); then why="its branch or worktree is kept"
     elif [[ -n "$ship" && "${e_state[i]}" != (skipped|closed) ]]; then why="$ship"
     else why=""; remove_path "$lane" lane && planned[$lane]=1 || kept=1
@@ -332,7 +366,7 @@ typeset sc_why=""
 remove_scratch() { # sets sc_why when the run scratch folder must stay
   local sc w on
   [[ -n "$scratch" ]] && [[ -e "$scratch" || -L "$scratch" ]] || return 0
-  if ! run_scratch "$scratch" bug || [[ ! -d "$REPLY" ]]; then sc_why="not a run scratch folder under $base"; return; fi
+  if ! run_scratch "$scratch" "$scratch_name" || [[ ! -d "$REPLY" ]]; then sc_why="not a run scratch folder under $base"; return; fi
   sc="$REPLY"
   if (( ${#kept_issues} )); then sc_why="entries kept: ${(j:, :)kept_issues}"; return; fi
   if [[ "$repo/" == "$sc"/* ]]; then sc_why="holds the repository"; return; fi
@@ -379,14 +413,13 @@ for d in "${old_lanes[@]}"; do
     remove_path "$d" lane && planned[$d]=1
   else unshipped+=("${d:t}"); fi
 done
+[[ -n "$other_bad" ]] && print -r -- "  kept: all older lanes (unreadable or malformed run file: $other_bad)"
 if (( ${#unshipped} )); then
   print "  kept: ${#unshipped} older lanes (no shipped PR on record)"
   for d in "${(@)unshipped[1,20]}"; do print -r -- "      $d"; done
 fi
 
 # ================================================================= run files
-typeset -a run_files=(queue.json HALT.md .stop-guard-count final-report.md)
-typeset f
 # without a queue there is no record that the run files belong to a finished run
 if [[ -e "$Q" ]] && (( ! ${#kept_issues} )) && [[ -z "$sc_why" ]]; then
   for f in "${run_files[@]}"; do
@@ -399,6 +432,7 @@ for f in "$T"/*(ND); do
   [[ -n "${planned[$f]:-}" ]] && continue
   left+=1
   [[ -d "$f" && ! -L "$f" ]] && continue # lanes are reported above
+  [[ -n "$feature" && "${f:t}" == (run-*.json|.stop-guard-count-*) ]] && (( ! ${run_files[(Ie)${f:t}]} )) && continue
   (( ${run_files[(Ie)${f:t}]} )) || print -r -- "  kept: $f (not a run file)"
 done
 if (( ! left )); then

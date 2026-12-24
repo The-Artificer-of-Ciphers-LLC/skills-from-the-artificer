@@ -35,6 +35,7 @@ A run takes long, and these are known to fail it. Do them all first, in one comm
 - `npm run build:lib`, then `npm run lint:ci`. **Check the exit code**, not the text. (`lint` is a different, smaller set.) With odd results, delete `node_modules/.cache/eslint` first.
 - Shipped text, a workflow or an agent file changed → `node scripts/benchmark-compact-content.cjs --write`, the size baseline, and the `Emitted-Drift-Ack-Growth` trailer the lint asks for.
 - A new test file → the tier lists for platform and macOS.
+- `GITHUB_BASE_REF=next node scripts/changeset/lint.cjs`. Without the variable it passes without looking at your branch. Its only complaint may be `pr: 0`.
 - `npm run regen:derived` when a lint names a generated file.
 - New shipped files, hooks or platform code → the `ci-preflight` skill.
 - `git diff --stat origin/next...HEAD` shows only your files, and `git status` is clean. **The run tests commits, not the working tree.**
@@ -53,6 +54,7 @@ Read the `gsd-test-verify` skill once per run of this command. Two points here a
 3. Give the log to `bug-watch.cjs wait` and work on something else.
 
 - **Two machines, two runs.** A worktree can have one run per machine, so the RED commit can run on one while the fixed commit runs on the other. Keep both machines busy; a run for another issue goes to whichever is free.
+  Free means that none of your runs is on it. Load average says nothing: it counts tasks that wait for the disk, and it led to the slower machine twice.
 - **RED must fail for the right reason**: row 1 fails, with the assertion you wrote, and nothing else does. Put the sha in the matrix. If it passes, the test does not show the bug.
 - **The review can run at the same time** as the GREEN run when a machine is free (`04-review.md`). When it changes code, end the old run at once: `gsd-test-verify`, step 7. Only a run you started, by exact pid.
   Then stop the waiter that watches its log and start one without it. `LOG … quiet for 60 minutes` means: look whether that run is still alive.

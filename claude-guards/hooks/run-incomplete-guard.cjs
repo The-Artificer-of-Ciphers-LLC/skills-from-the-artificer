@@ -4,8 +4,15 @@
 /**
  * Stop hook: blocks ending the turn while a GSD run is armed but unfinished.
  *
- * Lanes checked (existence-only, in the current cwd's repo):
- *   - feature-builder: .gsd/phase/<branch-slug>/00-run.json exists, 70-docs.json does not.
+ * Lanes checked (in the current cwd's repo):
+ *   - feature-builder, run file: <main checkout>/.gsd/phase/run-<N>.json whose top-level
+ *     `session` equals the hook input's `session_id` (the main checkout is dirname of the git
+ *     common dir). It blocks while an entry is queued/in_progress/parked and no waiter
+ *     (`bug-watch.cjs wait --feature <N>` in `ps`) is alive; `ps` failing allows. Such a
+ *     session skips the artifact check below. No HALT.md; the repeat counter is
+ *     .stop-guard-count-<N> beside the run file, and a live waiter resets it.
+ *   - feature-builder, artifacts (a session with no run file):
+ *     .gsd/phase/<branch-slug>/00-run.json exists, 70-docs.json does not.
  *     Next missing artifact is reported in order: 40-design.md -> 50-test-matrix.md
  *     -> 60-review.json -> 70-docs.json.
  *   - triage:          .gsd/triage/00-run.json exists, 90-summary.md does not.
@@ -84,8 +91,7 @@ function slugify(branch) {
   return branch.replace(/[^A-Za-z0-9._-]/g, '-');
 }
 
-function readGuardState(dir) {
-  const counterFile = path.join(dir, '.stop-guard-count');
+function readGuardState(counterFile) {
   try {
     if (!fs.existsSync(counterFile)) return { fingerprint: '', count: 0 };
     const parsed = JSON.parse(fs.readFileSync(counterFile, 'utf8'));
@@ -98,8 +104,7 @@ function readGuardState(dir) {
   }
 }
 
-function writeGuardState(dir, fingerprint, count) {
-  const counterFile = path.join(dir, '.stop-guard-count');
+function writeGuardState(counterFile, fingerprint, count) {
   try {
     fs.writeFileSync(counterFile, JSON.stringify({ fingerprint, count }));
   } catch (_e) {
@@ -208,8 +213,100 @@ function checkBlockingIssuesStillOpen(cwd, dir) {
   };
 }
 
+const OPEN_STATES = new Set(['queued', 'in_progress', 'parked']);
+
+// The main checkout's .gsd folder: under the parent of the git common dir, so a linked
+// worktree finds the files its run keeps there. Null when cwd is not in a git repo.
+function mainCheckoutGsd(cwd) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const commonDir = out.trim();
+    return commonDir ? path.join(path.dirname(commonDir), '.gsd') : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+// The feature run files this session owns: [{ feature, dir, issues }].
+function ownFeatureRuns(cwd, sessionId) {
+  if (typeof sessionId !== 'string' || !sessionId) return [];
+  const gsd = mainCheckoutGsd(cwd);
+  if (!gsd) return [];
+  const dir = path.join(gsd, 'phase');
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch (_e) {
+    return [];
+  }
+  const runs = [];
+  for (const name of names) {
+    const match = name.match(/^run-([1-9]\d*)\.json$/);
+    if (!match) continue;
+    try {
+      const run = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (run.session === sessionId && Array.isArray(run.issues)) {
+        runs.push({ feature: match[1], dir, issues: run.issues.filter(Boolean) });
+      }
+    } catch (_e) {
+      // unreadable/malformed: not a match
+    }
+  }
+  return runs;
+}
+
+// Whether `bug-watch.cjs wait --feature <N>` is running. Unknown (ps failed) counts as yes.
+function waiterAlive(commands, feature) {
+  if (commands === null) return true;
+  const forRun = new RegExp(`(^|\\s)--feature(=|\\s+)${feature}(\\s|$)`);
+  return commands.some(
+    (c) => c.includes('bug-watch.cjs') && /(^|\s)wait(\s|$)/.test(c) && forRun.test(c),
+  );
+}
+
+function processCommands() {
+  try {
+    return execFileSync('ps', ['-axo', 'command='], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    }).split('\n');
+  } catch (_e) {
+    return null;
+  }
+}
+
+// The first run that has open entries and nobody waiting for them, or null.
+function checkFeatureRuns(runs) {
+  let commands;
+  for (const { feature, dir, issues } of runs) {
+    const open = issues.filter((e) => OPEN_STATES.has(e.state));
+    if (!open.length) continue;
+    if (commands === undefined) commands = processCommands();
+    const counter = path.join(dir, `.stop-guard-count-${feature}`);
+    if (waiterAlive(commands, feature)) {
+      fs.rmSync(counter, { force: true }); // an allowed stop ends the "in a row" streak
+      continue;
+    }
+    return {
+      lane: 'feature-run',
+      dir,
+      counter,
+      feature,
+      missing: open.map((e) => `#${e.issue} (${e.state})`).join(', '),
+      fingerprint: issues.map((e) => `${e.issue}:${e.state}`).join(','),
+    };
+  }
+  return null;
+}
+
 // Returns a candidate block descriptor, or null if this lane should not block.
-function checkFeatureLane(cwd) {
+// `hasRunFile`: the run file decides, so only the blocking_issues check is left.
+function checkFeatureLane(cwd, hasRunFile) {
   try {
     const branch = getBranch(cwd);
     if (!branch) return null;
@@ -226,6 +323,7 @@ function checkFeatureLane(cwd) {
       // Existence check says finished; the content check gets the final say.
       return checkBlockingIssuesStillOpen(cwd, dir);
     }
+    if (hasRunFile) return null;
 
     let missing = null;
     const present = [];
@@ -273,22 +371,6 @@ function checkTriageLane(cwd) {
 
 const BUG_ORDER = ['10-diagnosis.md', '50-test-matrix.md', '60-review.json', '80-ship.json'];
 
-// The main checkout's bug directory: the parent of the git common dir, so a linked
-// worktree finds the queue its run keeps there. Null when cwd is not in a git repo.
-function mainCheckoutBugRoot(cwd) {
-  try {
-    const out = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    const commonDir = out.trim();
-    return commonDir ? path.join(path.dirname(commonDir), '.gsd', 'bug') : null;
-  } catch (_e) {
-    return null;
-  }
-}
-
 function checkBugLane(cwd, sessionId) {
   try {
     const bugRoot = path.join(cwd, '.gsd', 'bug');
@@ -322,7 +404,8 @@ function checkBugLane(cwd, sessionId) {
     let queueFile = path.join(queueRoot, 'queue.json');
     const fromMainCheckout = !fs.existsSync(queueFile);
     if (fromMainCheckout) {
-      queueRoot = mainCheckoutBugRoot(cwd);
+      const gsd = mainCheckoutGsd(cwd);
+      queueRoot = gsd && path.join(gsd, 'bug');
       if (!queueRoot || fs.existsSync(path.join(queueRoot, 'HALT.md'))) return null;
       queueFile = path.join(queueRoot, 'queue.json');
       if (!fs.existsSync(queueFile)) return null;
@@ -392,6 +475,16 @@ function lastAssistantAskedQuestion(transcriptPath) {
 }
 
 function buildReason(candidate) {
+  if (candidate.lane === 'feature-run') {
+    const watch = path.join(__dirname, '..', 'bin', 'bug-watch.cjs');
+    return (
+      `GSD feature run ${candidate.feature} is unfinished. Open entries: ${candidate.missing}. ` +
+      `Do the next thing the loop in /feature-builder names. If everything waits on a test run, ` +
+      `a check or the merge queue, start the waiter: node ${watch} wait --feature ` +
+      `${candidate.feature} [logs] with run_in_background, then end the turn. If only a running ` +
+      `agent has to finish, end the turn again.`
+    );
+  }
   const haltPath = path.join(candidate.dir, 'HALT.md');
   if (candidate.lane === 'bug-fixer') {
     return (
@@ -444,8 +537,9 @@ function main() {
   const input = readStdinJson();
   const cwd = (input && input.cwd) || process.cwd();
 
-  const candidate = checkFeatureLane(cwd) || checkTriageLane(cwd) ||
-    checkBugLane(cwd, input && input.session_id);
+  const runs = ownFeatureRuns(cwd, input && input.session_id);
+  const candidate = checkFeatureRuns(runs) || checkFeatureLane(cwd, runs.length > 0) ||
+    checkTriageLane(cwd) || checkBugLane(cwd, input && input.session_id);
   if (!candidate) {
     process.exit(0); // nothing armed/unfinished -> allow
   }
@@ -454,7 +548,8 @@ function main() {
     process.exit(0); // escape valve 2
   }
 
-  const state = readGuardState(candidate.dir);
+  const counter = candidate.counter || path.join(candidate.dir, '.stop-guard-count');
+  const state = readGuardState(counter);
   const fingerprintChanged = state.fingerprint !== candidate.fingerprint;
   const count = fingerprintChanged ? 0 : state.count;
 
@@ -462,7 +557,7 @@ function main() {
     process.exit(0); // escape valve 3: past the repeat-block limit -> allow
   }
 
-  writeGuardState(candidate.dir, candidate.fingerprint, count + 1);
+  writeGuardState(counter, candidate.fingerprint, count + 1);
 
   process.stdout.write(JSON.stringify({ decision: 'block', reason: buildReason(candidate) }));
   process.exit(0);

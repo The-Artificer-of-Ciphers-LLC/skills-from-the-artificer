@@ -496,6 +496,66 @@ test('why: says plainly when there is no event, no run, no failed run, or no PR'
   assert.strictEqual(r.stdout, 'CANNOT READ GITHUB: fake gh: HTTP 502\n');
 });
 
+// ---- feature runs
+const runFile = (d, n, content) => {
+  fs.mkdirSync(path.join(d, '.gsd', 'phase'), { recursive: true });
+  fs.writeFileSync(path.join(d, '.gsd', 'phase', `run-${n}.json`), typeof content === 'string' ? content : JSON.stringify(content));
+};
+const entry = (issue, state, after) => ({ issue, state, pr: null, ...(after === undefined ? {} : { after }) });
+
+test('feature: status reads run-N.json, not the bug queue, and says READY or WAITS', async () => {
+  const d = fixture(q([parked(1, 99)]), { graphql: [{ 10: pr(queued) }] });
+  runFile(d, 49, q([parked(2, 10), entry(3, 'merged'), entry(4, 'queued'), entry(5, 'queued', []), entry(6, 'queued', [3]),
+    entry(7, 'queued', [3, 2, 8]), entry(9, 'queued', [1234]), entry(11, 'in_progress')]));
+  const r = await bw(d, ['status', '--feature', '49']);
+  assert.strictEqual(r.code, 0);
+  assert.deepStrictEqual(lines(r), [
+    'READY #4 [!]',
+    'READY #5 [!]',
+    'READY #6 [!]',
+    'WAITS #7 after #2, #8',
+    'WAITS #9 after #1234',
+    'PR 10 (#2) abcdef012 IN QUEUE 2/AWAITING_CHECKS',
+    'BASE unknown (no push runs of test.yml)',
+  ]);
+});
+
+test('feature: without --feature there is no READY line', async () => {
+  const d = fixture(q([entry(4, 'queued')]));
+  assert.ok(!(await bw(d, ['status'])).stdout.includes('READY'));
+});
+
+test('feature: wait reads run-N.json and does not return for READY entries', async () => {
+  const d = fixture(q([]), { graphql: [{ 10: pr(queued) }, { 10: pr({ state: 'MERGED' }) }] });
+  runFile(d, 49, q([parked(2, 10), entry(4, 'queued')]));
+  const r = await bw(d, [...W, '--feature=49']);
+  assert.deepStrictEqual(lines(r), ['PR 10 (#2) abcdef012 MERGED [!]']);
+  assert.strictEqual(graphqlCalls(d).length, 2);
+});
+
+test('feature: the error names the run file; why takes the repo from it', async () => {
+  for (const cmd of ['status', 'wait']) {
+    const r = await bw(fixture(q([])), [cmd, '--feature', '50']);
+    assert.strictEqual(r.code, 1);
+    assert.match(r.stdout, /^cannot read .*\/\.gsd\/phase\/run-50\.json: /);
+  }
+  const d = fixture(q([]), { graphql: [{ 10: pr() }] });
+  runFile(d, 49, q([], { repo: 'x/feature' }));
+  await bw(d, ['why', '10', '--feature', '49']);
+  assert.ok(graphqlCalls(d)[0].includes('owner=x'));
+});
+
+test('feature: anything but a positive integer is a usage error', async () => {
+  const d = fixture(q([]));
+  for (const v of ['0', '-1', '1.5', 'x', '../1', '']) {
+    const r = await bw(d, ['status', `--feature=${v}`]);
+    assert.strictEqual(r.code, 2, v);
+    assert.match(r.stderr, /^usage:/);
+  }
+  assert.strictEqual((await bw(d, ['status', '--feature'])).code, 2);
+  assert.strictEqual(calls(d).length, 0);
+});
+
 (async () => {
   let failed = 0;
   try {
