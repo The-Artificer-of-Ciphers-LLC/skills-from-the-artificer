@@ -90,21 +90,10 @@ project's* suite. `claude-guards/` is cross-project policy.
 
 ## Commands
 
-[`commands/`](commands/) holds workflow directives as Claude Code **slash commands** —
-`/feature-builder`, `/bug-fixer`, `/triage-review`, `/review-open-prs`. These replace the former
-`directives/` folder: same procedures, now invocable rather than pasted, with frontmatter declaring
-the tools each may touch.
+[`commands/`](commands/) holds workflows as Claude Code **slash commands**: `/triage-review`, `/bug-fixer`, `/feature-builder`, `/review-open-prs` and `/test`.
+They take issues and pull requests from the tracker to the merge. They are written for one project's test runner, labels and hooks, so adapt them before you use them elsewhere.
 
-```zsh
-for f in "$PWD"/commands/*.md; do [[ ${f:t} == README.md ]] || ln -sfn "$f" ~/.claude/commands/; done
-```
-
-They are written against one project's toolchain (its test runner, label vocabulary, and controlling
-files) and are a starting shape rather than a drop-in — see [`commands/README.md`](commands/README.md)
-for what to adapt. Three of them depend on [`artifact-gates/`](artifact-gates/) for enforcement;
-without that hook their artifact contracts are just prose. [`gsd-core-hooks/`](gsd-core-hooks/) ships
-the fuller suite these commands were originally run against — test-verdict gating, no-local-test,
-Memtrace-first — as a reference for what "machine-enforced" looked like in the source project.
+[Overview](commands/README.md) · [Install](commands/docs/install-the-commands.md) · [Run](commands/docs/run-the-commands.md) · [Adapt](commands/docs/adapt-to-your-repo.md) · [Reference](commands/docs/reference.md) · [Design](commands/docs/about-the-design.md)
 
 ### Laws of software (27 reference skills)
 
