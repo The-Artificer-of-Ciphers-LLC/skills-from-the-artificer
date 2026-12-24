@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Tests for triage-cleanup.zsh section 4. Everything runs against fixtures under
+# Tests for triage-cleanup.zsh. Everything runs against fixtures under
 # mktemp -d; the real scratch base, ~/.claude and repositories are never touched.
 emulate -L zsh
 setopt null_glob no_unset
@@ -44,6 +44,12 @@ new_fixture() {
 [[ -n "${ON_GH_FROM:-}" ]] && cp "$ON_GH_FROM" "$ON_GH_TO"
 [[ -n "${GH_FAIL:-}" ]] && { print -u2 offline; exit 1; }
 if [[ "$1 $2" == "repo view" ]]; then print o/r; exit 0; fi
+# pr view <n>: $PR_DIR/<n> holds "STATE oid"; a missing file is a gh failure
+if [[ "$1 $2" == "pr view" ]]; then
+  [[ -f "$PR_DIR/$3" ]] || exit 1
+  read -r state oid < "$PR_DIR/$3"
+  print -r -- "{\"state\":\"$state\",\"headRefOid\":\"$oid\"}"; exit 0
+fi
 # 7001 closed issue, 7002 open, 7003 merged PR; anything else is missing
 typeset q="$*" out="" n
 for n in 7001 7002 7003 7999; do
@@ -307,6 +313,222 @@ check "after apply a session trimmed below the limit has no LARGE line" test "${
 check "after apply a session still above prints the remaining size" says "LARGE: 3 MB id=$still "
 check "after apply there is no after-cleanup note" test "${out/after cleanup/}" = "$out"
 check "a failed removal counts as remaining" says "LARGE: 3 MB id=$stuck "
+
+# ----------------------------------------------------------------- this run
+# run_fixture: a finished run of the current session with its scratch and .gsd files
+run_fixture() {
+  new_fixture; anchor
+  uuid; me=$REPLY; export CLAUDE_CODE_SESSION_ID=$me
+  sp="$base/-slug/$me/scratchpad"; sc="$sp/triage"; G="$repo/.gsd/triage"
+  fill "$sc/1"; fill "$sp/keep"; fill "$G/20-diagnosis"; fill "$G/unknown helper"; print x > "$G/.hidden"
+  print x > "$repo/.gsd/other"
+  run_json "$me" "$sc"; print done > "$G/90-summary.md"
+  export PR_DIR="$T/prs"; mkdir -p "$PR_DIR"
+}
+run_json() { jq -n --arg s "$1" --arg c "$2" --arg w "${3:-}" '{session:$s,scratch:$c,source_worktree:(if $w=="" then null else $w end)}' > "$G/00-run.json"; }
+queue() { # queue <pr json value> [worktree] [branch]
+  jq -n --argjson pr "$1" --arg w "${2:-}" --arg b "${3:-}" \
+    '{entries:[{issue:1,slug:"a.md",written:true,pr:$pr}],worktree:(if $w=="" then null else $w end),branch:(if $b=="" then null else $b end)}' > "$G/40-oos-queue.json"
+}
+kb() { # kb  -> a docs/ worktree with one commit; sets kbw kbb kbh
+  kbw="$T/kb wt"; kbb=docs/1-out-of-scope-a
+  git -C "$repo" worktree add -q -b $kbb "$kbw"; git -C "$kbw" commit -q --allow-empty -m kb
+  kbh="$(git -C "$kbw" rev-parse HEAD)"
+}
+has_branch() { git -C "$repo" rev-parse --verify --quiet "refs/heads/$1" >/dev/null; }
+no_branch() { ! has_branch "$1"; }
+last() { [[ "${out##*$'\n'}" == ${~1} ]]; }
+typeset me sp sc G kbw kbb kbh srcw
+
+run_fixture
+run
+check "run dry: scratch kept on disk" there "$sc/1/a file"
+check "run dry: .gsd/triage kept on disk" there "$G/unknown helper"
+check "run dry: says scratch would go" says "would remove  run scratch: $sc"
+check "run dry: says unknown file would go" says "would remove  artifact: $G/unknown helper"
+check "run dry: final line" last "CLEANUP: dry run — <-> MB reclaimable"
+run --apply
+check "run: scratch removed" gone "$sc"
+check "run: .gsd/triage removed" gone "$G"
+check "run: other .gsd files survive" there "$repo/.gsd/other"
+check "run: rest of the session folder kept" there "$sp/keep/a file"
+check "run: no leftover line" test "${out/leftover in/}" = "$out"
+check "run: final line done" last "CLEANUP: done — <-> MB freed"
+
+run_fixture
+for i in {1..45}; do print x > "$G/f$i"; done
+run --apply
+check "run: long listing is cut" says "and <-> more"
+
+run_fixture; rm "$G/90-summary.md"
+run --apply
+check "unfinished: scratch kept" there "$sc/1/a file"
+check "unfinished: .gsd kept" there "$G/unknown helper"
+check "unfinished: says why" says "kept: $G \(run is not finished\)"
+check "unfinished: partial" last "CLEANUP: partial — *run is not finished"
+run
+check "unfinished dry: final line" last "CLEANUP: dry run — <-> MB reclaimable; this run would be kept: run is not finished"
+run --apply --abandon
+check "abandon: scratch removed" gone "$sc"
+check "abandon: .gsd removed" gone "$G"
+
+run_fixture; uuid; oth=$REPLY; live_pid; register $REPLY $oth "$repo"; run_json $oth "$sc"
+run --apply --abandon
+check "live other session: scratch kept" there "$sc/1/a file"
+check "live other session: .gsd kept" there "$G/unknown helper"
+check "live other session: partial" last "CLEANUP: partial — *run of a session that is still running"
+run_json 11111111-0000-4000-8000-000000000000 "$sc"
+run --apply
+check "ended session: scratch removed" gone "$sc"
+check "ended session: .gsd removed" gone "$G"
+
+run_fixture; run_json 11111111-0000-4000-8000-000000000000 "$sc"; rm -rf -- "$home/sessions"
+run --apply
+check "no registry, other session: kept" there "$G/unknown helper"
+check "no registry: registry reason" says "kept: $G \(sessions registry"
+
+run_fixture; uuid; e=$REPLY; sp="$base/-slug/$e/scratchpad"; fill "$sp/triage"; run_json $e "$sp/triage"; rm "$G/90-summary.md"
+run --apply
+check "unfinished run of an ended session survives section 4" there "$sp/triage/a file"
+
+for case in 'OPEN 5 #5' 'CLOSED 5 #5' 'NONE 5 #5' 'MERGED null not' 'MERGED bad not'; do
+  for flag in "" --abandon; do
+    words=(${=case})
+    run_fixture; kb
+    [[ ${words[1]} == NONE ]] || print "${words[1]} $kbh" > "$PR_DIR/5"
+    if [[ ${words[2]} == bad ]]; then print '{"entries":[' > "$G/40-oos-queue.json"
+    else queue ${words[2]} "$kbw" $kbb; fi
+    run --apply $flag
+    n="${words[1]} ${words[2]} $flag"
+    check "unshipped $n: scratch removed" gone "$sc"
+    check "unshipped $n: .gsd kept" there "$G/40-oos-queue.json"
+    check "unshipped $n: KB worktree kept" there "$kbw"
+    check "unshipped $n: branch kept" has_branch $kbb
+    check "unshipped $n: reason" says "out-of-scope PR not merged: ${words[3]}"
+    check "unshipped $n: partial" last "CLEANUP: partial — *"
+  done
+done
+
+run_fixture; kb; print "MERGED $kbh" > "$PR_DIR/5"; queue 5 "$kbw" $kbb
+run
+check "merged dry: worktree stays" there "$kbw"
+check "merged dry: says branch" says "would remove  branch: $kbb"
+run --apply
+check "merged: KB worktree removed" gone "$kbw"
+check "merged: branch removed" no_branch $kbb
+check "merged: .gsd removed" gone "$G"
+check "merged: done" last "CLEANUP: done — *"
+
+run_fixture; kb; print "MERGED $kbh" > "$PR_DIR/5"; queue 5 "$kbw" $kbb
+git -C "$repo" worktree remove "$kbw"
+run --apply
+check "worktree already gone: branch removed" no_branch $kbb
+
+run_fixture; kb; print "MERGED 0123456789012345678901234567890123456789" > "$PR_DIR/5"; queue 5 "$kbw" $kbb
+run --apply
+check "tip differs: worktree kept" there "$kbw"
+check "tip differs: branch kept" has_branch $kbb
+check "tip differs: .gsd kept" there "$G"
+check "tip differs: partial" last "CLEANUP: partial — *differs*"
+
+run_fixture; kb; print "MERGED $kbh" > "$PR_DIR/5"; queue 5 "$kbw" $kbb; print x > "$kbw/untracked"
+run --apply
+check "dirty KB: kept" there "$kbw/untracked"
+check "dirty KB: branch kept" has_branch $kbb
+
+run_fixture; print "MERGED $(git -C "$repo" rev-parse HEAD)" > "$PR_DIR/5"; git -C "$repo" branch feat/x; queue 5 "" feat/x
+run --apply
+check "non docs/ branch is never deleted" has_branch feat/x
+
+run_fixture; kbw="$sc/kbw"; kbb=docs/2-x; git -C "$repo" worktree add -q -b $kbb "$kbw"
+print "MERGED $(git -C "$kbw" rev-parse HEAD)" > "$PR_DIR/5"; queue 5 "$kbw" $kbb
+run --apply
+check "merged KB inside scratch: scratch removed" gone "$sc"
+check "merged KB inside scratch: branch removed" no_branch $kbb
+
+# --- source worktree
+src_fixture() { # src_fixture <path under the repo>  -> srcw, detached at the pushed tip, with a tracked file
+  run_fixture
+  print a > "$repo/tracked"; git -C "$repo" add tracked; git -C "$repo" commit -q -m t; git -C "$repo" push -q origin main
+  srcw="$repo/$1"; git -C "$repo" worktree add -q --detach "$srcw"
+  run_json $me "$sc" "$srcw"
+}
+src_fixture .claude/worktrees/triage-src-1; fill "$srcw/node_modules"
+run
+check "source dry: stays" there "$srcw"
+check "source dry: announced" says "would remove  worktree: $srcw"
+run --apply
+check "source: detached, clean, untracked files: removed" gone "$srcw"
+check "source: .gsd removed" gone "$G"
+check "source: done" last "CLEANUP: done — *"
+
+src_fixture .claude/worktrees/triage-src-1; queue null
+run --apply
+check "source: removed although the PR is not merged" gone "$srcw"
+check "source: .gsd kept for the queue" there "$G/40-oos-queue.json"
+
+src_fixture .claude/worktrees/triage-src-1; git -C "$repo" worktree remove "$srcw"
+run --apply
+check "source already gone counts as removed" gone "$G"
+
+src_kept() { # src_kept <name> <reason glob>
+  run --apply
+  check "source $1: kept" there "$srcw/tracked"
+  check "source $1: reason" says "kept: $srcw \(*$2*\)"
+  check "source $1: .gsd kept" there "$G"
+  check "source $1: partial" last "CLEANUP: partial — *"
+}
+src_fixture .claude/worktrees/triage-src-1; git -C "$srcw" checkout -q -b feat/z
+src_kept "on a branch" "on branch feat/z"
+src_fixture .claude/worktrees/triage-src-1; print b > "$srcw/tracked"
+src_kept "modified tracked file" "tracked files"
+src_fixture .claude/worktrees/triage-src-1; git -C "$srcw" commit -q --allow-empty -m local
+src_kept "HEAD on no remote" "no remote branch"
+src_fixture .claude/worktrees/other-1
+src_kept "other name" "triage-src"
+src_fixture elsewhere/triage-src-1
+src_kept "other parent" "triage-src"
+src_fixture .claude/worktrees/triage-src-1; sleep 300 < "$srcw/tracked" >/dev/null 2>&1 & pids+=($!); sleep 1
+src_kept "open file" "open file inside"
+
+for bad in outside name link parentlink; do
+  run_fixture
+  case $bad in
+    outside) v="$T/elsewhere/scratchpad/triage"; fill "$v"; t="$v/a file" ;;
+    name) v="$sp/keep"; t="$v/a file" ;;
+    link) fill "$sp/x/scratchpad/triage"; rm -rf -- "$sc"; ln -s "$sp/x/scratchpad/triage" "$sc"; v="$sc"; t="$sp/x/scratchpad/triage/a file" ;;
+    parentlink) ln -s "$sp" "$base/-slug/scratchpad"; v="$base/-slug/scratchpad/triage"; t="$sc/1/a file" ;;
+  esac
+  run_json $me "$v"
+  run --apply
+  check "scratch $bad: never removed" there "$t"
+  check "scratch $bad: .gsd kept" there "$G/unknown helper"
+done
+
+run_fixture; git -C "$repo" worktree add -q -b feat/y "$sc/wt"
+run --apply
+check "scratch worktree on a branch: kept" there "$sc/wt/.git"
+check "scratch worktree on a branch: named" says "holds worktree $sc/wt on branch feat/y"
+check "scratch worktree on a branch: .gsd kept" there "$G"
+
+run_fixture; git -C "$repo" worktree add -q --detach "$sc/wt"
+run --apply
+check "clean detached worktree in scratch: removed" gone "$sc"
+
+run_fixture; fill "$sc/busy"; (cd "$sc/busy" && exec sleep 300 >/dev/null 2>&1 </dev/null) & pids+=($!); sleep 1
+run --apply
+check "process inside scratch: kept" there "$sc/1/a file"
+check "process inside scratch: said" says "process cwd or open file inside"
+
+run_fixture; git init -q "$sc/fx"; git -C "$sc/fx" commit -q --allow-empty -m local
+run --apply
+check "scratch repo with unpushed commits is removed" gone "$sc"
+
+run_fixture; print '{}' > "$G/00-run.json"
+run --apply
+check "old 00-run.json still cleans .gsd/triage" gone "$G"
+check "old 00-run.json leaves the scratch" there "$sc/1/a file"
+unset CLAUDE_CODE_SESSION_ID PR_DIR
 
 print -- "---"
 if (( fails )); then print "$fails FAILED"; exit 1; fi
