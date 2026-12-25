@@ -163,9 +163,26 @@ function liveState(repo, number) {
   return JSON.parse(gh(['pr', 'view', String(number), '--repo', repo, '--json', fields]));
 }
 
+// The rollup lists every run of a check, so a cancelled or failed run stays in it after a newer run of
+// the same check passed. Only the newest finished run of each check counts. A run that has not finished
+// is always kept: it has no usable start time while it is queued.
+function newestRuns(rollup) {
+  const newest = new Map(), kept = [];
+  for (const c of rollup) {
+    const finished = c.__typename === 'CheckRun' && String(c.status || '').toUpperCase() === 'COMPLETED';
+    const started = Date.parse(c.startedAt || '');
+    if (!finished || !c.name || Number.isNaN(started)) { kept.push(c); continue; }
+    const key = JSON.stringify([c.workflowName || '', c.name]);
+    const seen = newest.get(key);
+    if (!seen || started > seen.started) newest.set(key, { started, runs: [c] });
+    else if (started === seen.started) seen.runs.push(c);
+  }
+  return kept.concat(...[...newest.values()].map((entry) => entry.runs));
+}
+
 function ciSummary(rollup) {
   const bad = [], pending = [];
-  for (const c of Array.isArray(rollup) ? rollup : []) {
+  for (const c of Array.isArray(rollup) ? newestRuns(rollup) : []) {
     const name = c.name || c.context || 'check';
     if (c.__typename === 'StatusContext' || c.state) {
       const st = String(c.state || '').toUpperCase();

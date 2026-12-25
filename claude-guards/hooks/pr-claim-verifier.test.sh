@@ -47,6 +47,25 @@ blocks && printf '%s' "$OUT" | grep -q 'still running' && pass "pending checks c
 pr OPEN MERGEABLE CLEAN "[]"; transcript "CI green on #12."; run
 blocks && printf '%s' "$OUT" | grep -q 'no checks have run' && pass "no checks run contradicts a green claim" || fail "no checks" "$OUT"
 
+# a check that ran twice: only its newest finished run counts
+twice() { # older conclusion, newer conclusion, [workflow of the newer run]
+  printf '[{"__typename":"CheckRun","name":"Lint","workflowName":"CI","status":"COMPLETED","conclusion":"%s","startedAt":"2026-01-01T10:00:00Z"},{"__typename":"CheckRun","name":"Lint","workflowName":"%s","status":"COMPLETED","conclusion":"%s","startedAt":"2026-01-01T10:00:01Z"}]' "$1" "${3:-CI}" "$2"
+}
+transcript "CI green on #12."
+for old in CANCELLED FAILURE; do
+  pr OPEN MERGEABLE CLEAN "$(twice $old SUCCESS)"; run
+  [ -z "$OUT" ] && pass "older $old run, newer pass: green claim is true" || fail "older $old" "$OUT"
+done
+for new in CANCELLED FAILURE; do
+  pr OPEN MERGEABLE CLEAN "$(twice SUCCESS $new)"; run
+  blocks && printf '%s' "$OUT" | grep -q 'failing: Lint' && pass "older pass, newer $new run blocks" || fail "newer $new" "$OUT"
+done
+pr OPEN MERGEABLE CLEAN "$(twice CANCELLED SUCCESS Other)"; run
+blocks && pass "same check name in another workflow does not replace a cancelled run" || fail "other workflow" "$OUT"
+queued='{"__typename":"CheckRun","name":"Lint","workflowName":"CI","status":"QUEUED","conclusion":"","startedAt":"0001-01-01T00:00:00Z"}'
+pr OPEN MERGEABLE CLEAN "[$queued,$(twice CANCELLED SUCCESS | cut -c2-)"; run
+blocks && printf '%s' "$OUT" | grep -q 'still running' && pass "a queued run counts although an older run passed" || fail "queued" "$OUT"
+
 pr OPEN CONFLICTING DIRTY "$green"; transcript "No merge conflicts on PR 12."; run
 blocks && printf '%s' "$OUT" | grep -q 'conflicts with next' && pass "no-conflict claim vs CONFLICTING blocks" || fail "conflict" "$OUT"
 
