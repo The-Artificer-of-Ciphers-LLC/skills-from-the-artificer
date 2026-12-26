@@ -83,4 +83,4 @@ The commands ask Memtrace first and fall back to CodeGraph and git, also in the 
 
 ## 10. Try it on something small
 
-Run `/triage-review --dry-run --limit 3` first, then `/feature-builder --issue <N> --plan-only`, then `/bug-fixer` on one simple issue.
+Run `/triage-review --dry-run --issue <N>` first, then `/feature-builder --issue <N> --plan-only`, then `/bug-fixer` on one simple issue.

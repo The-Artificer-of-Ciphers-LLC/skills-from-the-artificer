@@ -45,7 +45,7 @@ over a contributor's open PR.
 ## /bug-fixer
 
 ```text
-/bug-fixer [--repo owner/repo] [--issue N] [--base next] [--defects-only] [--limit N]
+/bug-fixer [--repo owner/repo] [--issue N] [--base next] [--defects-only]
 ```
 
 | Argument | Default | Effect |
@@ -53,7 +53,6 @@ over a contributor's open PR.
 | `--repo owner/repo` | current repository | Target repository |
 | `--base <branch>` | `next` | Base of every PR |
 | `--issue N` | all | Only that issue |
-| `--limit N` | 100 | At most N issues |
 | `--defects-only` | | Accepted for older callers; changes nothing |
 
 Any other text in the arguments, such as a PR to take over, becomes the whole scope of the run. Up to four issues are in progress at once.
@@ -65,7 +64,7 @@ Any other text in the arguments, such as a PR to take over, becomes the whole sc
 ## /triage-review
 
 ```text
-/triage-review [--repo owner/repo] [--issue N] [--defects-only] [--skip-needs-info] [--dry-run] [--limit N]
+/triage-review [--repo owner/repo] [--issue N] [--defects-only] [--skip-needs-info] [--dry-run]
 ```
 
 | Argument | Default | Effect |
@@ -74,7 +73,6 @@ Any other text in the arguments, such as a PR to take over, becomes the whole sc
 | `--issue N` | all | Only that issue |
 | `--defects-only` | off | Leaves enhancements and features untouched |
 | `--skip-needs-info` | off | Skips the issues that wait for their reporter |
-| `--limit N` | 100 | At most N issues |
 | `--dry-run` | off | Writes nothing to the tracker and opens no PR. It still builds the project, asks its questions and cleans up local files. |
 
 | Kind | Outcome |

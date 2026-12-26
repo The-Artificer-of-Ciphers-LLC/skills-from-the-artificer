@@ -1,6 +1,6 @@
 ---
 description: Batch-triage every open needs-triage + needs-reproduction issue, graph-first (Memtrace, with CodeGraph as the fallback). Route by classification — defect → diagnose + Agent Brief + confirmed-bug (ready for agent); enhancement → interactive digest + prior-denial check + your approve/deny; feature request → augmented Feature Review Report + your Go/No-go.
-argument-hint: "[--repo owner/repo] [--issue N] [--defects-only] [--skip-needs-info] [--dry-run] [--limit N]"
+argument-hint: "[--repo owner/repo] [--issue N] [--defects-only] [--skip-needs-info] [--dry-run]"
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestion, WebSearch, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__memtrace__list_indexed_repositories, mcp__memtrace__get_repository_stats, mcp__memtrace__list_worktrees, mcp__memtrace__index_directory, mcp__memtrace__find_symbol, mcp__memtrace__find_code, mcp__memtrace__get_source_window, mcp__memtrace__get_symbol_context, mcp__memtrace__analyze_relationships, mcp__memtrace__get_impact, mcp__memtrace__get_timeline, mcp__memtrace__get_evolution, mcp__memtrace__get_cochange_context, mcp__memtrace__detect_changes, mcp__memtrace__recall_decision, mcp__memtrace__verify_intent, mcp__memtrace__get_arc, mcp__memtrace__governing_rules, mcp__memtrace__find_dead_code, mcp__memtrace__find_duplicate_code, mcp__memtrace__review_github_pr, mcp__memtrace__record_external_episode, mcp__memtrace__fleet_get_episode, mcp__memtrace__fleet_publish_intent, mcp__memtrace__fleet_ydoc_append, mcp__memtrace__ask_docs, mcp__memtrace__search_docs, mcp__memtrace__read_doc
 ---
 
@@ -26,7 +26,6 @@ denied requests in `.out-of-scope/` (step 6).
 | `--issue N` | Only that issue. It is still classified and routed. |
 | `--defects-only` | Leave enhancements and features fully untouched. Steps 1 and 1b still run. |
 | `--skip-needs-info` | Skip step 1. |
-| `--limit N` | At most N issues (default 100). |
 | `--dry-run` | Write nothing to the tracker and open no PR; the summary says what would have happened. |
 
 `ARTIFICER_DIR` = `/Users/trekkie/projects/skills-from-the-artificer`. The section files are in
@@ -36,7 +35,9 @@ denied requests in `.out-of-scope/` (step 6).
 1. **Verify before the label (owner ruling 2026-11-04).** `confirmed-bug` starts code being written. The session that sets it has checked
    the root cause itself, against current source and a current build. An agent's report, a registered episode or a convincing issue text is a lead, not
    a check. On 2026-11-04 fifteen labels went on with two checked.
-2. **Finish the sweep.** Every row of the worklist gets a disposition. Do not stop to ask which issue comes first, and do not offer to
+2. **Finish the sweep.** Every row of the worklist gets a disposition. There is no limit on the number of issues
+   (owner ruling 2026-12-26): the run is over when no open issue carries `needs-triage`, issues opened during the run included. `gh` needs a number for
+   `--limit`, so pass one far above the count. Fetch again before step 7. Do not stop to ask which issue comes first, and do not offer to
    shrink, split or postpone the list.
 3. **Ask, never tell.** Anything the maintainer must decide is asked with `AskUserQuestion`: one question per call, recommendation first (owner
    rulings 2026-09-27, 2026-12-23). It is never left in prose, a progress note or the summary. Work that does not depend on the answer goes on. How to
@@ -147,7 +148,7 @@ the run got.
    own, use a separate call for `git worktree add --detach <main checkout>/.claude/worktrees/triage-src-<YYYYMMDD-HHMM> origin/next`, record it as `source_worktree`, run `codegraph init -y` there, and read and
    run from there. Then `npm run build` (`npm ci` first when `node_modules` is missing). A reproduction against an old build proves nothing.
 3. **Memtrace**: the set-up in `memtrace.md`, once.
-4. **Fetch** with `gh issue list --repo $REPO --state open --label needs-triage --limit 100 --json number,title,labels,body,author,createdAt,updatedAt`, and the same for
+4. **Fetch** with `gh issue list --repo $REPO --state open --label needs-triage --limit 100000 --json number,title,labels,body,author,createdAt,updatedAt`, and the same for
    `needs-reproduction`. Keep `possible-duplicate` issues; step 1b judges them.
 5. **Write `00-run.json`**:
    ```json

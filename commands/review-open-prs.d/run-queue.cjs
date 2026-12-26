@@ -310,8 +310,9 @@ function session(number, id) {
     child = spawn('claude', args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGTERM');
-      setTimeout(() => child && child.kill('SIGKILL'), 15e3).unref();
+      const dying = child;
+      dying.kill('SIGTERM');
+      setTimeout(() => dying.kill('SIGKILL'), 15e3).unref();
     }, SESSION_MINUTES * 60e3);
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
