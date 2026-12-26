@@ -1,6 +1,6 @@
 ---
 description: Pi Automation — Bug Remediation Sweep. Steps through every open confirmed-bug issue in the assigned repository, runs each end-to-end (diagnosis → TDD → review → PR → merge), and continues until the issues queue is empty. Uses CodeGraph for surgical code discovery and blast radius, local model via codemode for analysis.
-argument-hint: "[--repo owner/repo] [--base main|master|next] [--issue N] [--limit N] [--dry-run]"
+argument-hint: "[--repo owner/repo] [--base main|master|next] [--issue N] [--dry-run]"
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, codemode, AskUserQuestion, mcp__codegraph__codegraph_explore
 ---
 
