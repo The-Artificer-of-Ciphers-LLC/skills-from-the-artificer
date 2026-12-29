@@ -1,35 +1,39 @@
 ---
 name: xcodebuildmcp-cli
-description: Official skill for the MobileBuildMCP CLI (named XcodeBuildMCP up to version 2.7.0). Use when doing iOS/macOS/watchOS/tvOS/visionOS work (build, test, run, debug, log, UI automation).
+description: >-
+  Official skill for the MobileBuildMCP CLI (named XcodeBuildMCP up to version 2.7.0). Use when
+  doing iOS, macOS, watchOS, tvOS, or visionOS build, test, run, debug, log, or UI automation
+  tasks.
 ---
 
 # MobileBuildMCP CLI (formerly XcodeBuildMCP)
 
-This skill is for AI agents. It positions the CLI as a low‑overhead alternative to MCP tool calls: agents can already run shell commands, and the CLI exposes the same tool surface without the schema‑exchange cost. Prefer the CLI over raw `xcodebuild`, `xcrun`, or `simctl`.
+This skill targets AI agents and provides a low-overhead alternative to MCP tool calls. Agents can run shell commands directly, and the CLI exposes the same tools without schema-exchange overhead. Prefer this CLI over raw `xcodebuild`, `xcrun`, or `simctl`.
 
 ## Which Executable
 
-The project was renamed in version 2.7.1. The command, npm package and Homebrew formula are now `mobilebuildmcp`; the `xcodebuildmcp` package stays at 2.7.0.
+Version 2.7.1 renamed the project to `mobilebuildmcp`. The command, npm package, and Homebrew formula now use `mobilebuildmcp`, while `xcodebuildmcp` stays at version 2.7.0.
 
 ```bash
 command -v mobilebuildmcp || command -v xcodebuildmcp
 ```
 
-- Use whichever is installed. The commands below work with both names.
-- If only `xcodebuildmcp` is there, keep using it and tell the user that updates now come under the new name. Install or switch only when they ask (`npm install -g mobilebuildmcp@latest`, or `brew tap getsentry/xcodebuildmcp && brew install mobilebuildmcp`).
-- After a switch, the old settings are not read: rename `.xcodebuildmcp/config.yaml` to `.mobilebuildmcp/config.yaml` and `XCODEBUILDMCP_*` environment variables to `MOBILEBUILDMCP_*`.
-- Xcode 27 replaced the Simulator app's window with Device Hub. UI automation there needs version 2.7.0 or later.
+- Use whichever executable is installed. All commands below work with both names.
+- If only `xcodebuildmcp` is installed, keep using it and inform the user that updates use the new name.
+- Install or switch executables only when the user asks (`npm install -g mobilebuildmcp@latest`, or `brew tap getsentry/xcodebuildmcp && brew install mobilebuildmcp`).
+- After a switch, the CLI ignores old settings. Rename `.xcodebuildmcp/config.yaml` to `.mobilebuildmcp/config.yaml` and `XCODEBUILDMCP_*` environment variables to `MOBILEBUILDMCP_*`.
+- Xcode 27 replaced the Simulator app window with Device Hub. UI automation in Device Hub requires version 2.7.0 or later.
 
 ## When To Use This CLI (Capabilities And Workflows)
 
-- When you need build/test/run/debugging/logging/UI automation capabilities.
-- When you want simulator/device management capabilities.
-- When you want AI optimized tools and tool responses.
-- When you need project discovery capabilities (schemes, bundle IDs, app paths).
+- When you need build, test, run, debugging, logging, or UI automation capabilities.
+- When you need simulator or device management capabilities.
+- When you want AI-optimized tools and tool responses.
+- When you need project discovery capabilities such as schemes, bundle IDs, or app paths.
 
 ## Command Discovery
 
-Use `--help` to discover workflows, tools, and arguments.
+Run `--help` to discover workflows, tools, and arguments.
 
 ```bash
 mobilebuildmcp --help
@@ -39,7 +43,7 @@ mobilebuildmcp <workflow> <tool> --help
 ```
 
 Notes:
-- Use `--json '{...}'` for complex arguments and `--output json` if you need machine-readable results (not recommended).
+- Use `--json '{...}'` for complex arguments. Use `--output json` only if you need machine-readable output (not recommended).
 
 ## Quick Reference
 
@@ -62,11 +66,11 @@ mobilebuildmcp simulator test --test-products-path ./MyApp.xctestproducts --simu
 mobilebuildmcp <workflow> --help          # full options for any workflow
 ```
 
-- Without `--configuration`, build and test use the scheme's configuration (since 2.7.0; it was always Debug before). Pass `--configuration Debug` when you need Debug.
-- Do not run `build` before `build-and-run`: it builds already.
+- If you omit `--configuration`, build and test commands use the scheme configuration (this behavior started in version 2.7.0; earlier versions defaulted to Debug). Pass `--configuration Debug` when you need a Debug build.
+- Do not run `build` before `build-and-run`, because `build-and-run` already builds the target.
 
 Workflows: `simulator`, `simulator-management`, `device`, `macos`, `swift-package`, `debugging`, `ui-automation`, `coverage`, `project-discovery`, `project-scaffolding`, `session-management`, `xcode-ide`
 
-**UI automation**: `snapshot-ui` returns element references; act on those instead of guessed coordinates, use `wait-for-ui` instead of sleeping, and `batch` for several taps on one screen.
+**UI automation**: `snapshot-ui` returns element references. Act on element references instead of guessed coordinates, use `wait-for-ui` instead of sleeping, and use `batch` for multiple taps on one screen.
 
-**Daemon**: Stateful tools (logs, debug, video) use a per-workspace daemon. Fix issues with `mobilebuildmcp daemon restart`.
+**Daemon**: Stateful tools (logs, debug, video) use a per-workspace daemon. If issues occur, run `mobilebuildmcp daemon restart`.

@@ -1,31 +1,29 @@
 # Memtrace in a bug run
 
-Set-up, the calls and what to do when one does not answer are the same as in a triage run: read `$ARTIFICER_DIR/commands/triage-review.d/memtrace.md`. Read "MAIN" for "source worktree", and write the note into `queue.json` as
-`memtrace_note`. Two of its rules do not hold here: `cleanup_worktrees` runs once at the end (`07-finish.md`), and `replay_history` stays out.
+Setup, calls, and fallback handling match a triage run: read `$ARTIFICER_DIR/commands/triage-review.d/memtrace.md`. Substitute "MAIN" for "source worktree", and record the note in `queue.json` as `memtrace_note`. Two triage rules do not apply here: `cleanup_worktrees` runs once at the end (`07-finish.md`), and `replay_history` is omitted.
 
-**Quota.** When a quota file or message names an end time, compare it with `date +%s`. Past → Memtrace is back. Try it.
+**Quota:** If a quota file or message names an end time, compare it with `date +%s`. If that time has passed, Memtrace is available again; retry it.
 
-When Memtrace is unavailable, the fallback column in the main file is the whole answer. Leave out the fleet and the re-index, and write in the diagnosis which tool you used.
+If Memtrace is unavailable, use the fallback column in the main file. Omit fleet calls and re-indexing, and record which tool you used in the diagnosis.
 
 ## Fleet: other agents on the same branch
-Two runs once rebuilt the same fixes because neither had said what it was doing.
+Rationale: two earlier runs rebuilt the same fixes because neither published its work.
 
 | When | Call |
 |---|---|
-| start of the run | `fleet_status`, then `fleet_branch_context({repo_id, agent_id, branch: "next"})`. An issue that a peer is working on → `skipped`. |
-| an issue is claimed, and again when the diagnosis names the files | `fleet_publish_intent({repo_id, agent_id: "agent-<N>", branch: "next", intent: {"bug_fix": {"surface": "function"}}, assignment: "#<N>: <title>", touched: [<symbols and files>]})` |
-| the fix is green | `fleet_record_episode` for the changed symbols |
+| Start of the run | `fleet_status`, then `fleet_branch_context({repo_id, agent_id, branch: "next"})`; mark any issue worked by a peer as `skipped` |
+| Issue claimed, and when diagnosis names files | `fleet_publish_intent({repo_id, agent_id: "agent-<N>", branch: "next", intent: {"bug_fix": {"surface": "function"}}, assignment: "#<N>: <title>", touched: [<symbols and files>]})` |
+| Fix is green | `fleet_record_episode` for the changed symbols |
 
-- `branch` is always the base, never the issue's branch: another branch is another room with nobody in it.
-- `agent_id` comes from the issue number. The id from `fleet_status` is shared by all your agents, so they could not see each other.
-- An intent ends after 120 seconds. "0 active agents" does not mean that you are alone.
-- `active_conflicts` not empty → read what the peer does. Same defect → `skipped`. Same file → go on, and expect a rebase.
-- Class C from `fleet_record_episode` (the same code changed in opposite ways) → do not push. Follow `fleet_get_escalation`; when it leaves the choice open, ask.
-- An intent that is refused names the next wrong field in its error. Correct it.
+- Always set `branch` to the base branch, never the issue branch, so agents on the same base see each other.
+- Derive `agent_id` from the issue number; using the shared ID from `fleet_status` hides your agents from each other.
+- An intent expires after 120 seconds, so "0 active agents" does not guarantee you are alone.
+- If `active_conflicts` is non-empty, read what the peer is doing. For the same defect, mark `skipped`; for the same file, continue and expect a rebase.
+- If `fleet_record_episode` returns Class C (conflicting changes to the same code), do not push. Follow `fleet_get_escalation`, and ask if the choice remains open.
+- If an intent is refused, fix the next invalid field named in the error.
 
 ## After merges
 ```
 index_directory({path: "<MAIN>", repo_id, incremental: true, branch: "next"})
 ```
-Once for all merges of a round, after MAIN's `next` moved forward. Go on working; look at `check_job_status` before the next diagnosis that needs the graph. An index is `completed`, `failed` or running: say which, and which field told
-you.
+Run this once for all merges in a round after `MAIN` `next` advances. Continue working, and call `check_job_status` before the next diagnosis needing the graph. Report whether the index is `completed`, `failed`, or running, and name the field that showed it.

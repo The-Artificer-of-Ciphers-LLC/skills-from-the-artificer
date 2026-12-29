@@ -1,8 +1,8 @@
 # SwiftUI Localization Reference
 
-Guidance for user-facing text: `Text`, `Button`, `Label`, navigation/toolbar titles, alerts, and types that carry localizable strings. For the narrower "verbatim vs localized" decision on a single `Text`, see `references/text-patterns.md`.
+This reference covers user-facing text in `Text`, `Button`, `Label`, navigation titles, toolbar titles, alerts, and types with localizable strings. For the narrower verbatim versus localized decision on a single `Text`, see `references/text-patterns.md`.
 
-## Table of Contents
+## Contents
 
 - [SwiftUI Localizes String Literals Automatically](#swiftui-localizes-string-literals-automatically)
 - [String Catalogs](#string-catalogs)
@@ -20,7 +20,7 @@ Guidance for user-facing text: `Text`, `Button`, `Label`, navigation/toolbar tit
 
 ## SwiftUI Localizes String Literals Automatically
 
-Initializers that accept `LocalizedStringKey` (`Text`, `Button`, `Label`, `.navigationTitle`, alert titles, and so on) treat string literals as localization keys automatically. Do not wrap literals in `NSLocalizedString`, `String(localized:)`, or `LocalizedStringResource`. `NSLocalizedString` and `String(localized:)` also resolve the string eagerly and ignore `\.locale` overrides.
+Initializers that accept `LocalizedStringKey` (`Text`, `Button`, `Label`, `.navigationTitle`, and alert titles) treat string literals as localization keys automatically. Do not wrap literals in `NSLocalizedString`, `String(localized:)`, or `LocalizedStringResource`. `NSLocalizedString` and `String(localized:)` resolve the string eagerly and ignore `\.locale` overrides.
 
 ```swift
 // AVOID: double work, and resolves eagerly
@@ -30,11 +30,11 @@ Text(String(localized: "start_workout"))
 Text("start_workout")
 ```
 
-Both opaque keys (`"start_workout"`) and natural-language strings (`"Start Workout"`) work as keys — pick whichever convention the project already uses. Use `Text(verbatim:)` only to opt a literal out of localization (e.g. a debug label interpolating a runtime value). When the argument is already a `String` variable, `Text(value)` calls the `StringProtocol` overload and skips localization on its own.
+Both opaque keys (`"start_workout"`) and natural-language strings (`"Start Workout"`) work as keys. Use whichever convention the project already uses. Use `Text(verbatim:)` only to opt a literal out of localization, such as a debug label interpolating a runtime value. When the argument is a `String` variable, `Text(value)` calls the `StringProtocol` overload and skips localization automatically.
 
 ## String Catalogs
 
-Most projects localize through String Catalogs (`.xcstrings`). Each build syncs new keys from code into the catalog, but the catalog file must already exist — Xcode doesn't create one automatically. If a project already uses `.strings` / `.stringsdict`, add new strings there rather than migrating. Route groups of strings to a specific catalog with `tableName:`.
+Most projects localize through String Catalogs (`.xcstrings`). Each build syncs new keys from code into the catalog, but the catalog file must already exist. Xcode does not create one automatically. If a project already uses `.strings` or `.stringsdict`, add new strings there rather than migrating. Route groups of strings to a specific catalog with `tableName:`:
 
 ```swift
 Text("Explore", tableName: "Navigation",
@@ -43,7 +43,7 @@ Text("Explore", tableName: "Navigation",
 
 ## Bundle for Swift Packages and Frameworks
 
-Apps, app extensions, and XPC services are their own main bundle, so `bundle` can be omitted. Frameworks and Swift packages need an explicit `bundle:` — without one, SwiftUI looks up strings in `Bundle.main`, the lookup fails silently, and the string appears unlocalized at runtime.
+Apps, app extensions, and XPC services are their own main bundle, so you can omit `bundle`. Frameworks and Swift packages require an explicit `bundle:` parameter. Without `bundle:`, SwiftUI searches `Bundle.main`, the lookup fails silently, and the string appears unlocalized at runtime.
 
 ```swift
 // AVOID (inside a framework/package): searches the app's catalog
@@ -54,11 +54,11 @@ Text("Save to Favorites", bundle: #bundle,
      comment: "Button to bookmark a recipe.")
 ```
 
-`#bundle` (Xcode 26+) is the preferred form and back-deploys to iOS 15 and macOS 12; `Bundle.module` and `Bundle(for:)` still work but are older patterns.
+`#bundle` (Xcode 26+) is the preferred form and back-deploys to iOS 15 and macOS 12. `Bundle.module` and `Bundle(for:)` remain functional as older patterns.
 
 ## Localizing Variables and Custom Types
 
-A `String` variable passed to `Text` runs the `StringProtocol` overload and is **not** localized. Wrapping it in `LocalizedStringKey(_:)` does look the value up at run time, but Xcode can't extract a runtime value, so nothing lands in the catalog unless you add each key by hand. To localize a value chosen from a known set, model it with a type that exposes `LocalizedStringResource`:
+Passing a `String` variable to `Text` calls the `StringProtocol` overload and skips localization. Wrapping it in `LocalizedStringKey(_:)` looks up the value at runtime, but Xcode cannot extract a runtime value. As a result, nothing appears in the catalog unless you add each key manually. To localize a value from a known set, model it with a type that exposes `LocalizedStringResource`:
 
 ```swift
 enum Category {
@@ -75,11 +75,11 @@ enum Category {
 Text(category.name)
 ```
 
-When a view or model exposes user-facing text, type the property as `LocalizedStringKey` or `LocalizedStringResource` rather than `String`. `Text`, `Button`, `Label`, `.navigationTitle`, and most other SwiftUI APIs that take localized text accept both (`LocalizedStringResource` needs iOS 16+), so deferring resolution costs nothing at the display site and preserves locale/bundle context.
+When a view or model exposes user-facing text, type the property as `LocalizedStringKey` or `LocalizedStringResource` rather than `String`. `Text`, `Button`, `Label`, `.navigationTitle`, and most localized SwiftUI APIs accept both (`LocalizedStringResource` requires iOS 16+). Deferring resolution costs nothing at the display site and preserves locale and bundle context.
 
 ## LocalizedStringResource for Non-View Types
 
-When a non-view type carries user-facing text — a model object, a tip, a queued notification — use `LocalizedStringResource` instead of `String`. It defers resolution to display time, so it honors the locale active when the value actually renders, not when it was created.
+When a non-view type carries user-facing text (such as a model object, tip, or queued notification), use `LocalizedStringResource` instead of `String`. It defers resolution to display time, so it honors the locale active when the value renders rather than when created.
 
 ```swift
 // AVOID: resolved at creation time, can't re-render in another locale
@@ -91,11 +91,11 @@ struct Tip { let headline: LocalizedStringResource }
 let tip = Tip(headline: "Tip of the Day")
 ```
 
-Apply this when designing new types or changing user-facing text — don't sweep through existing `String` properties as part of unrelated edits.
+Apply this rule when designing new types or changing user-facing text. Do not sweep through existing `String` properties during unrelated edits.
 
 ## Interpolation vs Concatenation
 
-String interpolation preserves `LocalizedStringKey` and produces a format string in the catalog (e.g. `"Welcome, %@"`). Concatenation with `+` produces a plain `String` and is not localized. Never glue separately localized fragments into a sentence — word order varies across languages.
+String interpolation preserves `LocalizedStringKey` and produces a format string in the catalog (for example, `"Welcome, %@"`). Concatenation with `+` produces a plain `String` and is not localized. Never assemble a sentence from separately localized fragments because word order varies across languages.
 
 ```swift
 // AVOID: + produces String; sentence assembly breaks word order
@@ -109,7 +109,7 @@ Text("Created by \(authorName)")
 
 ## Casing
 
-Bake the desired case into the string rather than transforming at runtime via `.textCase(_:)`, `.localizedUppercase`, or `.localizedCapitalized`. A runtime transform forces the same casing on every translation, leaving translators no room to adjust per language.
+Include the desired case in the string rather than transforming it at runtime via `.textCase(_:)`, `.localizedUppercase`, or `.localizedCapitalized`. A runtime transform forces the same casing on every translation and prevents translators from adjusting casing per language.
 
 ```swift
 // AVOID
@@ -119,11 +119,11 @@ Text("Section Header").textCase(.uppercase)
 Text("SECTION HEADER")
 ```
 
-This applies to localized strings; display user-entered text as-is. If a transform is unavoidable, prefer `.localizedUppercase` / `.localizedCapitalized`, which honor the user's locale.
+This rule applies to localized strings; display user-entered text unchanged. If a transform is unavoidable, prefer `.localizedUppercase` or `.localizedCapitalized`, which honor the user locale.
 
 ## Formatting Dates, Numbers, and Currencies
 
-Use `Text`'s `format:` parameter or `.formatted()` instead of `DateFormatter` / `NumberFormatter` with hardcoded format strings. Format styles adapt to the user's locale; hardcoded format strings don't.
+Use the `format:` parameter on `Text` or `.formatted()` instead of `DateFormatter` or `NumberFormatter` with hardcoded format strings. Format styles adapt to the user locale, whereas hardcoded format strings do not.
 
 ```swift
 // AVOID
@@ -136,13 +136,13 @@ Text(workout.date, format: .dateTime.month().day().year())
 Text(product.price, format: .currency(code: store.currencyCode))
 ```
 
-Field components (`.month()`, `.day()`) choose which fields appear; the locale decides the order. For lists, `Array.formatted()` inserts locale-correct separators and conjunctions instead of `joined(separator:)`. When `DateFormatter` is genuinely unavoidable, use `setLocalizedDateFormatFromTemplate(_:)` rather than assigning `dateFormat`.
+Field components such as `.month()` and `.day()` choose which fields appear, while the locale determines the order. For lists, `Array.formatted()` inserts locale-correct separators and conjunctions instead of `joined(separator:)`. When `DateFormatter` is unavoidable, call `setLocalizedDateFormatFromTemplate(_:)` rather than assigning `dateFormat`.
 
 ## Layout for Localization
 
-- Use `.leading` / `.trailing` instead of `.left` / `.right` — they flip for right-to-left locales.
-- Don't hardcode frame widths/heights for text; translations vary in length and scripts vary in height. Use `ViewThatFits` when a layout might not fit longer translations.
-- Use text styles (`.body`, `.headline`) rather than fixed point sizes, so line height adapts per script.
+- Use `.leading` and `.trailing` instead of `.left` and `.right` because they flip for right-to-left locales.
+- Do not hardcode frame widths or heights for text because translations vary in length and scripts vary in height. Use `ViewThatFits` when a layout might not fit longer translations.
+- Use text styles (`.body`, `.headline`) rather than fixed point sizes so line height adapts per script.
 
 ```swift
 // PREFER
@@ -157,11 +157,11 @@ ViewThatFits {
 
 ## Reading the Current Locale
 
-Use `@Environment(\.locale)` for locale-dependent logic in views, not `Locale.current` — the environment respects preview overrides and per-view injection.
+Use `@Environment(\.locale)` for locale-dependent logic in views instead of `Locale.current`. The environment value respects preview overrides and per-view injection.
 
 ## String(localized:) Outside SwiftUI Views
 
-When you need a localized `String` outside a view, use `String(localized:)`, not `NSLocalizedString`. Don't interpolate inside `NSLocalizedString` — Xcode extracts keys from literals at build time and can't extract interpolated values. `String(localized:)` supports interpolation (it extracts the format string and treats values as runtime arguments) and is preferred over `String(format:)`, which always renders digits as 0–9 regardless of locale.
+When you need a localized `String` outside a view, use `String(localized:)` instead of `NSLocalizedString`. Do not interpolate inside `NSLocalizedString` because Xcode extracts keys from literals at build time and cannot extract interpolated values. `String(localized:)` supports interpolation by extracting the format string and treating values as runtime arguments. Prefer `String(localized:)` over `String(format:)`, which always renders digits as 0–9 regardless of locale.
 
 ```swift
 // PREFER
@@ -170,9 +170,9 @@ let title = String(localized: "activity_summary", comment: "Dashboard header")
 
 ## Comments for Translators
 
-Add a `comment:` describing the UI element and its purpose, especially for ambiguous strings. For interpolated strings, describe each placeholder by position — translators don't see Swift variable names. Comments can live at the call site or in the String Catalog's per-string Comment field; keep one source of truth per string.
+Add a `comment:` describing the UI element and its purpose, especially for ambiguous strings. For interpolated strings, describe each placeholder by position because translators do not see Swift variable names. Store comments at the call site or in the String Catalog Comment field. Keep one source of truth per string.
 
-In Xcode 27, a comment of `"do not translate"` marks the string as "Don't Translate" in the String Catalog and as `translate="no"` in exported XLIFF files. Use it for a name that must stay as is but still goes through a localized API.
+In Xcode 27, a comment of `"do not translate"` marks the string as "Don't Translate" in the String Catalog. It also exports as `translate="no"` in XLIFF files. Use this comment for a name that must remain unchanged while passing through a localized API.
 
 ```swift
 // AVOID: "Edit" could be a noun or a verb
@@ -186,12 +186,12 @@ Text("Completed \(count) of \(total)",
 
 ## Summary Checklist
 
-- [ ] String literals passed directly to `Text`/`Button`/`Label` (not wrapped in `NSLocalizedString`/`String(localized:)`)
+- [ ] String literals passed directly to `Text`, `Button`, and `Label` (not wrapped in `NSLocalizedString` or `String(localized:)`)
 - [ ] `bundle: #bundle` on user-facing strings inside frameworks and Swift packages
-- [ ] User-facing text on models/non-view types typed as `LocalizedStringResource`, not `String`
+- [ ] User-facing text on models and non-view types typed as `LocalizedStringResource`, not `String`
 - [ ] Interpolation (not `+`) for dynamic strings; no sentence assembly from fragments
-- [ ] Case baked into the string, not applied via `.textCase`
-- [ ] Dates/numbers/currencies use `format:` / `.formatted()` with locale-aware styles
-- [ ] `.leading`/`.trailing` (not `.left`/`.right`); no hardcoded text frame sizes
+- [ ] Case included in the string, not applied via `.textCase`
+- [ ] Dates, numbers, and currencies use `format:` or `.formatted()` with locale-aware styles
+- [ ] `.leading` and `.trailing` (not `.left` and `.right`); no hardcoded text frame sizes
 - [ ] `@Environment(\.locale)` for locale logic in views
 - [ ] `comment:` provided for ambiguous strings and interpolated placeholders

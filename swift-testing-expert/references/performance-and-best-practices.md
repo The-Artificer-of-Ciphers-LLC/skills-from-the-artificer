@@ -12,22 +12,22 @@
 - [6) Keep setup cheap and scoped](#6-keep-setup-cheap-and-scoped)
 - [7) Use `.serialized` narrowly](#7-use-serialized-narrowly)
 - [8) Flakiness reduction checklist](#8-flakiness-reduction-checklist)
-- [Quick do / don't](#quick-do--dont)
+- [Quick do and do not](#quick-do-and-do-not)
 
 ## When to use this reference
 
-Use this file when test runs are slow, flaky, or not scaling in CI, and when you need practical patterns for fast, deterministic Swift Testing suites.
+Use this file when test runs are slow, flaky, or not scaling in CI. It provides practical patterns for fast, deterministic Swift Testing suites.
 
 ## Core principles
 
 - Prefer deterministic tests over timing-sensitive tests.
-- Prefer synchronous verification when asynchronous waiting is not required.
+- Prefer synchronous verification when the test does not require asynchronous waiting.
 - Keep tests independent so parallel execution remains safe and effective.
 - Treat `.serialized` as a temporary compromise, not a default architecture.
 
 ## 1) Keep tests synchronous where possible
 
-Synchronous tests generally run faster and are easier to reason about.
+Synchronous tests generally run faster and are easier to understand.
 
 ```swift
 import Testing
@@ -41,7 +41,7 @@ struct PriceCalculator {
 }
 ```
 
-Avoid introducing `async` or sleeps for purely synchronous logic.
+Do not introduce `async` or sleeps for purely synchronous logic.
 
 ```swift
 // Avoid:
@@ -53,7 +53,7 @@ Avoid introducing `async` or sleeps for purely synchronous logic.
 
 ## 2) Avoid unnecessary main-actor isolation
 
-`@MainActor` can reduce useful parallelization and should be used only when code truly needs main-thread isolation.
+`@MainActor` can reduce useful parallelization. Use it only when code truly needs main-thread isolation.
 
 ```swift
 import Testing
@@ -92,7 +92,7 @@ enum Globals {
 }
 ```
 
-Better: create isolated state per test.
+Instead, create isolated state per test.
 
 ```swift
 import Testing
@@ -110,7 +110,7 @@ struct SessionState {
 
 ## 4) Prefer in-memory dependencies for the fast path
 
-Use fakes/in-memory repositories for high-volume test runs; reserve real integration dependencies for dedicated plans.
+Use fakes or in-memory repositories for high-volume test runs. Reserve real integration dependencies for dedicated test plans.
 
 ```swift
 import Testing
@@ -146,13 +146,13 @@ func validPorts(_ port: Int) {
 }
 ```
 
-This reduces duplicated setup code and gives argument-level failure visibility.
+This pattern reduces duplicated setup code and gives argument-level failure visibility.
 
 ## 6) Keep setup cheap and scoped
 
-- Build expensive fixtures only when needed.
-- Prefer per-suite immutable setup for shared readonly data.
-- Avoid network/file-system setup in unit tests unless behavior depends on it.
+- Build expensive fixtures only when a test needs them.
+- Prefer per-suite immutable setup for shared read-only data.
+- Avoid network or file-system setup in unit tests unless behavior depends on it.
 
 ```swift
 import Testing
@@ -182,20 +182,20 @@ struct TemporarySerialDBTests {
 }
 ```
 
-Add TODO context and remove once dependencies are isolated.
+Add a `TODO` comment with context, and remove `.serialized` once you isolate the dependencies.
 
 ## 8) Flakiness reduction checklist
 
-- No reliance on execution order.
-- No shared mutable globals/singletons without reset.
-- No arbitrary sleeps as synchronization.
-- No hidden external dependencies in unit tests.
-- Deterministic fixtures and stable clocks/random sources.
-- Explicit known-issue wrappers for temporary failures.
+- Remove reliance on execution order.
+- Remove shared mutable globals or singletons without reset.
+- Remove arbitrary sleeps used as synchronization.
+- Remove hidden external dependencies from unit tests.
+- Use deterministic fixtures with stable clocks and random sources.
+- Use explicit known-issue wrappers for temporary failures.
 
-## Quick do / don't
+## Quick do and do not
 
-- Do optimize for determinism first, then speed.
-- Do keep most tests parallel-safe and dependency-light.
-- Don't treat test slowness as only a hardware problem.
-- Don't move everything to `@MainActor` or `.serialized` to silence flakiness.
+- Do: Optimize for determinism first, then speed.
+- Do: Keep most tests parallel-safe and dependency-light.
+- Do not: Treat test slowness as only a hardware problem.
+- Do not: Move everything to `@MainActor` or `.serialized` to hide flakiness.

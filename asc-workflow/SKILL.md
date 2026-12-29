@@ -1,16 +1,16 @@
 ---
 name: asc-workflow
-description: Define, validate, and run repo-local multi-step automations with `asc workflow` and `.asc/workflow.json`. Use when migrating from lane tools, wiring CI pipelines, or orchestrating repeatable `asc` + shell release flows with hooks, conditionals, and sub-workflows.
+description: Define, validate, and run repo-local multi-step automations with `asc workflow` and `.asc/workflow.json`. Use this skill when you migrate from lane tools, configure CI pipelines, or orchestrate repeatable `asc` and shell release flows with hooks, conditionals, and sub-workflows.
 ---
 
 # asc workflow
 
-Use this skill when you need lane-style automation inside the CLI using:
+Use this skill for lane-style automation inside the CLI with:
 - `asc workflow run`
 - `asc workflow validate`
 - `asc workflow list`
 
-This feature is best for deterministic automation that lives in your repo, is reviewable in PRs, and can run the same way locally and in CI.
+This feature works best for deterministic automation that lives in your repository. It is reviewable in pull requests and runs identically locally and in CI.
 
 ## Command discovery
 
@@ -22,7 +22,7 @@ This feature is best for deterministic automation that lives in your repo, is re
 
 ## End-to-end flow
 
-1. Author `.asc/workflow.json`
+1. Author `.asc/workflow.json`.
 2. Validate structure and references:
    - `asc workflow validate`
 3. Discover available workflows:
@@ -30,32 +30,32 @@ This feature is best for deterministic automation that lives in your repo, is re
    - `asc workflow list --all` (includes private helpers)
 4. Preview execution without side effects:
    - `asc workflow run --dry-run beta`
-5. Execute with runtime params:
+5. Execute with runtime parameters:
    - `asc workflow run beta BUILD_ID:123456789 GROUP_ID:abcdef`
-6. Continue a failed run without repeating the steps that succeeded:
-   - `asc workflow run beta --resume "RUN_ID"` (run ID from the JSON result; no extra params)
+6. Continue a failed run without repeating steps that succeeded:
+   - `asc workflow run beta --resume "RUN_ID"` (use the run ID from the JSON result; pass no extra parameters)
 
 ## Practical authoring rules
 
 - Keep workflow files in version control.
 - Use IDs in step commands where possible for deterministic automation.
 - Use `--confirm` for destructive `asc` operations inside steps.
-- Validate first, then dry-run, then real run.
-- Keep hooks lightweight and side-effect aware.
+- Validate first, then run a dry-run, and then run the real workflow.
+- Keep hooks lightweight and aware of side effects.
 
 ## File location and format
 
 - Default path: `.asc/workflow.json`
 - Override path: `asc workflow run --file ./path/to/workflow.json <name>`
-- JSONC comments are supported (`//` and `/* ... */`)
+- The parser supports JSONC comments (`//` and `/* ... */`).
 
 ## Output and CI contract
 
 - `stdout`: structured JSON result (`status`, `steps`, durations)
 - `stderr`: step command output, hook output, dry-run previews
-- `asc workflow validate` always prints JSON and returns non-zero when invalid
+- `asc workflow validate` always prints JSON and returns a non-zero exit code when invalid.
 
-This enables machine-safe checks:
+This contract enables machine-safe checks:
 
 ```bash
 asc workflow validate | jq -e '.valid == true'
@@ -66,9 +66,9 @@ asc workflow run beta BUILD_ID:123 GROUP_ID:xyz | jq -e '.status == "ok"'
 
 Top-level keys:
 - `env`: global defaults
-- `before_all`: command run once before steps
-- `after_all`: command run once after successful steps
-- `error`: command run when any failure occurs
+- `before_all`: command that runs once before steps
+- `after_all`: command that runs once after successful steps
+- `error`: command that runs when any failure occurs
 - `workflows`: named workflow map
 
 Workflow keys:
@@ -78,27 +78,27 @@ Workflow keys:
 - `steps`
 
 Step forms:
-- String shorthand: `"echo hello"` -> run step
+- String shorthand: `"echo hello"` defines a run step.
 - Object with:
   - `run`: shell command
   - `workflow`: call sub-workflow
   - `name`: label for reporting
-  - `if`: conditional var name
-  - `with`: env overrides for workflow-call steps only
-  - `outputs`: named values read from the step's JSON stdout, for example `{"BUILD_ID": "$.data.id"}`. Needs a `name`. Later steps use `${steps.<name>.BUILD_ID}`. Outputs are saved in the run state, so never map a secret
+  - `if`: conditional variable name
+  - `with`: environment overrides for workflow-call steps only
+  - `outputs`: named values read from the step JSON stdout, for example `{"BUILD_ID": "$.data.id"}`. Requires a `name`. Later steps reference `${steps.<name>.BUILD_ID}`. The runner saves outputs in the run state, so never map a secret.
   - `retry`: `{"max_attempts": 3, "delay": "5s"}`, only for commands that are safe to repeat
   - `timeout`: limit per attempt, for example `"2m"`
-- `outputs`, `retry` and `timeout` work on `run` steps only.
+- `outputs`, `retry`, and `timeout` work on `run` steps only.
 
 ## Runtime params (`KEY:VALUE` / `KEY=VALUE`)
 
 - `asc workflow run <name> [KEY:VALUE ...]` supports both separators:
   - `VERSION:2.1.0`
   - `VERSION=2.1.0`
-- If both separators exist, the first one wins.
-- Repeated keys are last-write-wins.
-- In step commands, reference params via shell expansion (`$VAR`).
-- Avoid putting secrets in `.asc/workflow.json`; pass them via CI secrets/env.
+- If both separators exist, the first separator wins.
+- For repeated keys, the last value wins.
+- In step commands, reference parameters through shell expansion (`$VAR`).
+- Do not put secrets in `.asc/workflow.json`. Pass secrets through CI secrets or environment variables.
 
 ## Run-tail flags
 
@@ -115,20 +115,20 @@ Examples:
 
 ## Execution semantics
 
-- `before_all` runs once before step execution
-- `after_all` runs only when steps succeed
-- `error` runs on failure (step failure, before/after hook failure)
-- Sub-workflows are executed inline as part of the call step
-- Maximum sub-workflow nesting depth is 16
+- `before_all` runs once before step execution.
+- `after_all` runs only when all steps succeed.
+- `error` runs on failure (step failure or before/after hook failure).
+- The runner executes sub-workflows inline as part of the call step.
+- The maximum sub-workflow nesting depth is 16.
 
 ## Env precedence
 
 Main workflow run:
-- `definition.env` < `workflow.env` < CLI params
+- `definition.env` < `workflow.env` < CLI parameters
 
 Sub-workflow call step (`"workflow": "...", "with": {...}`):
 - sub-workflow `env` defaults
-- caller env (including CLI params) overrides
+- caller environment (including CLI parameters) overrides defaults
 - step `with` overrides all
 
 ## Sub-workflows and private workflows
@@ -136,30 +136,30 @@ Sub-workflow call step (`"workflow": "...", "with": {...}`):
 - Use `"workflow": "<name>"` to call helper workflows.
 - Use `"private": true` for helper-only workflows.
 - Private workflows:
-  - cannot be run directly
-  - can be called by other workflows
-  - are hidden from `asc workflow list` unless `--all` is used
+  - cannot run directly
+  - accept calls from other workflows
+  - remain hidden from `asc workflow list` unless you pass `--all`
 - Validation catches unknown workflow references and cyclic references.
 
 ## Conditionals (`if`)
 
 - Add `"if": "VAR_NAME"` on a step.
-- Step runs only if `VAR_NAME` is truthy.
-- Truthy: `1`, `true`, `yes`, `y`, `on` (case-insensitive).
+- The step runs only if `VAR_NAME` is truthy.
+- Truthy values: `1`, `true`, `yes`, `y`, `on` (case-insensitive).
 - Resolution order for `if` lookup:
-  1. merged workflow env/params
+  1. merged workflow environment and parameters
   2. `os.Getenv(VAR_NAME)`
 
 ## Dry-run behavior
 
 - `asc workflow run --dry-run <name>` does not execute commands.
 - It prints previews to `stderr`.
-- Dry-run shows raw commands (without env expansion), which helps avoid secret leakage in previews.
+- Dry-run mode shows raw commands without environment expansion, which helps prevent secret leakage in previews.
 
 ## Shell behavior
 
 - Run steps use `bash -o pipefail -c` when bash is available.
-- Fallback is `sh -c` when bash is unavailable.
+- The runner falls back to `sh -c` when bash is unavailable.
 - Pipelines therefore fail correctly in most CI shells when bash exists.
 
 ## Example `.asc/workflow.json`

@@ -7,6 +7,6 @@
 - `parallelization-and-isolation.md` - default parallel execution, random order, `.serialized`, and isolation patterns
 - `performance-and-best-practices.md` - test speed, determinism, flaky-test prevention, and parallel-safe defaults
 - `async-testing-and-waiting.md` - async/await in tests, callback bridging, and event-stream verification
-- `migration-from-xctest.md` - pragmatic XCTest -> Swift Testing migration workflow
-- `newer-features.md` - UI tests with `XCUIAutomation`, exit tests, attachments, cancellation, repetition (Swift 6.2 to 6.4)
-- `xcode-workflows.md` - navigator/report workflows, insights, and diagnostics quality
+- `migration-from-xctest.md` - pragmatic XCTest to Swift Testing migration workflow
+- `newer-features.md` - UI tests with `XCUIAutomation`, exit tests, attachments, cancellation, and repetition (Swift 6.2 to 6.4)
+- `xcode-workflows.md` - navigator and report workflows, insights, and diagnostics quality

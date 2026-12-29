@@ -1,8 +1,8 @@
 # Testing Concurrent Code
 
-Use this when:
+Use this reference when:
 
-- You are writing async tests.
+- You write async tests.
 - A test is flaky because of task scheduling or actor isolation.
 - You need to replace XCTest waiting APIs or verify deallocation.
 
@@ -10,26 +10,33 @@ Skip this file if:
 
 - You mainly need production ownership guidance. Use `actors.md`, `tasks.md`, or `memory-management.md`.
 
-Jump to:
+## Contents
 
-- Swift Testing (Recommended)
-- Awaiting Async Callbacks
-- Setup and Teardown
-- Handling Flaky Tests
-- Swift Concurrency Extras
-- XCTest Patterns (Legacy)
-- Memory Management Tests
-- Testing Checklist
+- [Recommendation: Use Swift Testing](#recommendation-use-swift-testing)
+- [Swift Testing Basics](#swift-testing-basics)
+- [Awaiting Async Callbacks](#awaiting-async-callbacks)
+- [Setup and Teardown](#setup-and-teardown)
+- [Handling Flaky Tests](#handling-flaky-tests)
+- [XCTest Patterns (Legacy)](#xctest-patterns-legacy)
+- [Common Patterns](#common-patterns)
+- [Testing Memory Management](#testing-memory-management)
+- [Best Practices](#best-practices)
+- [Migration from XCTest](#migration-from-xctest)
+- [Troubleshooting](#troubleshooting)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Testing Checklist](#testing-checklist)
+- [Further Learning](#further-learning)
 
 ## Recommendation: Use Swift Testing
 
-**Swift Testing is strongly recommended** for new projects and tests. It provides:
+Use Swift Testing for new projects and tests. It provides:
+
 - Modern Swift syntax with macros
 - Better concurrency support
 - Cleaner test structure
 - More flexible test organization
 
-XCTest patterns are included for legacy codebases.
+This guide includes XCTest patterns for legacy codebases.
 
 ## Swift Testing Basics
 
@@ -45,7 +52,8 @@ func emptyQuery() async {
 }
 ```
 
-**Key differences from XCTest**:
+Key differences from XCTest:
+
 - `@Test` macro instead of `XCTestCase`
 - `#expect` instead of `XCTAssert`
 - Structs preferred over classes
@@ -63,15 +71,15 @@ func searchReturnsResults() async {
 }
 ```
 
-Mark test with actor if system under test requires it.
+If the system under test requires an actor, mark the test with that actor.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 11.2: Testing concurrent code using Swift Testing](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive:** [Lesson 11.2: Testing concurrent code using Swift Testing](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Awaiting Async Callbacks
 
 ### Using continuations
 
-When testing unstructured tasks:
+Use a continuation when you test unstructured tasks:
 
 ```swift
 @Test
@@ -93,11 +101,11 @@ func searchTaskCompletes() async {
 }
 ```
 
-**Use when**: Testing code that spawns unstructured tasks.
+**Use when:** You test code that spawns unstructured tasks.
 
 ### Using confirmations
 
-For structured async code:
+Use a confirmation for structured async code:
 
 ```swift
 @Test
@@ -120,7 +128,7 @@ func searchTriggersObservation() async {
 }
 ```
 
-**Critical**: Must `await` async work for confirmation to validate.
+**Critical:** Use `await` on the async work so the confirmation can validate.
 
 ## Setup and Teardown
 
@@ -148,11 +156,11 @@ final class DatabaseTests {
 }
 ```
 
-**Limitation**: `deinit` cannot call async methods.
+**Limitation:** `deinit` cannot call async methods.
 
 ### Test Scoping Traits
 
-For async teardown:
+Use test scoping traits for async teardown:
 
 ```swift
 @MainActor
@@ -195,7 +203,7 @@ func specificTest() async throws {
 }
 ```
 
-**Use when**: Need async cleanup after each test.
+**Use when:** You need async cleanup after each test.
 
 ## Handling Flaky Tests
 
@@ -217,7 +225,7 @@ func isLoadingState() async throws {
 }
 ```
 
-**Issue**: Task may complete before we check `isLoading`.
+**Issue:** The task can complete before the test checks `isLoading`.
 
 ### Solution: Swift Concurrency Extras
 
@@ -245,9 +253,9 @@ func isLoadingState() async throws {
 }
 ```
 
-**Add package**: `https://github.com/pointfreeco/swift-concurrency-extras.git`
+**Add package:** `https://github.com/pointfreeco/swift-concurrency-extras.git`
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 11.3: Using Swift Concurrency Extras by Point-Free](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive:** [Lesson 11.3: Using Swift Concurrency Extras by Point-Free](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### Serial execution required
 
@@ -259,7 +267,7 @@ final class ImageFetcherTests {
 }
 ```
 
-**Critical**: Main serial executor doesn't work with parallel test execution.
+**Critical:** The main serial executor does not work with parallel test execution.
 
 ## XCTest Patterns (Legacy)
 
@@ -299,7 +307,7 @@ func testSearchTask() async {
 }
 ```
 
-**Critical**: Use `await fulfillment(of:)`, not `wait(for:)` to avoid deadlocks.
+**Critical:** Use `await fulfillment(of:)` instead of `wait(for:)` to prevent deadlocks.
 
 ### Setup and teardown
 
@@ -315,9 +323,9 @@ final class DatabaseTests: XCTestCase {
 }
 ```
 
-Mark as `async throws` to call async methods.
+Mark these methods as `async throws` to call async methods.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 11.1: Testing concurrent code using XCTest](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive:** [Lesson 11.1: Testing concurrent code using XCTest](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### Main serial executor for all tests
 
@@ -462,20 +470,20 @@ func noRetainCycle() async {
 
 ## Best Practices
 
-1. **Use Swift Testing for new code** - modern, better concurrency support
-2. **Mark tests with correct isolation** - @MainActor when needed
-3. **Use confirmations over continuations** - when structured concurrency allows
-4. **Serialize tests with main serial executor** - avoid flaky tests
-5. **Test cancellation explicitly** - ensure proper cleanup
-6. **Verify deallocation** - catch retain cycles early
-7. **Use Task.yield() strategically** - control execution in tests
-8. **Avoid sleep in tests** - use continuations/confirmations instead
-9. **Test actor isolation** - verify thread safety
-10. **Keep tests deterministic** - avoid timing dependencies
+1. **Use Swift Testing for new code:** It provides modern syntax and better concurrency support.
+2. **Mark tests with the correct isolation:** Add `@MainActor` when the test requires it.
+3. **Use confirmations instead of continuations:** Prefer confirmations when structured concurrency allows.
+4. **Serialize tests with the main serial executor:** Prevent flaky tests from parallel scheduling.
+5. **Test cancellation explicitly:** Verify that canceled tasks clean up properly.
+6. **Verify deallocation:** Detect retain cycles early.
+7. **Use `Task.yield()` strategically:** Control task execution order in tests.
+8. **Avoid `Task.sleep` in tests:** Use continuations or confirmations instead.
+9. **Test actor isolation:** Verify thread safety across actor boundaries.
+10. **Keep tests deterministic:** Avoid timing dependencies.
 
 ## Migration from XCTest
 
-### XCTest → Swift Testing
+### XCTest to Swift Testing
 
 ```swift
 // XCTest
@@ -495,7 +503,7 @@ struct MyTests {
 }
 ```
 
-### Expectations → Confirmations
+### Expectations to Confirmations
 
 ```swift
 // XCTest
@@ -509,7 +517,7 @@ await confirmation { confirm in
 }
 ```
 
-### Setup/Teardown → Traits
+### Setup/Teardown to Traits
 
 ```swift
 // XCTest
@@ -534,59 +542,59 @@ struct SetupTrait: TestTrait, TestScoping {
 
 ### Test hangs
 
-**Cause**: Waiting for expectation that never fulfills.
+**Cause:** The test waits for an expectation that never fulfills.
 
-**Solution**: Add timeout, verify observation tracking.
+**Solution:** Add a timeout and verify the observation tracking.
 
 ### Flaky test
 
-**Cause**: Race condition in unstructured task.
+**Cause:** An unstructured task causes a race condition.
 
-**Solution**: Use main serial executor + Task.yield().
+**Solution:** Use the main serial executor and `Task.yield()`.
 
 ### Deadlock
 
-**Cause**: Using `wait(for:)` in async context.
+**Cause:** The test calls `wait(for:)` in an async context.
 
-**Solution**: Use `await fulfillment(of:)` instead.
+**Solution:** Use `await fulfillment(of:)` instead.
 
 ### Confirmation fails
 
-**Cause**: Not awaiting async work in confirmation block.
+**Cause:** The confirmation block does not `await` the async work.
 
-**Solution**: Add `await` before async calls.
+**Solution:** Add `await` before the async calls.
 
 ### Actor isolation error
 
-**Cause**: Test not marked with required actor.
+**Cause:** The test does not have the required actor annotation.
 
-**Solution**: Add `@MainActor` or appropriate actor to test.
+**Solution:** Add `@MainActor` or the required actor to the test.
 
 ## Common Mistakes Agents Make
 
-- **Flaky intermediate-state assertions**: Asserting `isLoading == true` immediately after creating a `Task` is a race condition — the task may not have started yet. Use `withMainSerialExecutor` + `Task.yield()` to control scheduling before asserting intermediate state.
-- **Using `Task.sleep` as a synchronization primitive** in tests instead of deterministic scheduling.
-- **Asserting intermediate state without controlling scheduling**: Always use `withMainSerialExecutor` when you need to observe state between task creation and completion. Note: `withMainSerialExecutor` does not work with parallel test execution — mark the suite `@Suite(.serialized)`.
-- **Reaching into isolated internals** instead of testing public behavior.
-- **Keeping both Swift Testing and XCTest versions** of the same example unless they teach different migration paths.
+- **Flaky intermediate-state assertions:** Asserting `isLoading == true` immediately after you create a `Task` causes a race condition. The task might not have started yet. Use `withMainSerialExecutor` and `Task.yield()` to control scheduling before you assert intermediate state.
+- **Using `Task.sleep` for synchronization:** Use deterministic scheduling instead of `Task.sleep` as a synchronization primitive in tests.
+- **Asserting intermediate state without controlling scheduling:** If you must observe state between task creation and completion, always use `withMainSerialExecutor`. Because `withMainSerialExecutor` does not work with parallel test execution, mark the suite with `@Suite(.serialized)`.
+- **Accessing isolated internals:** Test public behavior instead of accessing isolated internal state.
+- **Duplicating framework examples:** Do not keep both Swift Testing and XCTest examples unless they teach different migration paths.
 
 ## Testing Checklist
 
-- [ ] Tests marked with correct isolation
-- [ ] Using Swift Testing (recommended)
+- [ ] Tests marked with the correct isolation
+- [ ] Swift Testing used for new tests
 - [ ] Async methods properly awaited
 - [ ] Cancellation tested
 - [ ] Memory leaks checked
 - [ ] Race conditions handled
 - [ ] Timeouts appropriate
-- [ ] Flaky tests fixed with serial executor
+- [ ] Flaky tests fixed with the serial executor
 - [ ] Actor isolation verified
-- [ ] Cleanup in traits (not deinit)
+- [ ] Cleanup placed in traits instead of `deinit`
 
 ## Further Learning
 
-For advanced testing patterns, real-world examples, and migration strategies:
+For advanced testing patterns, real-world examples, and migration strategies, see:
+
 - [Swift Testing Documentation](https://developer.apple.com/documentation/testing)
 - [Swift Concurrency Extras](https://github.com/pointfreeco/swift-concurrency-extras)
 - [Swift Concurrency Course](https://www.swiftconcurrencycourse.com)
-

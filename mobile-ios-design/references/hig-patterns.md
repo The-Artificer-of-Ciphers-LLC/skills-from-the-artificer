@@ -17,7 +17,7 @@
 
 ### Standard Margins and Padding
 
-Apple gives no fixed margin for iOS. The system picks margins from the device, size class and presentation, so ask for the default instead of typing 16.
+Apple gives no fixed margin for iOS. The system selects margins based on the device, size class, and presentation. Request the default margin instead of a hard-coded `16`.
 
 ```swift
 extension View {
@@ -33,11 +33,11 @@ extension View {
 }
 ```
 
-- `List`, `Form` and navigation titles already use the right margins. Leave their insets alone.
-- Use `contentMargins(.horizontal, 24, for: .scrollContent)` (iOS 17+) to inset scroll content without clipping it or moving the scroll indicators.
-- Give a control a hit area of at least 44x44 points. Apple's stated minimum size for a control is 28x28.
-- Leave about 12 points around controls that have a bezel and about 24 around those that do not.
-- On iOS 27.1 and later a plain `UIView` has zero layout margins. In UIKit code, set `preservesSuperviewLayoutMargins` to inherit the view controller's margins.
+- `List`, `Form`, and navigation titles already use the correct margins. Do not modify their insets.
+- Use `contentMargins(.horizontal, 24, for: .scrollContent)` (iOS 17+) to inset scroll content without clipping it or moving scroll indicators.
+- Give each control a hit area of at least 44x44 points. Apple states a minimum size of 28x28 points for a control.
+- Leave approximately 12 points around controls with a bezel. Leave approximately 24 points around controls without a bezel.
+- On iOS 27.1 and later, a plain `UIView` has zero layout margins. In UIKit code, set `preservesSuperviewLayoutMargins` to inherit the margins of the view controller.
 
 ### Safe Area Handling
 
@@ -80,7 +80,7 @@ extension View {
 }
 ```
 
-Prefer a real toolbar where one fits. Custom bars do not move to the side on iPhone Duo.
+Use a standard toolbar when possible. Custom bars do not move to the side on iPhone Duo.
 
 ### Adaptive Layouts
 
@@ -116,14 +116,14 @@ struct AdaptiveGridView: View {
 
 ## Resizing and iPhone Duo
 
-- Use `horizontalSizeClass` and `verticalSizeClass` for layout. Do not use `UIDevice.current.userInterfaceIdiom`, interface orientation or `UIScreen.main`.
-- Outer display: compact width in both orientations. Inner display: regular width and height, whatever orientations the app declares.
-- Keep every feature available at every size. A larger window may show more of the hierarchy at once, never different features.
-- Safe-area insets can differ between opposite edges. Never double one side.
-- `NavigationSplitView`, `TabView`, sheets, alerts and menus already adapt to the fold.
-- Bars from `NavigationStack`, `NavigationSplitView` and `TabView` move to the side on the outer display, and on the inner display in landscape. Give each item a title and a symbol, because an item without a symbol stays in a horizontal bar.
-- For a custom full-screen layout on iOS 27.1+, read `reservedRegions(kind:)` from a `GeometryProxy`, or use `ArrangementView` for a primary and secondary pair.
-- Test in Xcode's Device Hub: both displays, every rotation, partly folded, and Split View on each side.
+- Use `horizontalSizeClass` and `verticalSizeClass` for layout. Do not use `UIDevice.current.userInterfaceIdiom`, interface orientation, or `UIScreen.main`.
+- The outer display has compact width in both orientations. The inner display has regular width and height for all declared orientations.
+- Keep every feature available at every window size. A larger window can show more of the hierarchy simultaneously, not different features.
+- Safe-area insets can differ between opposite edges. Do not double one side.
+- `NavigationSplitView`, `TabView`, sheets, alerts, and menus adapt to the fold automatically.
+- Bars from `NavigationStack`, `NavigationSplitView`, and `TabView` move to the side on the outer display and on the inner display in landscape. Give each bar item a title and a symbol. An item without a symbol remains in a horizontal bar.
+- For a custom full-screen layout on iOS 27.1+, read `reservedRegions(kind:)` from a `GeometryProxy`. Alternatively, use `ArrangementView` for a primary and secondary pair.
+- Test in the Xcode Device Hub: both displays, every rotation, partial folds, and Split View on each side.
 
 ## Typography Hierarchy
 
@@ -151,7 +151,7 @@ enum Typography {
 }
 ```
 
-Without `.bold()`, the four title styles are regular weight. 11 points is Apple's minimum text size on iOS. Avoid the ultralight, thin and light weights.
+Without `.bold()`, the four title styles use regular weight. The minimum text size on iOS is 11 points. Do not use ultralight, thin, or light weights.
 
 ### Custom Font with Dynamic Type
 
@@ -202,7 +202,7 @@ extension Color {
 }
 ```
 
-In plain SwiftUI, `.foregroundStyle(.secondary)` and `.background(.background)` cover most cases without these names. Use each color for its stated purpose: a separator color is not a text color.
+In plain SwiftUI, `.foregroundStyle(.secondary)` and `.background(.background)` cover most cases without these custom names. Use each color for its stated purpose. Do not use a separator color for text.
 
 ### Tint Colors
 
@@ -223,8 +223,8 @@ ContentView()
     .tint(.indigo)
 ```
 
-- Text up to 17 points needs a contrast ratio of 4.5:1. Text of 18 points or more, and bold text, needs 3:1.
-- On Liquid Glass, keep symbols and text in the default monochrome. Tint only the background of the main action, as `.glassProminent` and `.borderedProminent` do.
+- Text up to 17 points requires a contrast ratio of 4.5:1. Bold text and text of 18 points or more require a 3:1 ratio.
+- On Liquid Glass, keep symbols and text in the default monochrome. Tint only the background of the primary action, similar to `.glassProminent` and `.borderedProminent`.
 
 ## Navigation Patterns
 
@@ -261,7 +261,7 @@ struct SidebarDetailView: View {
 }
 ```
 
-The split view collapses to a stack in compact width, so it needs no size-class branch.
+The split view collapses to a stack in compact width, so it requires no size-class branch.
 
 ### Tab-Based Navigation
 
@@ -297,8 +297,8 @@ struct MainTabView: View {
 ```
 
 - Tabs are for navigation, not actions. Put actions in a toolbar.
-- Apple sets no fixed tab count. Use as few as the app needs and avoid the More tab that appears when they do not fit. If people can customize the bar on iPad, start with five or fewer.
-- Do not hide or disable a tab because its section is empty; explain the empty state inside it. With the iOS 27 SDK, selecting a hidden tab may crash the app.
+- Apple sets no fixed tab count. Use as few tabs as the app needs, and avoid the More tab. If users can customize the bar on iPad, start with five or fewer tabs.
+- Do not hide or disable a tab when its section is empty. Explain the empty state inside the tab instead. With the iOS 27 SDK, selecting a hidden tab can crash the app.
 - Give each tab a one-word label. Use badges only for critical information.
 
 ## Toolbar Patterns
@@ -340,10 +340,10 @@ struct ItemListScreen: View {
 }
 ```
 
-- Use plain symbols such as `plus` and `ellipsis`, not circled ones: the bar supplies the shape.
-- Remove `toolbarBackground` colors and materials on iOS 26+. They cover Liquid Glass and the scroll edge effect.
-- Separate groups with `ToolbarSpacer(.fixed)` (iOS 26+), and aim for three groups at most.
-- Prefer placements that state a purpose: `.cancellationAction`, `.confirmationAction`, `.primaryAction`. iPhone Duo orders its vertical bar by them.
+- Use plain symbols such as `plus` and `ellipsis` instead of circled symbols. The bar supplies the shape.
+- Remove `toolbarBackground` colors and materials on iOS 26+. They obscure Liquid Glass and the scroll edge effect.
+- Separate groups with `ToolbarSpacer(.fixed)` (iOS 26+). Limit the toolbar to three groups at most.
+- Prefer semantic placements such as `.cancellationAction`, `.confirmationAction`, and `.primaryAction`. iPhone Duo orders its vertical bar by these placements.
 
 ### Overflow and Priority (iOS 27+)
 
@@ -384,7 +384,7 @@ struct EditorScreen: View {
 }
 ```
 
-On iOS 27 the system moves items that do not fit into its own overflow menu. A hand-built ellipsis menu would become a submenu there.
+On iOS 27, the system moves items that do not fit into a system overflow menu. A custom ellipsis menu becomes a submenu inside it.
 
 ### Search Integration
 
@@ -421,9 +421,9 @@ struct SearchableView: View {
 ```
 
 - App-wide search: use a tab with the `.search` role.
-- Search in one screen: let it sit in the bottom toolbar where there is room. Add `.searchToolbarBehavior(.minimized)` (iOS 26+) to start it as a button.
-- Filtering one list: an inline field above that list, with `placement: .navigationBarDrawer(displayMode: .always)`.
-- Start with the broadest scope and let people narrow it.
+- Single-screen search: place it in the bottom toolbar when space permits. Add `.searchToolbarBehavior(.minimized)` (iOS 26+) to display it initially as a button.
+- Single-list filtering: use an inline field above the list with `placement: .navigationBarDrawer(displayMode: .always)`.
+- Start with the broadest scope and allow users to narrow it.
 
 ## Menu Patterns
 
@@ -440,10 +440,10 @@ Menu("Sort", systemImage: "arrow.up.arrow.down") {
 }
 ```
 
-- Every item needs a title. In the menu bars of iPadOS 27 and macOS 27, and in macOS context menus, SF Symbols on menu items are hidden by default.
-- Use icons sparingly: for common actions, key features, locations, devices, visual concepts such as rotate, and people's own folders and documents.
+- Give every item a title. Menu bars on iPadOS 27 and macOS 27, and macOS context menus, hide SF Symbols on menu items by default.
+- Use icons sparingly for common actions, key features, locations, devices, visual concepts such as rotate, and user folders or documents.
 - Within a group, give every item an icon or none.
-- Put the actions a row offers on swipe at the top of its context menu.
+- Place swipe actions for a row at the top of its context menu.
 
 ## Feedback Patterns
 
@@ -467,7 +467,7 @@ struct SubmitButton: View {
 }
 ```
 
-Standard controls such as pickers, toggles and sliders already play haptics. Use a pattern for its stated meaning, and pair important haptics with something people can see or hear.
+Standard controls such as pickers, toggles, and sliders play haptics automatically. Use each pattern for its stated meaning. Pair important haptics with visual or audio feedback.
 
 ### Visual Feedback
 
@@ -565,7 +565,7 @@ struct DynamicTypeView: View {
 }
 ```
 
-People should be able to enlarge text by at least 200 percent without losing content.
+Users must be able to enlarge text by at least 200 percent without losing content.
 
 ## Error Handling UI
 

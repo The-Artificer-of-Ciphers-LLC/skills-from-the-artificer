@@ -1,8 +1,8 @@
 # Document-Based Apps (SDK 27+)
 
-> The `Document` protocol family replaces `FileDocument` / `ReferenceFileDocument` for new code on iOS 27, macOS 27, and visionOS 27. **Unavailable on watchOS and tvOS.** For older deployment targets, see the `FileDocument` section in `references/macos-scenes.md`.
+> The `Document` protocol family replaces `FileDocument` and `ReferenceFileDocument` for new code on iOS 27, macOS 27, and visionOS 27. It does not support watchOS or tvOS. For older deployment targets, see the `FileDocument` section in `references/macos-scenes.md`.
 
-## Table of Contents
+## Contents
 
 - [Protocol Map](#protocol-map)
 - [Read and Write Flow](#read-and-write-flow)
@@ -24,7 +24,7 @@
 | Symbol | Role |
 |---|---|
 | `ReadableDocument` | Read-only. Requires `readableContentTypes`, `reader(configuration:)`, `apply(snapshot:previous:)`. |
-| `WritableDocument` | Saving. Requires `writer(configuration:)` and `snapshot(contentType:)`; `writableContentTypes` defaults to `readableContentTypes` when both protocols are adopted. |
+| `WritableDocument` | Saving. Requires `writer(configuration:)` and `snapshot(contentType:)`; `writableContentTypes` defaults to `readableContentTypes` when the type adopts both protocols. |
 | `Document` | `ReadableDocument & WritableDocument`, no requirements of its own. |
 | `DocumentReader` | `@concurrent func read(from:progress:) async throws -> sending Snapshot` |
 | `DocumentWriter` | `@concurrent func write(snapshot:to:previous:progress:) async throws`. Some Apple pages still show the older label `content:`; the declared label is `snapshot:`. |
@@ -33,23 +33,23 @@
 | `URLDocumentConfiguration` | `@MainActor @Observable`, not `Sendable`. `fileURL`, `lastContentModificationDate`, `creationSource`, `makeFileCoordinator()`. |
 | `DocumentCreationContext` | `creationSource: DocumentCreationSource?`. Always `nil` on macOS. |
 
-Documents are `AnyObject`-constrained, so a document is a class. Mark it `@Observable` so SwiftUI tracks individual property changes instead of recreating the model.
+Documents have an `AnyObject` constraint, so a document must be a class. Mark it `@Observable` so SwiftUI tracks individual property changes instead of recreating the model.
 
-A **snapshot** is the document's state at one moment. It can be any type — `String`, a struct, or the document itself — and reading and writing may use different snapshot types. Keep snapshot, reader, and writer types at `internal` access; protocol requirements expose them in signatures, so `private` or `fileprivate` fails to compile.
+A **snapshot** represents the state of the document at one moment. It can be any type (`String`, a struct, or the document itself), and reading and writing may use different snapshot types. Keep snapshot, reader, and writer types at `internal` access. Protocol requirements expose those types in signatures, so `private` or `fileprivate` access fails to compile.
 
 ## Read and Write Flow
 
-**Open:** `reader(configuration:)` → `read(from:progress:)` in the background → `apply(snapshot:previous:)` on the main actor.
+**Open:** `reader(configuration:)` -> `read(from:progress:)` in the background -> `apply(snapshot:previous:)` on the main actor.
 
-**Save:** `snapshot(contentType:)` on the main actor → `writer(configuration:)` → `write(snapshot:to:previous:progress:)` in the background with coordinated file access.
+**Save:** `snapshot(contentType:)` on the main actor -> `writer(configuration:)` -> `write(snapshot:to:previous:progress:)` in the background with coordinated file access.
 
-SwiftUI calls `reader(configuration:)` again when another process changes the file, so `apply` must work on a document that already has content.
+SwiftUI calls `reader(configuration:)` again when another process changes the file. Ensure `apply` works on a document that already has content.
 
-`snapshot(contentType:)` and `apply(snapshot:previous:)` are `@MainActor async throws` — keep them cheap and serialize inside `read(…)` / `write(…)`. Inside those methods, use the `source` / `destination` parameter rather than `configuration.fileURL`; the framework hands you the URL for *this* operation, which is not necessarily the document's URL.
+`snapshot(contentType:)` and `apply(snapshot:previous:)` are `@MainActor async throws`. Keep them fast and serialize inside `read(…)` and `write(…)`. Inside those methods, use the `source` or `destination` parameter rather than `configuration.fileURL`. The framework passes the URL for *this* operation, which is not always the URL of the document.
 
 ## Flat-File Document
 
-`FileWrapperDocumentReader` and `FileWrapperDocumentWriter` handle file coordination for you. `readableContentTypes` drives the document browser; `writableContentTypes` drives the save panel. A document can be `@MainActor` or nonisolated. If the class is `@MainActor`, or the module uses `MainActor` default isolation, mark `reader(configuration:)` and `writer(configuration:)` as `nonisolated`; those two requirements are not main-actor isolated.
+`FileWrapperDocumentReader` and `FileWrapperDocumentWriter` handle file coordination for you. `readableContentTypes` drives the document browser, and `writableContentTypes` drives the save panel. A document can be `@MainActor` or nonisolated. If the class is `@MainActor`, or the module uses `MainActor` default isolation, mark `reader(configuration:)` and `writer(configuration:)` as `nonisolated`. Those two requirements do not run on the main actor.
 
 ```swift
 import SwiftUI
@@ -88,7 +88,7 @@ final class TextDocument: Document {
 
 ## Undo Registration Is Required for Autosave
 
-SwiftUI detects unsaved changes through the undo stack. **Without registered undo actions, autosave never runs.** Read `\.undoManager` from the environment and register an undo action for every change:
+SwiftUI detects unsaved changes through the undo stack. Without registered undo actions, autosave never runs. Read `\.undoManager` from the environment and register an undo action for every change:
 
 ```swift
 struct TextDocumentView: View {
@@ -106,7 +106,7 @@ struct TextDocumentView: View {
 }
 ```
 
-Redo needs an undo registration made while the undo runs. For edits made in code, put the change in a `@MainActor` method that registers its own inverse, and call that same method from the undo closure:
+Redo requires an undo registration made while the undo runs. For edits in code, place the change in a `@MainActor` method that registers its own inverse. Call that same method from the undo closure:
 
 ```swift
 @MainActor
@@ -121,7 +121,7 @@ func setText(_ newText: String, undoManager: UndoManager?) {
 
 ## DocumentGroup and Launch Scenes
 
-`DocumentGroup` (or `DocumentGroupLaunchScene`) must be the app's first scene to opt into autosave, file coordination, file dialogs, undo management, and conflict resolution. On iOS, set `UISupportsDocumentBrowser` to `YES` to present a document browser.
+Make `DocumentGroup` or `DocumentGroupLaunchScene` the first scene in the app. That enables autosave, file coordination, file dialogs, undo management, and conflict resolution. On iOS, set `UISupportsDocumentBrowser` to `YES` to present a document browser.
 
 ```swift
 DocumentGroup { document in
@@ -131,15 +131,15 @@ DocumentGroup { document in
 }
 ```
 
-The full initializer is `init(allowCreating:editor:makeDocument:)`. Pass `allowCreating: false` for an app that edits existing files but does not create new ones.
+The full initializer is `init(allowCreating:editor:makeDocument:)`. Pass `allowCreating: false` for an app that edits existing files without creating new files.
 
-Read-only apps conform only to `ReadableDocument` and use `init(viewer:makeReadableDocument:)`, with `CFBundleTypeRole` set to `Viewer` instead of `Editor`.
+Read-only apps conform only to `ReadableDocument` and use `init(viewer:makeReadableDocument:)`. Set `CFBundleTypeRole` to `Viewer` instead of `Editor`.
 
-`makeDocument` is `async` and runs on the main actor, so you can suspend it to show a template picker or import preview before the document appears; throw `CancellationError` to cancel. Apple's pattern stores a `CheckedContinuation`, presents the picker, and resumes the continuation with the choice. In a launch scene, `NewDocumentButton(_:contentType:source:_:)` takes an async closure that returns the URL of a prepared document, or `nil` for an empty one.
+`makeDocument` is `async` and runs on the main actor. You can suspend `makeDocument` to show a template picker or import preview before the document appears, or throw `CancellationError` to cancel. Apple stores a `CheckedContinuation`, presents the picker, and resumes the continuation with the choice. In a launch scene, `NewDocumentButton(_:contentType:source:_:)` takes an async closure that returns the URL of a prepared document, or `nil` for an empty document.
 
 In apps built with the macOS 27 SDK, the `\.newDocument` environment action also accepts an in-memory `ReadableDocument`. Use it for "New from Template" commands.
 
-`DocumentGroupLaunchScene` (iOS 18+, visionOS 2+, not macOS) hosts `NewDocumentButton`s, each carrying a `DocumentCreationSource`. `NewDocumentButton(_:contentType:source:)` and `DocumentCreationSource(id:)` need iOS 27 or visionOS 27 and do not exist on macOS. Read `context.creationSource` in `makeDocument` to configure the new document:
+`DocumentGroupLaunchScene` (iOS 18+, visionOS 2+, not macOS) hosts `NewDocumentButton` items, each with a `DocumentCreationSource`. `NewDocumentButton(_:contentType:source:)` and `DocumentCreationSource(id:)` require iOS 27 or visionOS 27 and do not exist on macOS. Read `context.creationSource` in `makeDocument` to configure the new document:
 
 ```swift
 DocumentGroupLaunchScene("My Notes") {
@@ -155,11 +155,11 @@ extension DocumentCreationSource {
 }
 ```
 
-Put `NewDocumentButton` first, or second when there are exactly two actions. With more than two actions, the rest move to a "More" menu, and people can't create documents from that menu.
+Put `NewDocumentButton` first, or second when there are two actions. With more than two actions, the remaining items move to a "More" menu where users cannot create documents.
 
 ## Custom Readers and Writers (Direct URL Access)
 
-Implement `DocumentReader` / `DocumentWriter` directly when you need streaming, custom write logic, or a file URL for frameworks such as Core Graphics, AVFoundation, or PDFKit. Their `Source` and `Destination` associated types default to `URL`; specialize them only when the backing store requires another type.
+Implement `DocumentReader` and `DocumentWriter` directly for streaming or custom write logic. Also use them when Core Graphics, AVFoundation, or PDFKit requires a file URL. Their `Source` and `Destination` associated types default to `URL`. Specialize them only when the backing store requires another type.
 
 ```swift
 struct Reader: DocumentReader {
@@ -174,19 +174,19 @@ struct Reader: DocumentReader {
 }
 ```
 
-The writer's `previous` parameter holds the last successfully written snapshot; ignoring it and rewriting everything is the simplest correct behavior.
+The `previous` parameter of the writer holds the last snapshot that the writer saved. Ignoring `previous` and rewriting all content is the simplest correct behavior.
 
 ## Package Documents
 
-A package is a directory the system presents as one item. `FileWrapperDocumentReader` / `FileWrapperDocumentWriter` work here too: read children from `directory.fileWrappers`, and build a fresh `FileWrapper(directoryWithFileWrappers:)` with `preferredFilename` set on each child when writing.
+A package is a directory that the system presents as one item. `FileWrapperDocumentReader` and `FileWrapperDocumentWriter` work here too. Read children from `directory.fileWrappers`, and build a fresh `FileWrapper(directoryWithFileWrappers:)` with `preferredFilename` on each child when writing.
 
-Rewriting the whole package on every save is the default recommendation. `FileWrapper` loads contents **on demand**, so a child can be gone by the time you call `regularFileContents` — always handle errors when reading children.
+Rewriting the whole package on every save is the default recommendation. `FileWrapper` loads contents **on demand**, so a child can disappear before you call `regularFileContents`. Always handle errors when reading children.
 
-Incremental writes are worth it only against a measured problem. The writer closure's second parameter holds the `FileWrapper` from the last read or write, or `nil`. To write less, replace only the changed children in that wrapper, remove children that your metadata no longer lists, and return the same wrapper; `FileWrapper` then writes only the children whose contents changed. A custom `DocumentWriter` can compare its `previous` snapshot with the new one instead.
+Use incremental writes only to fix a measured performance problem. The second parameter of the writer closure holds the `FileWrapper` from the last read or write, or `nil`. To write less, replace only the changed children in that wrapper and remove unlisted children. Then return the same wrapper. `FileWrapper` then writes only the children whose contents changed. A custom `DocumentWriter` can compare its `previous` snapshot with the new snapshot instead.
 
 ## Progress Reporting with `Subprogress`
 
-Custom readers and writers receive a `Subprogress` (Foundation, 27+). The `FileWrapper` convenience closures do **not**. The parameter is `consuming`: call `start(totalCount:)` on it once to get a `ProgressManager`.
+Custom readers and writers receive a `Subprogress` (Foundation, 27+), while `FileWrapper` convenience closures do not. The parameter is `consuming`. Call `start(totalCount:)` on it once to get a `ProgressManager`.
 
 ```swift
 let progressManager = progress.start(totalCount: 2)
@@ -196,15 +196,15 @@ let image = try decodeImage(from: data)
 progressManager.complete(count: 1)
 ```
 
-Count files for a package. For one large file, count bytes but report in chunks (Apple's sample aims for about 100 updates). SwiftUI decides case by case whether to show an indicator, and the iOS 27 and macOS 27 release notes list a known issue where document progress might not appear (158441261).
+Count files for a package. For one large file, count bytes and report in chunks (Apple samples target about 100 updates). SwiftUI decides case by case whether to show an indicator. The iOS 27 and macOS 27 release notes list a known issue where document progress might not appear (158441261).
 
 ## Coordinated Access Outside Read/Write
 
-SwiftUI coordinates `read` and `write` for you. For any other disk access — loading one file from a package on tap, for instance — retain the `URLDocumentConfiguration` passed to `makeDocument`, call `makeFileCoordinator()` on it for each operation, then use `coordinate(readingItemAt:options:error:)` (or the writing variant) and check the `NSError` out-parameter. Skipping coordination risks corruption when another process edits the same document.
+SwiftUI coordinates `read` and `write` for you. For any other disk access, such as loading one file from a package on tap, retain the `URLDocumentConfiguration` passed to `makeDocument`. Call `makeFileCoordinator()` on it for each operation, then call `coordinate(readingItemAt:options:error:)` (or the writing variant) and check the `NSError` out-parameter. Skipping coordination risks file corruption when another process edits the same document.
 
 ## Export
 
-Export to another location or format with `fileExporter(isPresented:document:contentType:defaultFilename:onCompletion:onCancellation:)` (27+), passing the `WritableDocument` itself. `contentType`, `defaultFilename`, and `onCancellation` have defaults. Use `fileExporter(isPresented:documents:contentTypes:onCompletion:onCancellation:)` for several documents. Both need a writer whose `Destination` is `URL`. The version without `onCancellation` is the older `FileDocument` one.
+Export to another location or format with `fileExporter(isPresented:document:contentType:defaultFilename:onCompletion:onCancellation:)` (27+), passing the `WritableDocument` itself. `contentType`, `defaultFilename`, and `onCancellation` have defaults. Use `fileExporter(isPresented:documents:contentTypes:onCompletion:onCancellation:)` for several documents. Both methods require a writer whose `Destination` is `URL`. The version without `onCancellation` is the older `FileDocument` modifier.
 
 ## Migrating from FileDocument
 
@@ -217,11 +217,11 @@ Export to another location or format with `fileExporter(isPresented:document:con
 | Single `Snapshot` type | Separate read and write snapshot types |
 | `FileDocument`: SwiftUI tracks edits through the binding. `ReferenceFileDocument`: undo registration | Undo registration required |
 
-`FileDocument`, `ReferenceFileDocument`, and their `DocumentGroup(newDocument:)` APIs are soft-deprecated in SDK 27: the release notes list them as deprecated, but the headers do not give a deprecation version. They remain the compatible option for deployment targets below the aligned 27 releases; follow `references/soft-deprecation.md` when deciding whether migration belongs in the current task. When migrating a `ReferenceFileDocument`, drop `ObservableObject` and `@Published` rather than layering `@Observable` on top.
+`FileDocument`, `ReferenceFileDocument`, and their `DocumentGroup(newDocument:)` APIs have soft-deprecation status in SDK 27. The release notes list them as deprecated, while the headers do not give a deprecation version. They remain the compatible option for deployment targets below the aligned 27 releases. Follow `references/soft-deprecation.md` when deciding whether migration belongs in the current task. When migrating a `ReferenceFileDocument`, remove `ObservableObject` and `@Published` rather than layering `@Observable` on top.
 
 ## Content Types
 
-Built-in formats need no custom type (`UTType.plainText`, `.jpeg`, `.pdf`). Declare a custom type in Info.plist under `UTExportedTypeDeclarations`, with its filename extension, then mirror it in code:
+Built-in formats need no custom type (`UTType.plainText`, `.jpeg`, `.pdf`). Declare a custom type in `Info.plist` under `UTExportedTypeDeclarations` with its filename extension, then mirror it in code:
 
 ```swift
 extension UTType {
@@ -229,4 +229,4 @@ extension UTType {
 }
 ```
 
-Use `static let` for exported types and a computed `static var` for `UTType(importedAs:)` types. Custom identifiers use reverse-DNS syntax. Flat files conform to `public.data`; packages conform to `com.apple.package`.
+Use `static let` for exported types and a computed `static var` for `UTType(importedAs:)` types. Custom identifiers use reverse-DNS syntax. Flat files conform to `public.data`, and packages conform to `com.apple.package`.

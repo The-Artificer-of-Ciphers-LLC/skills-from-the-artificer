@@ -1,6 +1,6 @@
 # SwiftUI List Patterns Reference
 
-## Table of Contents
+## Contents
 
 - [ForEach Identity and Stability](#foreach-identity-and-stability)
 - [Enumerated Sequences](#enumerated-sequences)
@@ -15,9 +15,9 @@
 
 ## ForEach Identity and Stability
 
-**Always provide stable identity for `ForEach`.** Never use `.indices` for dynamic content.
+Always provide a stable identity for `ForEach`. Do not use `.indices` for dynamic content.
 
-The same identity rules apply to any data-driven initializer that behaves like `ForEach`: collection-driven `List` (including selection-aware overloads), `Table`, `OutlineGroup`, `Picker` collections, and `DisclosureGroup` content. Ids must be stable, unique, independent of position or mutable content, and cheap to hash.
+The same identity rules apply to any data-driven initializer that behaves like `ForEach`. These initializers include collection-driven `List` (including selection-aware overloads), `Table`, `OutlineGroup`, `Picker` collections, and `DisclosureGroup` content. Identifiers must be stable, unique, independent of position or mutable content, and cheap to hash.
 
 ```swift
 // Good - stable identity via Identifiable
@@ -45,7 +45,7 @@ ForEach(users, id: \.self) { user in
 }
 ```
 
-**Critical**: Ensure **constant number of views per element** in `ForEach`:
+Ensure a constant number of views per element in `ForEach`:
 
 ```swift
 // Good - consistent view count
@@ -64,7 +64,7 @@ ForEach(items) { item in
 }
 ```
 
-**Avoid inline filtering:**
+Avoid inline filtering:
 
 ```swift
 // Bad - filters the whole collection on every body evaluation
@@ -85,9 +85,9 @@ var body: some View {
 }
 ```
 
-Cheap transformations — a small slice, `prefix(n)`, reading an already-prepared array — are fine inline. The rule targets work whose cost scales with the collection or that allocates new elements.
+Cheap inline transformations, such as a small slice, `prefix(n)`, or reading a prepared array, are acceptable. This rule targets work that allocates new elements or scales in cost with the collection size.
 
-**Avoid `AnyView` in list rows:**
+Avoid `AnyView` in list rows:
 
 ```swift
 // Bad - hides identity, increases cost
@@ -117,29 +117,29 @@ struct ItemRow: View {
 }
 ```
 
-Replacing `AnyView` with a `@ViewBuilder` helper that still branches at the top level is only half the fix; wrap the branching content in a single-root container so the row stays unary.
+Replacing `AnyView` with a `@ViewBuilder` helper that branches at the top level is incomplete. Wrap the branching content in a single-root container so the row remains unary.
 
-**Why**: Stable identity is critical for performance and animations. Unstable identity causes excessive diffing, broken animations, and potential crashes.
+Stable identity is critical for performance and animations. Unstable identity causes excessive diffing, broken animations, and potential crashes.
 
 ### Prefer unary rows in `List`
 
-`List` needs the identity of every row up front. When each row's body produces a **single top-level view** (a "unary" row), SwiftUI can template the row id from the `ForEach` element's id alone, without running each row's `body`. When the body branches between different top-level shapes — a bare top-level `switch`, a top-level `if` without `else`, or an `AnyView` — structural identity varies per row, so SwiftUI falls back to evaluating every row's body just to compute ids. That cost scales with the number of rows.
+`List` requires the identity of every row in advance. When each row body produces one top-level view (a unary row), SwiftUI templates the row id from the `ForEach` element id. SwiftUI does this without evaluating each row `body`. When the body branches between different top-level shapes, structural identity varies per row. Examples include a bare top-level `switch`, a top-level `if` without `else`, or an `AnyView`. SwiftUI then evaluates every row `body` only to compute ids, and that cost scales with the row count.
 
-The fix is to wrap branching content in any single-root container (`VStack`, `HStack`, `ZStack`, or a custom wrapper) so the row is always exactly one top-level view, as shown above. `Group` is a passthrough rather than a layout container, so it does not make multiple children unary. A top-level `if` without an `else` is also "multi" (0 or 1 views); if some elements shouldn't be rows at all, filter the collection before it reaches the `ForEach` rather than producing a zero-view row.
+Wrap branching content in a single-root container (`VStack`, `HStack`, `ZStack`, or a custom wrapper). Each row then has one top-level view. `Group` is a passthrough rather than a layout container, so it does not make multiple children unary. A top-level `if` without an `else` produces 0 or 1 views. If some elements must not become rows, filter the collection before `ForEach` instead of producing a zero-view row.
 
-To find non-constant row builders in an existing app, launch with `-LogForEachSlowPath YES`; SwiftUI logs each `ForEach` inside a lazy container whose row body produces a non-constant number of views.
+To find non-constant row builders in an existing app, launch with `-LogForEachSlowPath YES`. SwiftUI logs each `ForEach` inside a lazy container whose row body produces a non-constant view count.
 
 ### Keep ids stable, unique, and cheap
 
-Three more identity rules that prevent subtle bugs:
+Follow three additional identity rules to prevent subtle bugs:
 
-- **The id must outlive the view and not change on edit.** Don't derive `id` from a mutable property (e.g. `var id: String { title }`). Editing the title changes the id, so SwiftUI treats it as a removal plus insertion — focus and per-row state are lost mid-edit. Use a stable `let id: UUID` or a server-assigned key.
-- **Don't synthesize a fresh id inside `body`.** `ForEach(items.map { Item(title: $0) })` creates new `UUID`s on every body pass, so the whole collection reads as replaced every update. Create ids once in storage that outlives `body` (the model layer), not inline.
-- **Keep the id cheap to hash.** Avoid `id: \.self` on a large `Hashable` struct; hashing walks every field on every diff. Use a small primitive (`UUID`, `Int`, short `String`, `URL`) and still pass the full element to the row. The fix is the id, not removing an unrelated `Hashable` conformance that may be used for selection, sets, or navigation.
+- **Keep the id constant across edits.** Do not derive `id` from a mutable property such as `var id: String { title }`. Editing the title changes the id, so SwiftUI treats the edit as a removal and insertion. Focus and per-row state are lost during the edit. Use a stable `let id: UUID` or a server-assigned key.
+- **Do not synthesize a fresh id inside `body`.** `ForEach(items.map { Item(title: $0) })` creates new `UUID` values on every body pass. SwiftUI treats the entire collection as replaced on every update. Create ids once in storage that outlives `body` (the model layer), not inline.
+- **Keep the id cheap to hash.** Avoid `id: \.self` on large `Hashable` structs; hashing walks every field on each diff. Use a small primitive (`UUID`, `Int`, short `String`, `URL`), and pass the full element to the row. Fix the id rather than removing an unrelated `Hashable` conformance used for selection, sets, or navigation.
 
 ### Identifiable ID Must Be Truly Unique
 
-Non-unique IDs cause SwiftUI to treat different items as identical, leading to duplicate rendering or missing views:
+Non-unique IDs cause SwiftUI to treat different items as identical. This causes duplicate rendering or missing views:
 
 ```swift
 // Bug -- two articles with the same URL show identical content
@@ -157,13 +157,13 @@ struct Article: Identifiable {
 }
 ```
 
-**Classes get a default `ObjectIdentifier`-based `id`** when conforming to `Identifiable` without providing one. This is only unique for the object's lifetime and can be recycled after deallocation.
+Classes receive a default `ObjectIdentifier`-based `id` when they conform to `Identifiable` without a custom `id`. That default `id` is unique only during the object lifetime and can be recycled after deallocation.
 
-Do not conform a type to `Identifiable` just to satisfy `ForEach` when it has no meaningful identity. Pass an explicit `id:` key path for the property that acts as identity in that context.
+Do not conform a type to `Identifiable` only to satisfy `ForEach` when the type has no meaningful identity. Pass an explicit `id:` key path for the property that acts as identity in that context.
 
 ## Enumerated Sequences
 
-**Using `.enumerated()` is fine; the index just must not be the identity.** Using `\.offset` as the id is the same anti-pattern as `\.self` on `items.indices` — the id becomes the position, not the element, so inserts and reorders reset row state and break animations. Keep the element's own identity as the id and treat the index as ordinary row data.
+You can use `.enumerated()`, but the index must not be the identity. Using `\.offset` as the id is the same anti-pattern as using `\.self` on `items.indices`. The id becomes the position rather than the element, so inserts and reorders reset row state and break animations. Keep the element identity as the id, and treat the index as ordinary row data.
 
 ```swift
 // Wrong - offset is the position, not the element
@@ -177,11 +177,11 @@ ForEach(items.enumerated(), id: \.element.id) { index, item in
 }
 ```
 
-**No `Array(...)` wrapper is needed when you target iOS 26, macOS 26, or the other 26 releases and later.** With Swift 6.2+, the sequence returned by `.enumerated()` conforms to `RandomAccessCollection` when the base collection does (SE-0459), so `ForEach` accepts it directly. The conformance lives in the OS, so it is not available on earlier systems, whatever the toolchain. For older deployment targets, wrap it in `Array(...)`. Favor the direct form where it is available — it avoids an eager copy on every body evaluation.
+Do not wrap `.enumerated()` in `Array(...)` when targeting iOS 26, macOS 26, or other 26 releases and later. With Swift 6.2+, the sequence from `.enumerated()` conforms to `RandomAccessCollection` when the base collection does (SE-0459). `ForEach` accepts it directly. The conformance lives in the OS, so earlier systems do not have it regardless of toolchain. For older deployment targets, wrap `.enumerated()` in `Array(...)`. Prefer the direct form where available because it avoids an eager copy on every body evaluation.
 
 ## Reorderable Collections (SDK 27)
 
-`reorderable()` on `ForEach` plus `reorderContainer(for:)` on the enclosing container bring drag reordering to lists, stacks, grids, and custom layouts:
+Use `reorderable()` on `ForEach` with `reorderContainer(for:)` on the enclosing container to add drag reordering. This works on lists, stacks, grids, and custom layouts:
 
 ```swift
 LazyVGrid(columns: columns) {
@@ -195,17 +195,17 @@ LazyVGrid(columns: columns) {
 }
 ```
 
-Availability: iOS, macOS, watchOS, and visionOS 27; unavailable on tvOS. Gate when the deployment target is older.
+Availability: iOS, macOS, watchOS, and visionOS 27; unavailable on tvOS. Gate this API when the deployment target is older.
 
-`Item` must be `Identifiable`, with a `Sendable` `ID`, for the `for:` overload (it keys on `\.id`). If the type is not `Identifiable`, or you want a different identifier, use the `itemID:` key-path overload: `reorderContainer(for: Item.self, itemID: \.code)` paired with the same `.reorderable()`.
+`Item` must conform to `Identifiable` with a `Sendable` `ID` for the `for:` overload, which keys on `\.id`. If the type is not `Identifiable` or needs another identifier, use the `itemID:` key-path overload. Pair `reorderContainer(for: Item.self, itemID: \.code)` with `.reorderable()`.
 
-`ReorderDifference` provides `sources`, an array of ids in the order the person selected them, and a `destination` whose `position` is `.before(id)` or `.end`. Look up the moved items **in the order of `sources`**, remove them from the collection, then insert them at the destination. Find the destination index after the removal. Reconstructing from a `Set` loses order. For a single-collection container, `CollectionID` is `ReorderableSingleCollectionIdentifier`. For multiple sections, use `reorderable(collectionID:)` on each collection and `reorderContainer(for:in:)`; route by `destination.collectionID`. Pass `isEnabled:` to turn reordering off, for example while a save is running.
+`ReorderDifference` provides `sources` (an array of ids in selection order) and `destination` (`position` is `.before(id)` or `.end`). Look up moved items in `sources` order. Remove them from the collection, then insert them at the destination. Find the destination index after the removal, because reconstructing from a `Set` loses order. For a single-collection container, `CollectionID` is `ReorderableSingleCollectionIdentifier`. For multiple sections, use `reorderable(collectionID:)` on each collection and `reorderContainer(for:in:)`. Route updates by `destination.collectionID`, and pass `isEnabled:` to disable reordering during operations such as a save.
 
 ### Drag and drop
 
-`.reorderContainer(for:)` already acts as a drag container and a drop destination. `reorderContainer` alone only moves views inside the container. To drag items out to other views or apps, add `dragContainer(for:)` to the same container. Its closure receives an array of ids and returns the items; return an empty collection to disable the drag.
+`.reorderContainer(for:)` already acts as a drag container and a drop destination. By itself, `reorderContainer` only moves views inside the container. To drag items to other views or apps, add `dragContainer(for:)` to the same container. Its closure receives an array of ids and returns the items. Return an empty collection to disable the drag.
 
-Drag/drop customization availability differs from reordering:
+Drag and drop customization availability differs from reordering availability:
 
 | API | iOS | macOS | watchOS | tvOS | visionOS |
 |---|---|---|---|---|---|
@@ -215,17 +215,17 @@ Drag/drop customization availability differs from reordering:
 | `DropSession` / `dropDestination(for:…session…)` | 26 | 26 | n/a | n/a | 26 |
 | `DropSession.reorderDestination(for:)` | 27 | 27 | n/a | n/a | 27 |
 
-watchOS can reorder locally but has no system drag/drop integration.
+watchOS supports local reordering but has no system drag and drop integration.
 
-**Combine by dropping one item onto another.** Put `.dropDestination(for:isEnabled:)` on each child. The closure signature is `(items: [T], session: DropSession) -> Void`. Put the per-item predicate in `isEnabled:`, not inside the closure. Do not use the `dropDestination(for:) { } isTargeted: { }` overload here — it is soft-deprecated, and it reports hover without gating the drop. When the dropped item came from the reorder container, remove it from its old collection yourself.
+To combine items by dropping one onto another, attach `.dropDestination(for:isEnabled:)` to each child. The closure signature is `(items: [T], session: DropSession) -> Void`. Put the per-item predicate in `isEnabled:`, not inside the closure. Do not use the `dropDestination(for:) { } isTargeted: { }` overload here. That overload is soft-deprecated and reports hover without gating the drop. If the dropped item came from the reorder container, remove it from its old collection manually.
 
-**Accept drops at the reorder position.** Put `.dropDestination(for:)` **after** `.reorderContainer(for:)` on the container, so that reordering inside the container still goes to the reorder container. In the action, ask `session.reorderDestination(for:)`. A `nil` destination means the system found no position among the items; still accept the drop and append.
+To accept drops at the reorder position, put `.dropDestination(for:)` after `.reorderContainer(for:)` on the container. This order ensures that reordering inside the container continues to route to the reorder container. In the action, call `session.reorderDestination(for:)`. If the system returns a `nil` destination, accept the drop and append the items.
 
-In apps built with the macOS 27 SDK, a `.dropDestination` on a `List` row performs the drop. Before that it worked only on iOS.
+In apps built with the macOS 27 SDK, a `.dropDestination` on a `List` row performs the drop. Earlier SDKs supported this behavior only on iOS.
 
 ## Swipe Actions Outside List (SDK 27)
 
-Rows in a scrollable stack or grid can use existing `swipeActions` when the enclosing scroll container has `swipeActionsContainer()`. The container keeps one row open at a time and closes it when people scroll or tap elsewhere. On a `List` it does nothing, because `List` already does this. `edge` defaults to `.trailing` and `allowsFullSwipe` defaults to `true`. The `swipeActions(..., onPresentationChanged:)` overload reports whether actions are revealed.
+Rows in a scrollable stack or grid can use `swipeActions` when the enclosing scroll container has `swipeActionsContainer()`. The container keeps one row open at a time and closes it when the user scrolls or taps elsewhere. On a `List`, `swipeActionsContainer()` has no effect because `List` already provides this behavior. `edge` defaults to `.trailing` and `allowsFullSwipe` defaults to `true`. The `swipeActions(..., onPresentationChanged:)` overload reports whether actions are visible.
 
 ```swift
 ScrollView {
@@ -238,7 +238,7 @@ ScrollView {
 .swipeActionsContainer()
 ```
 
-Availability: `swipeActionsContainer()` and `onPresentationChanged` are iOS, macOS, watchOS, and visionOS 27; unavailable on tvOS. The original row `swipeActions(edge:allowsFullSwipe:content:)` has been available since iOS 15 / macOS 12 / watchOS 8 / visionOS 1 and does not need gating inside `List`.
+Availability: `swipeActionsContainer()` and `onPresentationChanged` support iOS, macOS, watchOS, and visionOS 27, and are unavailable on tvOS. The original `swipeActions(edge:allowsFullSwipe:content:)` modifier has been available since iOS 15, macOS 12, watchOS 8, and visionOS 1. It requires no availability gating inside `List`.
 
 ## List with Custom Styling
 
@@ -268,7 +268,7 @@ List(items) { item in
 
 ## Empty States with ContentUnavailableView (iOS 17+)
 
-Use `ContentUnavailableView` for empty list/search states. The built-in `.search` variant is auto-localized:
+Use `ContentUnavailableView` for empty list and search states. The built-in `.search` variant localizes automatically:
 
 ```swift
 List {
@@ -283,7 +283,7 @@ List {
 }
 ```
 
-For non-search empty states, use a custom instance:
+For non-search empty states, use a custom `ContentUnavailableView` instance:
 
 ```swift
 ContentUnavailableView(
@@ -309,9 +309,9 @@ Without `.scrollContentBackground(.hidden)`, a custom `.background()` has no vis
 
 ## Table
 
-> **Availability:** iOS 16.0+, iPadOS 16.0+, macOS 12.0+, visionOS 1.0+
+Availability: iOS 16.0+, iPadOS 16.0+, macOS 12.0+, visionOS 1.0+.
 
-A multi-column data container that presents rows of `Identifiable` data with sortable, selectable columns. On iPhones other than iPhone Duo's inner display, and in compact size classes (such as a narrow iPad window), headers and columns after the first are automatically hidden.
+`Table` is a multi-column data container that presents rows of `Identifiable` data with sortable, selectable columns. On iPhones (except the iPhone Duo inner display) and in compact size classes (such as narrow iPad windows), headers and extra columns are hidden automatically.
 
 ### Basic Table
 
@@ -339,7 +339,7 @@ struct PeopleTable: View {
 
 ### Table with Selection
 
-Bind to a single `ID` for single-selection, or a `Set<ID>` for multi-selection:
+Bind to a single `ID` for single selection, or bind to a `Set<ID>` for multiple selection:
 
 ```swift
 struct SelectableTable: View {
@@ -379,11 +379,11 @@ struct SortableTable: View {
 }
 ```
 
-**Important:** The table does **not** sort data itself — you must re-sort the collection when `sortOrder` changes.
+Important: `Table` does not sort data automatically. You must re-sort the collection when `sortOrder` changes.
 
 ### Adaptive Table for Compact Size Classes
 
-In compact width, only the first column is shown. Customize it to display combined information:
+In compact width, `Table` shows only the first column. Customize the first column to display combined information:
 
 ```swift
 struct AdaptiveTable: View {
@@ -449,11 +449,11 @@ struct TipTable: View {
 
 ### Table with Dynamic Number of Columns
 
-> **Availability:** iOS 17.4+, iPadOS 17.4+, Mac Catalyst 17.4+, macOS 14.4+, visionOS 1.1+
+Availability: iOS 17.4+, iPadOS 17.4+, Mac Catalyst 17.4+, macOS 14.4+, visionOS 1.1+.
 
-If the number of columns is not known at compile time, use `TableColumnForEach` to create columns based on a `RandomAccessCollection` of some data type. Either the collection’s elements must conform to `Identifiable` or you need to provide an id parameter to the `TableColumnForEach` initializer.
+If the column count is unknown at compile time, use `TableColumnForEach` to create columns from a `RandomAccessCollection`. Either the collection elements must conform to `Identifiable` or you must pass an `id` parameter to `TableColumnForEach`.
 
-This can be mixed with static compile time known `TableColumn` usage.
+You can mix `TableColumnForEach` with static compile-time `TableColumn` declarations.
 
 ```swift
 struct AudioChannel: Identifiable {
@@ -519,28 +519,28 @@ Table(people) { /* columns */ }
 
 | Platform | Behavior |
 |----------|----------|
-| **macOS** | Full multi-column layout; also scrolls horizontally |
+| **macOS** | Full multi-column layout; scrolls horizontally |
 | **iPadOS and visionOS (regular)** | Full multi-column layout; headers and all columns visible |
-| **iPadOS and visionOS (compact)** | Only the first column shown; headers hidden |
+| **iPadOS and visionOS (compact)** | First column only; headers hidden |
 | **iPhone Duo inner display (regular)** | Full multi-column layout |
-| **Other iPhones, iPhone Duo outer display** | Only the first column shown; headers hidden; list-like appearance |
+| **Other iPhones, iPhone Duo outer display** | First column only; headers hidden; list-like appearance |
 
-> **Best Practice:** Prefer handling the compact size class by showing combined info in the first column. This provides a seamless transition when the size class changes (e.g., resizing an iPad window or opening iPhone Duo).
+Best practice: handle compact size classes by showing combined information in the first column. This provides a seamless transition when the size class changes, such as resizing an iPad window or opening iPhone Duo.
 
 ## Summary Checklist
 
-- [ ] ForEach uses stable identity (never `.indices` or `\.offset` for dynamic content); the same id rules apply to selection-aware `List`, `Picker`, and disclosure collections
-- [ ] SDK 27 reordering uses `reorderable()` + `reorderContainer`; apply `ReorderDifference` in the order of `sources`
-- [ ] Swipe actions outside `List` sit inside `swipeActionsContainer()`
-- [ ] Identifiable IDs are truly unique across all items
-- [ ] id is stable across edits (not derived from a mutable property), created outside `body`, and cheap to hash
-- [ ] Constant number of views per ForEach element; rows are unary (single top-level view)
-- [ ] No inline filtering in ForEach (prefilter and cache instead)
+- [ ] `ForEach` uses stable identity (never `.indices` or `\.offset` for dynamic content); same id rules apply to selection-aware `List`, `Picker`, and disclosure collections
+- [ ] SDK 27 reordering uses `reorderable()` and `reorderContainer`; applies `ReorderDifference` in `sources` order
+- [ ] Swipe actions outside `List` are inside `swipeActionsContainer()`
+- [ ] Identifiable IDs are unique across all items
+- [ ] id is stable across edits (not derived from mutable property), created outside `body`, and cheap to hash
+- [ ] Constant number of views per `ForEach` element; unary rows (single top-level view)
+- [ ] No inline filtering in `ForEach` (prefilter and cache instead)
 - [ ] No `AnyView` in list rows
-- [ ] `.enumerated()` uses the element's id (not `\.offset`); no `Array(...)` wrapper needed when the deployment target is iOS 26 / macOS 26 or later
-- [ ] Use `.refreshable` for pull-to-refresh
-- [ ] Use `ContentUnavailableView` for empty states (iOS 17+)
-- [ ] Use `.scrollContentBackground(.hidden)` for custom list backgrounds
-- [ ] `Table` adapts for compact size classes (first column shows combined info)
-- [ ] `Table` sorting re-sorts data in `.onChange(of: sortOrder)` (table doesn't sort itself)
+- [ ] `.enumerated()` uses element id (not `\.offset`); no `Array(...)` wrapper on iOS 26 / macOS 26 or later
+- [ ] Uses `.refreshable` for pull-to-refresh
+- [ ] Uses `ContentUnavailableView` for empty states (iOS 17+)
+- [ ] Uses `.scrollContentBackground(.hidden)` for custom list backgrounds
+- [ ] `Table` adapts for compact size classes (first column shows combined information)
+- [ ] `Table` sorting re-sorts data in `.onChange(of: sortOrder)` (`Table` does not sort automatically)
 - [ ] `Table` data conforms to `Identifiable`

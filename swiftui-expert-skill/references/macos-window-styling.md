@@ -1,8 +1,8 @@
 # macOS Window & Toolbar Styling Reference
 
-> Window configuration, toolbar styles, sizing, positioning, and navigation patterns specific to macOS SwiftUI apps.
+> This reference covers window configuration, toolbar styles, sizing, positioning, and navigation patterns for macOS SwiftUI apps.
 
-## Table of Contents
+## Contents
 
 - [Quick Lookup Table](#quick-lookup-table)
 - [Toolbar Styles](#toolbar-styles)
@@ -10,7 +10,7 @@
 - [Window Sizing](#window-sizing)
 - [MenuBarExtra Style (macOS-only)](#menubarextra-style-macos-only)
 - [Navigation Layout (macOS behavior)](#navigation-layout-macos-behavior)
-- [Commands & Keyboard](#commands--keyboard)
+- [Commands and Keyboard](#commands-and-keyboard)
 - [Best Practices](#best-practices)
 
 ---
@@ -19,16 +19,16 @@
 
 | API | Availability | macOS-Only? | Usage |
 |-----|-------------|:-----------:|-------|
-| `windowToolbarStyle(_:)` | macOS 11.0+ | Yes | Sets toolbar style: `.unified`, `.unifiedCompact`, `.expanded` |
+| `windowToolbarStyle(_:)` | macOS 11.0+ | Yes | Sets toolbar style to `.unified`, `.unifiedCompact`, or `.expanded` |
 | `windowStyle(_:)` | macOS 11.0+ | No (also visionOS) | Supports `.hiddenTitleBar` for chromeless windows |
-| `windowResizability(_:)` | macOS 13.0+ | No | Controls resize handle and green zoom button behavior |
-| `defaultSize(width:height:)` | macOS 13.0+ | No | Initial frame size when user creates a new window |
-| `defaultPosition(_:)` | macOS 13.0+ | Yes | Initial window position on screen |
-| `defaultWindowPlacement(_:)` | macOS 15.0+ | No (also visionOS) | Closure that computes a new window's initial size and position |
-| `windowIdealPlacement(_:)` | macOS 15.0+ | Yes | Closure that computes the size and position when a window zooms |
+| `windowResizability(_:)` | macOS 13.0+ | No | Controls the resize handle and green zoom button behavior |
+| `defaultSize(width:height:)` | macOS 13.0+ | No | Sets initial frame size when a user creates a new window |
+| `defaultPosition(_:)` | macOS 13.0+ | Yes | Sets initial window position on screen |
+| `defaultWindowPlacement(_:)` | macOS 15.0+ | No (also visionOS) | Computes initial size and position for a new window |
+| `windowIdealPlacement(_:)` | macOS 15.0+ | Yes | Computes size and position when a window zooms |
 | `menuBarExtraStyle(_:)` | macOS 13.0+ | Yes | Sets MenuBarExtra to `.menu` or `.window` style |
-| `NavigationSplitView` | macOS 13.0+ | No | Columns always visible side-by-side on macOS; translucent sidebar |
-| `inspector(isPresented:content:)` | macOS 14.0+ | No | Trailing-edge sidebar panel; resizable by dragging |
+| `NavigationSplitView` | macOS 13.0+ | No | Displays columns side by side with a translucent sidebar on macOS |
+| `inspector(isPresented:content:)` | macOS 14.0+ | No | Displays a trailing-edge sidebar panel that users can resize by dragging |
 
 ---
 
@@ -36,7 +36,7 @@
 
 ### windowToolbarStyle (macOS-only)
 
-Controls how the toolbar and title bar are displayed. Applied to a scene.
+This modifier controls how SwiftUI displays the toolbar and title bar. Apply it to a scene.
 
 ```swift
 @main
@@ -56,9 +56,9 @@ struct MyApp: App {
 | Style | Description |
 |-------|-------------|
 | `.automatic` | System default |
-| `.unified` | Title bar and toolbar in a single combined row |
-| `.unifiedCompact` | Same as unified but with reduced vertical height |
-| `.expanded` | Title bar displayed above the toolbar (more toolbar space) |
+| `.unified` | Displays the title bar and toolbar in a single combined row |
+| `.unifiedCompact` | Matches `.unified` with reduced vertical height |
+| `.expanded` | Displays the title bar above the toolbar for more toolbar space |
 
 ```swift
 // Unified compact — minimal chrome
@@ -117,7 +117,7 @@ WindowGroup {
 .windowStyle(.hiddenTitleBar)
 ```
 
-> **Use case:** `.hiddenTitleBar` is useful for media players, custom-chrome apps, or immersive experiences where the standard title bar is unwanted.
+> **Use case:** Use `.hiddenTitleBar` for media players, custom-chrome apps, or immersive experiences that do not need a standard title bar.
 
 ---
 
@@ -141,20 +141,20 @@ WindowGroup {
 
 | Value | Behavior |
 |-------|----------|
-| `.automatic` | `.contentSize` for `Settings` windows, `.contentMinSize` for the rest |
-| `.contentSize` | Window minimum and maximum follow the content's minimum and maximum size; resizable only between them |
-| `.contentMinSize` | Window minimum follows the content's minimum size; no maximum |
+| `.automatic` | Uses `.contentSize` for `Settings` windows and `.contentMinSize` for other windows |
+| `.contentSize` | Matches window minimum and maximum sizes to content limits; allows resizing only between them |
+| `.contentMinSize` | Matches window minimum size to content minimum size with no maximum |
 
 **`defaultPosition` options:** `.center`, `.topLeading`, `.top`, `.topTrailing`, `.leading`, `.trailing`, `.bottomLeading`, `.bottom`, `.bottomTrailing`
 
 **Guidelines:**
-- Set `minWidth`/`minHeight` via `.frame()` on content, enforce with `.contentMinSize`
-- Use `.defaultSize()` for initial dimensions (larger than minimums)
-- `defaultSize` also accepts `CGSize`
+- Set `minWidth` and `minHeight` with `.frame()` on content, and enforce them with `.contentMinSize`.
+- Use `.defaultSize()` for initial dimensions that are larger than the minimum dimensions.
+- `defaultSize` also accepts `CGSize`.
 
 ### defaultWindowPlacement and windowIdealPlacement (macOS 15.0+)
 
-Both take a closure with two parameters: a proxy for the window's content and a context with display geometry. Use `defaultWindowPlacement` for the initial size and position of a new window:
+Both modifiers take a closure with two parameters: a proxy for the window content and a context with display geometry. Use `defaultWindowPlacement` to set the initial size and position of a new window:
 
 ```swift
 .defaultWindowPlacement { content, context in
@@ -166,7 +166,7 @@ Both take a closure with two parameters: a proxy for the window's content and a 
 }
 ```
 
-Use `windowIdealPlacement` for the size and position that a window takes when the user zooms it:
+Use `windowIdealPlacement` to set the size and position that a window takes when the user zooms it:
 
 ```swift
 .windowIdealPlacement { content, context in
@@ -180,7 +180,7 @@ Use `windowIdealPlacement` for the size and position that a window takes when th
 
 ## MenuBarExtra Style (macOS-only)
 
-Choose between dropdown menu and popover panel for `MenuBarExtra`.
+Choose between a dropdown menu and a popover panel for `MenuBarExtra`.
 
 ```swift
 // Dropdown menu (default)
@@ -202,7 +202,7 @@ MenuBarExtra("Status", systemImage: "chart.bar") {
 
 ### NavigationSplitView
 
-On macOS, `NavigationSplitView` displays columns side by side, with system sidebar styling. People can resize columns within the limits you set.
+On macOS, `NavigationSplitView` displays columns side by side with system sidebar styling. Users can resize columns within the limits that you set.
 
 ```swift
 NavigationSplitView {
@@ -216,11 +216,11 @@ NavigationSplitView {
 .navigationSplitViewStyle(.balanced)
 ```
 
-Use the three-column variant (`sidebar` / `content` / `detail`) for master-detail-detail layouts. Customize column widths with `.navigationSplitViewColumnWidth(min:ideal:max:)`.
+Use the three-column variant (`sidebar`, `content`, and `detail`) for master-detail-detail layouts. Customize column widths with `.navigationSplitViewColumnWidth(min:ideal:max:)`.
 
 ### Inspector (macOS 14.0+)
 
-A trailing-edge panel for supplementary information. On macOS, it appears as a sidebar-style panel that can be resized by dragging its edge.
+An inspector is a trailing-edge panel for supplementary information. On macOS, it appears as a sidebar-style panel that users can resize by dragging its edge.
 
 ```swift
 struct ContentView: View {
@@ -247,11 +247,11 @@ struct ContentView: View {
 
 ---
 
-## Commands & Keyboard
+## Commands and Keyboard
 
 ### Commands, CommandGroup, CommandMenu
 
-Define menu bar commands. On macOS, these populate the menu bar directly. On iPadOS, they appear in the menu bar (iPadOS 26+) and in the shortcut list shown while the Command key is held.
+Define menu bar commands with these types. On macOS, they populate the menu bar directly. On iPadOS 26+, they appear in the menu bar. They also appear in the shortcut list when the user holds Command.
 
 ```swift
 .commands {
@@ -265,9 +265,9 @@ Define menu bar commands. On macOS, these populate the menu bar directly. On iPa
 }
 ```
 
-**`CommandGroup` placement options:** `.replacing(_:)` replaces a system group, `.before(_:)` / `.after(_:)` inserts adjacent to it. Common placements: `.newItem`, `.saveItem`, `.help`, `.toolbar`, `.sidebar`.
+The `CommandGroup` placement options include `.replacing(_:)` to replace a system group, and `.before(_:)` or `.after(_:)` to insert adjacent to it. Common placements include `.newItem`, `.saveItem`, `.help`, `.toolbar`, and `.sidebar`.
 
-**Menu icons (macOS 27, iPadOS 27):** the menu bar, and context menus on macOS, hide menu item symbol images by default. Non-symbol images stay visible, and SwiftUI still shows icons for some system items such as Settings, Share, and Print. Give an item an icon only when it stands for an object or concept, not an action, and force it with `.labelStyle(.titleAndIcon)`:
+**Menu icons (macOS 27, iPadOS 27):** The menu bar and macOS context menus hide menu item symbol images by default. Non-symbol images stay visible, and SwiftUI still shows icons for some system items such as Settings, Share, and Print. Give an item an icon only when it represents an object or concept, not an action. Force the icon with `.labelStyle(.titleAndIcon)`:
 
 ```swift
 Button { open(project) } label: {
@@ -276,11 +276,11 @@ Button { open(project) } label: {
 .labelStyle(.titleAndIcon)
 ```
 
-In apps built with the 27 SDKs, a `LabeledContent` inside a `Menu` shows its value as the item's subtitle.
+In apps built with the 27 SDKs, a `LabeledContent` inside a `Menu` shows its value as the item subtitle.
 
 ### KeyboardShortcut
 
-On macOS, shortcuts are displayed alongside menu items. When several controls share a shortcut, SwiftUI uses the first one it finds: key window, then main window, then command groups.
+On macOS, the system displays shortcuts alongside menu items. When several controls share a shortcut, SwiftUI uses the first control it finds in this order: key window, main window, then command groups.
 
 ```swift
 Button("Save") {
@@ -296,7 +296,7 @@ Button("Delete") {
 
 ### openWindow
 
-Programmatically open a window. If the target window is already open, brings it to the front.
+Use `openWindow` to open a window programmatically. If the target window is already open, `openWindow` brings it to the front.
 
 ```swift
 struct ToolbarActions: View {
@@ -319,10 +319,10 @@ struct ToolbarActions: View {
 
 ## Best Practices
 
-- **Use `.unified` or `.unifiedCompact`** for most apps — `.expanded` only when you need many toolbar items
-- **Set min frame sizes on content** and use `.windowResizability(.contentMinSize)` to enforce them
-- **Always provide `defaultSize`** so new windows start at a reasonable size
-- **Use `NavigationSplitView`** for sidebar navigation — not `HSplitView`
-- **Use `.inspector(isPresented:)`** for supplementary panels — it integrates with the toolbar automatically
-- **Define `Commands`** for all repeatable actions — users expect keyboard shortcuts on macOS
-- **Use `#if os(macOS)`** to wrap macOS-only window configuration in multiplatform projects
+- **Use `.unified` or `.unifiedCompact`** for most apps; use `.expanded` only when you need many toolbar items.
+- **Set minimum frame sizes on content** and use `.windowResizability(.contentMinSize)` to enforce them.
+- **Always provide `defaultSize`** so new windows start at a reasonable size.
+- **Use `NavigationSplitView`** for sidebar navigation instead of `HSplitView`.
+- **Use `.inspector(isPresented:)`** for supplementary panels because it integrates with the toolbar automatically.
+- **Define `Commands`** for all repeatable actions because macOS users expect keyboard shortcuts.
+- **Use `#if os(macOS)`** to wrap macOS-only window configuration in multiplatform projects.

@@ -1,56 +1,52 @@
 # Ship: one stretch, no pause
 
-You are here with a recorded pass for the current commit and a clean review. Everything below happens in one visit to the worktree, in one turn. It ends with the PR in the merge queue.
+Start this step with a recorded pass for the current commit and a clean review. Complete all actions below in one visit to the worktree, ending with the PR in the merge queue.
 
-## 1. Last look
-- **Every must-have** in the diagnosis has a passing test or evidence (command and output). One is missing → build it. It cannot be met → `needs-decision`, no PR.
-- `git fetch origin next`, then `git merge-tree --write-tree origin/next HEAD`. **Behind is fine**: the queue builds the merge itself. Only a conflict needs a rebase:
-  `git rebase origin/next`, resolve, regenerate generated files instead of merging them by hand, test again.
-- Never `git reset --soft` onto a moved base: that takes back what others merged. Before the push, `git diff --stat origin/next...HEAD` lists only your files.
-- `npm run lint:ci` ended with 0 **on this commit**.
-- Behavior changed → the matching page under `docs/` is changed too, in American English (`writing-docs-with-diataxis` skill).
+## 1. Final checks
+- Verify that **every must-have** in the diagnosis has a passing test or command output. If one is missing, build it; if it cannot be met, set `needs-decision` and open no PR.
+- Run `git fetch origin next`, then `git merge-tree --write-tree origin/next HEAD`. **Being behind is fine** because the queue builds the merge itself. Rebase only on a conflict: run `git rebase origin/next`, resolve conflicts, regenerate derived files instead of merging them manually, and re-test.
+- Never run `git reset --soft` onto a moved base, because it reverts others' merged work. Before pushing, verify `git diff --stat origin/next...HEAD` lists only your files.
+- Verify `npm run lint:ci` exited 0 **on this commit**.
+- If behavior changed, update the matching page under `docs/` in American English using the `writing-docs-with-diataxis` skill.
 
-## 2. The PR text
-Fill `.github/PULL_REQUEST_TEMPLATE/fix.md`, all sections, with the Write tool into `SCRATCH/<N>/pr.md`.
+## 2. Write the PR body
+Fill all sections of `.github/PULL_REQUEST_TEMPLATE/fix.md` using the Write tool into `SCRATCH/<N>/pr.md`.
 
-- Title: **`fix(#<N>): <what is right now>`**. The number is required; a scope alone fails a check and holds up the queue.
-- `Fixes #<N>`. For part of an issue, `Refs` alone fails when product code changed: the slice needs its own issue, and that is a question.
-- The self-test report names this commit and real numbers. What did not run is listed as not run.
-- It says what was done. No open questions, no unticked must-have, no "follow-up on request": the gate refuses them, and nobody reads a merged PR.
+- Format the title as **`fix(#<N>): <what is right now>`**. The issue number is required; a scope alone fails a check and delays the queue.
+- Include `Fixes #<N>`. Using `Refs` alone fails when product code changed; a partial slice requires its own issue and owner approval.
+- Name this commit and real numbers in the self-test report. List anything that did not run as not run.
+- State only what was done. Omit open questions, unticked must-haves, and "follow-up on request", because the gate rejects them and nobody reads merged PRs.
 
-Simple words, short sentences: the reader has not seen the diagnosis.
+Use simple words and short sentences, because the reader has not seen the diagnosis.
 
 ## 3. Push, open, backfill
-Set `GSD_PR_GATES_OK=1` when hard rule 1 of the main file is met.
+Set `GSD_PR_GATES_OK=1` when hard rule 1 of the main file is satisfied:
 
 ```bash
 git push -u origin fix/<N>-<slug>
 GSD_PR_GATES_OK=1 gh pr create --repo <repo> --base next --head fix/<N>-<slug> --title "fix(#<N>): …" --body-file <SCRATCH>/<N>/pr.md
 ```
 
-**At once** put the PR number in the changeset (`pr: 0` → the number), commit, and carry the pass over: the command from `03-test-and-fix.md` with the new commit. It sees that only the changeset changed and takes seconds. Then
-push. Correct `head_sha` in the self-test report if the template asks for the head. (Owner, 2026-11-19: the backfill goes out the moment the number exists.)
+**Immediately** replace `pr: 0` with the new PR number in the changeset, and commit. Carry the pass over using the verify command from `03-test-and-fix.md`. Because only the changeset changed, it finishes in seconds. Push the commit, and update `head_sha` in the self-test report if required. (Rationale: backfill the PR number as soon as it exists.)
 
 ## 4. Record and enqueue
-`80-ship.json` in the issue's artifact folder:
+Write `80-ship.json` in the issue artifact folder:
 
 ```json
 { "pr": 456, "checks": { "green": false, "failing": [], "pending": ["Tests"] }, "mergeable": "MERGEABLE", "verdict_sha": "<40 hex>",
   "merge": { "method": "squash", "admin": false, "admin_reason": null }, "findings_not_fixed": [] }
 ```
 
-Write what GitHub says now. Checks still running, or not listed yet → `green: false` and their names in `pending` (`["Tests"]` when none is listed). All finished well → `green: true`. A failed check stops the merge, and should. Each entry in `findings_not_fixed` needs
-the number of a filed issue.
+Record the current GitHub status. If checks are still running or unlisted, set `green: false` and list their names in `pending` (`["Tests"]` if none are listed). If all finished successfully, set `green: true`. A failed check stops the merge. Each entry in `findings_not_fixed` requires a filed issue number.
 
 ```bash
 GSD_PR_GATES_OK=1 gh pr merge 456 --repo <repo> --squash
 ```
 
-The literal number, from the issue's worktree. With checks running, GitHub arms the PR and queues it by itself later; with checks done, it goes straight in. `gh` prints a note about the merge strategy: that is normal.
-Never `--admin`.
+Run the merge command with the literal PR number from the issue worktree. If checks are running, GitHub arms the PR and queues it later. If checks are done, GitHub queues it immediately. Ignore the normal `gh` note about the merge strategy. Never use `--admin`.
 
-Set the entry to `parked` with `pr`, and run `bug-watch.cjs status`: the line must say `ARMED` or `IN QUEUE`. Anything else is not done yet.
+Set the queue entry to `parked` with `pr`, and run `bug-watch.cjs status` to verify the line says `ARMED` or `IN QUEUE`.
 
-Denied by a guard? It names what is wrong on GitHub right now. Fix that; do not send the command in another form.
+If a guard denies the command, fix the reported GitHub issue instead of rewording the command.
 
-**Then go back to the loop.** Do not wait for the checks, do not poll, do not update the branch, do not run the merge command again.
+**Return to the loop immediately.** Do not wait for checks, poll, update the branch, or re-run the merge command.

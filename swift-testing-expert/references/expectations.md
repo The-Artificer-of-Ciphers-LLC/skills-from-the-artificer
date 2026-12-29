@@ -9,18 +9,18 @@
 - [Known issue handling](#known-issue-handling)
 - [Readability upgrade](#readability-upgrade)
 - [XCTest mapping quick examples](#xctest-mapping-quick-examples)
-- [Do / Don't](#do--dont)
+- [Do and Do Not](#do-and-do-not)
 
 ## When to use this reference
 
-Use this file when writing assertions, migrating from `XCTAssert*`, testing thrown errors, or documenting known failures.
+Use this file when you write assertions, migrate from `XCTAssert*`, test thrown errors, or document known failures.
 
 ## `#expect` as the default
 
 - Use `#expect` for most assertions.
-- Pass natural Swift expressions (`==`, `>`, `.contains`, `.isEmpty`, etc.).
+- Pass natural Swift expressions (`==`, `>`, `.contains`, `.isEmpty`, and others).
 - Rely on captured sub-expression values for rich diagnostics in Xcode.
-- Avoid old XCTest assertion families in Swift Testing tests.
+- Do not use old XCTest assertion families in Swift Testing tests.
 
 ### Example: expressive assertions
 
@@ -40,10 +40,10 @@ import Testing
 
 ## `#require` for prerequisites
 
-- Use `try #require(...)` when later assertions depend on this condition.
-- Treat `#require` as "guard + fail test early".
-- Use return value to unwrap optionals safely and reduce noisy optional chaining.
-- Prefer this pattern over manual optional checks when failure should halt test flow.
+- Use `try #require(...)` when later assertions depend on a condition.
+- Treat `#require` as a guard that fails the test early.
+- Use the return value to unwrap optionals safely and reduce optional chaining.
+- Use this pattern instead of manual optional checks when a failure must halt test execution.
 
 ### Example: optional precondition + unwrapped usage
 
@@ -59,12 +59,12 @@ import Testing
 
 ## Throwing behavior checks
 
-- For success-path calls to throwing functions, call directly and assert returned value.
-- For expected failure, use throw-aware expectations to verify:
+- For success-path calls to throwing functions, call the function directly and assert the returned value.
+- For an expected failure, use throw-aware expectations to verify:
   - any throw
-  - specific error type
-  - specific error case/value
-- Avoid verbose hand-written `do/catch` unless custom branching is truly needed.
+  - a specific error type
+  - a specific error case or value
+- Do not write verbose `do/catch` blocks unless you need custom branching.
 
 ### Example: expected throw and no-throw
 
@@ -95,9 +95,9 @@ func brew(_ hasBeans: Bool) throws -> String {
 
 ## Known issue handling
 
-- Use `withKnownIssue` for temporary expected failures you still want to compile/run.
-- Prefer `withKnownIssue` over blanket disabling when you need ongoing visibility.
-- Remove known-issue wrappers once failure condition is fixed.
+- Use `withKnownIssue` for temporary expected failures that you still want to compile and run.
+- Use `withKnownIssue` instead of blanket disabling when you need ongoing visibility.
+- Remove known-issue wrappers after you fix the failure condition.
 
 ### Example: scope only failing section
 
@@ -151,9 +151,9 @@ Issue.record("Unreachable")
 Issue.record("Slow path taken", severity: .warning)
 ```
 
-## Do / Don't
+## Do and Do Not
 
-- Do use `#require` when later checks depend on a value.
-- Do keep `withKnownIssue` scopes narrow.
-- Don't use XCTest assertions in Swift Testing tests. Before Swift 6.4 they are ignored there.
-- Don't hide prerequisite failures inside later optional chaining.
+- Do: use `#require` when later checks depend on a value.
+- Do: keep `withKnownIssue` scopes narrow.
+- Do not: use XCTest assertions in Swift Testing tests. Before Swift 6.4, Swift Testing ignores them.
+- Do not: hide prerequisite failures inside later optional chaining.

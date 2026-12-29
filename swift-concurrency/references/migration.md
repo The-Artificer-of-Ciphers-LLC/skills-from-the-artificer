@@ -1,47 +1,55 @@
 # Migration to Swift 6 and Strict Concurrency
 
-Use this when:
+Use this reference when:
 
-- You are moving an existing codebase toward Swift 6 or stricter concurrency checking.
-- Compiler diagnostics depend on language mode, default isolation, or upcoming features.
+- You move an existing codebase toward Swift 6 or stricter concurrency checking.
+- Compiler diagnostics depend on the language mode, default isolation, or upcoming features.
 - You need the smallest safe migration sequence instead of a full architectural rewrite.
 
 Skip this file if:
 
 - You already know the exact diagnostic and only need a local fix. Start from `actors.md`, `sendable.md`, or `threading.md`.
-- You are looking for debounce, stream composition, or FRP operator replacements. Use `async-algorithms.md`.
+- You need debounce, stream composition, or FRP operator replacements. Use `async-algorithms.md`.
 
-Jump to:
+## Contents
 
-- Project Settings
-- Six Migration Habits
-- Step-by-Step Migration
-- Migration Tooling
-- Rewriting Closures to Async/Await
-- Migrating from Combine/RxSwift
-- Concurrency-Safe Notifications (iOS 26+)
-- Anti-Patterns
+- [Why Migrate to Swift 6?](#why-migrate-to-swift-6)
+- [Project Settings That Change Concurrency Behavior](#project-settings-that-change-concurrency-behavior)
+- [Cascading Concurrency Errors](#cascading-concurrency-errors)
+- [Six Migration Habits for Success](#six-migration-habits-for-success)
+- [Step-by-Step Migration Process](#step-by-step-migration-process)
+- [Migration Tooling for Upcoming Features](#migration-tooling-for-upcoming-features)
+- [Rewriting Closures to Async/Await](#rewriting-closures-to-asyncawait)
+- [Using @preconcurrency](#using-preconcurrency)
+- [Migrating from Combine/RxSwift](#migrating-from-combinerxswift)
+- [When to Use AsyncAlgorithms](#when-to-use-asyncalgorithms)
+- [Real-World Migration Examples](#real-world-migration-examples)
+- [Anti-Patterns to Avoid](#anti-patterns-to-avoid)
+- [Concurrency-Safe Notifications (iOS 26+)](#concurrency-safe-notifications-ios-26)
+- [Common Challenges](#common-challenges)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Summary](#summary)
 
 ---
 
 ## Why Migrate to Swift 6?
 
-Swift 6 doesn't fundamentally change how Swift Concurrency works—it **enforces existing rules more strictly**:
+Swift 6 does not fundamentally change how Swift Concurrency works. It enforces existing rules more strictly:
 
-- **Compile-time safety**: Catches data races and threading issues at compile time instead of runtime
-- **Warnings become errors**: Many Swift 5 warnings become hard errors in Swift 6 language mode
-- **Future-proofing**: New concurrency features will build on this stricter foundation
-- **Better maintainability**: Code becomes safer and easier to reason about
+- **Compile-time safety**: Detects data races and threading issues at compile time instead of runtime.
+- **Warnings become errors**: Many Swift 5 warnings become hard errors in Swift 6 language mode.
+- **Future-proofing**: New concurrency features build on this stricter foundation.
+- **Better maintainability**: Code becomes safer and easier to analyze.
 
-> **Important**: You can adopt strict concurrency checking gradually while still compiling under Swift 5. You don't need to flip the Swift 6 switch immediately.
+> **Important**: You can adopt strict concurrency checking gradually while you still compile under Swift 5. You do not need to enable Swift 6 immediately.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.2: The impact of Swift 6 on Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.2: The impact of Swift 6 on Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## Project Settings That Change Concurrency Behavior
 
-Before interpreting diagnostics or choosing a fix, confirm the target/module settings. These settings can materially change how code executes and what the compiler enforces.
+Before you interpret diagnostics or choose a fix, confirm the target and module settings. These settings can materially change how code executes and what the compiler enforces.
 
 ### Quick matrix
 
@@ -50,29 +58,29 @@ Before interpreting diagnostics or choosing a fix, confirm the target/module set
 | Swift language mode (Swift 5.x vs Swift 6) | Xcode build settings (`SWIFT_VERSION`) / SwiftPM `// swift-tools-version:` | Swift 6 turns many warnings into errors and enables stricter defaults. |
 | Strict concurrency checking | Xcode: Strict Concurrency Checking (`SWIFT_STRICT_CONCURRENCY`) / SwiftPM: strict concurrency flags | Controls how aggressively Sendable + isolation rules are enforced. |
 | Default actor isolation | Xcode: Default Actor Isolation (`SWIFT_DEFAULT_ACTOR_ISOLATION`) / SwiftPM: `.defaultIsolation(MainActor.self)` | Changes the default isolation of declarations; can reduce migration noise but changes behavior and requirements. |
-| `NonisolatedNonsendingByDefault` | Xcode upcoming feature / SwiftPM `.enableUpcomingFeature("NonisolatedNonsendingByDefault")` | Changes how nonisolated async functions execute (can inherit the caller’s actor unless explicitly marked `@concurrent`). |
+| `NonisolatedNonsendingByDefault` | Xcode upcoming feature / SwiftPM `.enableUpcomingFeature("NonisolatedNonsendingByDefault")` | Changes how nonisolated async functions execute (can inherit the caller's actor unless explicitly marked `@concurrent`). |
 | Approachable Concurrency | Xcode build setting / SwiftPM enables the underlying upcoming features | Bundles multiple upcoming features; recommended to migrate feature-by-feature first. |
 
-## The Concurrency Rabbit Hole
+## Cascading Concurrency Errors
 
-A common migration experience:
+A common migration pattern follows these steps:
 
-1. Enable strict concurrency checking
-2. See 50+ errors and warnings
-3. Fix a bunch of them
-4. Rebuild and see 80+ new errors appear
+1. Enable strict concurrency checking.
+2. Observe 50 or more errors and warnings.
+3. Fix a group of those diagnostics.
+4. Rebuild and observe 80 or more new errors.
 
-**Why this happens**: Fixing isolation in one place often exposes issues elsewhere. This is normal and manageable with the right strategy.
+**Why this happens**: Fixing isolation in one place often exposes issues elsewhere. This behavior is normal and manageable with the right strategy.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.1: Challenges in migrating to Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.1: Challenges in migrating to Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## Six Migration Habits for Success
 
-### 1. Don't Panic—It's All About Iterations
+### 1. Do Not Panic: Use Small Iterations
 
-Break migration into small, manageable chunks:
+Divide migration into small, manageable chunks:
 
 ```swift
 // Day 1: Enable strict concurrency, fix a few warnings
@@ -84,11 +92,11 @@ Break migration into small, manageable chunks:
 // Build Settings → Strict Concurrency Checking = Minimal
 ```
 
-Allow yourself 30 minutes per day to migrate gradually. Don't expect completion in a few days for large projects.
+Allocate 30 minutes per day to migrate gradually. Do not expect completion in a few days for large projects.
 
 ### 2. Sendable by Default for New Code
 
-When writing new types, make them `Sendable` from the start:
+When you write new types, make them `Sendable` from the start:
 
 ```swift
 // ✅ Good: New code prepared for Swift 6
@@ -104,20 +112,22 @@ class UserProfile {  // Will need migration later
 }
 ```
 
-It's easier to design for concurrency upfront than to retrofit it later.
+Designing for concurrency upfront is easier than retrofitting it later.
 
 ### 3. Use Swift 6 for New Projects and Packages
 
 For new projects, packages, or files:
-- Enable Swift 6 language mode from the start
-- Use Swift Concurrency features (async/await, actors)
-- Reduce technical debt before it accumulates
 
-You can enable Swift 6 for individual files in a Swift 5 project to prevent scope creep.
+- Enable Swift 6 language mode from the start.
+- Use Swift Concurrency features (`async`/`await`, actors).
+- Reduce technical debt before it accumulates.
 
-### 4. Resist the Urge to Refactor
+Enable Swift 6 for individual files in a Swift 5 project to prevent scope expansion.
 
-**Focus solely on concurrency changes**. Don't combine migration with:
+### 4. Do Not Refactor Unrelated Code
+
+Focus solely on concurrency changes. Do not combine migration with:
+
 - Architecture refactors
 - API modernization
 - Code style improvements
@@ -126,21 +136,22 @@ Create separate tickets for non-concurrency refactors and address them later.
 
 ### 5. Focus on Minimal Changes
 
-- Make small, focused pull requests
-- Migrate one class or module at a time
-- Get changes merged quickly to create checkpoints
-- Avoid large PRs that are hard to review
+- Create small, focused pull requests.
+- Migrate one class or module at a time.
+- Merge changes quickly to create checkpoints.
+- Avoid large pull requests that are hard to review.
 
-### 6. Don't Just @MainActor All the Things
+### 6. Do Not Apply @MainActor Everywhere
 
-Don't blindly add `@MainActor` to fix warnings. Consider:
-- Should this actually run on the main actor?
+Do not blindly add `@MainActor` to silence warnings. Consider these questions:
+
+- Should this code actually run on the main actor?
 - Would a custom actor be more appropriate?
 - Is `nonisolated` the right choice?
 
-**Exception**: For app projects (not frameworks), consider enabling **Default Actor Isolation** to `@MainActor`, since most app code needs main thread access.
+**Exception**: For app projects (not frameworks), consider setting **Default Actor Isolation** to `@MainActor` because most app code needs main-thread access.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.3: The six migration habits for a successful migration](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.3: The six migration habits for a successful migration](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
@@ -149,26 +160,27 @@ Don't blindly add `@MainActor` to fix warnings. Consider:
 ### 1. Find an Isolated Piece of Code
 
 Start with:
+
 - Standalone packages with minimal dependencies
 - Individual Swift files within a package
-- Code that's not heavily used throughout the project
+- Code that has few callers across the project
 
-**Why**: Fewer dependencies = less risk of falling into the concurrency rabbit hole.
+**Why**: Fewer dependencies mean less risk of cascading concurrency errors.
 
 ### 2. Update Related Dependencies
 
-Before enabling strict concurrency:
+Before you enable strict concurrency, update third-party packages:
 
 ```swift
 // Update third-party packages to latest versions
 // Example: Vapor, Alamofire, etc.
 ```
 
-Apply these updates in a separate PR before proceeding with concurrency changes.
+Apply these updates in a separate pull request before you start concurrency changes.
 
 ### 3. Add Async Alternatives
 
-Provide async/await wrappers for existing closure-based APIs:
+Provide `async`/`await` wrappers for existing closure-based APIs:
 
 ```swift
 // Original closure-based API
@@ -189,7 +201,7 @@ func fetchImage(urlRequest: URLRequest) async throws -> UIImage {
 }
 ```
 
-**Resume exactly once**: every path through the callback must call `resume` exactly once. Resuming twice traps (`SWIFT TASK CONTINUATION MISUSE: ... tried to resume its continuation more than once`); never resuming hangs the caller.
+**Resume exactly once**: Every path through the callback must call `resume` exactly once. Resuming twice traps (`SWIFT TASK CONTINUATION MISUSE: ... tried to resume its continuation more than once`). Never resuming hangs the caller.
 
 ```swift
 load { result in
@@ -201,14 +213,15 @@ load { result in
 }
 ```
 
-Prefer `continuation.resume(with: result)` when the callback hands you a `Result`. With early exits, `return` after each `resume`.
+Prefer `continuation.resume(with: result)` when the callback provides a `Result`. With early exits, call `return` after each `resume`.
 
 **Benefits**:
-- Colleagues can start using async/await immediately
-- You can migrate callers before rewriting implementation
-- Tests can be updated to async/await first
 
-**Tip**: Use Xcode's **Refactor → Add Async Wrapper** to generate these automatically.
+- Colleagues can start using `async`/`await` immediately.
+- You can migrate callers before you rewrite the implementation.
+- You can update tests to `async`/`await` first.
+
+**Tip**: Use **Refactor → Add Async Wrapper** in Xcode to generate these wrappers automatically.
 
 ### 4. Change Default Actor Isolation (Swift 6.2+)
 
@@ -229,17 +242,17 @@ Swift Concurrency → Default Actor Isolation = MainActor
 )
 ```
 
-This drastically reduces warnings in app code where most types need main thread access.
+This setting drastically reduces warnings in app code where most types need main-thread access.
 
 ### 5. Enable Strict Concurrency Checking
 
-**Xcode Build Settings**: Search for "Strict Concurrency Checking"
+In Xcode Build Settings, search for "Strict Concurrency Checking".
 
-Three levels available:
+Three levels are available:
 
-- **Minimal**: Only checks code that explicitly adopts concurrency (`@Sendable`, `@MainActor`)
-- **Targeted**: Checks all code that adopts concurrency, including `Sendable` conformances
-- **Complete**: Checks entire codebase (matches Swift 6 behavior)
+- **Minimal**: Checks only code that explicitly adopts concurrency (`@Sendable`, `@MainActor`).
+- **Targeted**: Checks all code that adopts concurrency, including `Sendable` conformances.
+- **Complete**: Checks the entire codebase (matches Swift 6 behavior).
 
 **Swift Package Manager**:
 ```swift
@@ -251,11 +264,11 @@ Three levels available:
 )
 ```
 
-**Strategy**: Start with Minimal → Targeted → Complete, fixing errors at each level.
+**Strategy**: Progress from Minimal to Targeted to Complete, and fix errors at each level.
 
 ### 6. Add Sendable Conformances
 
-Even if the compiler doesn't complain, add `Sendable` to types that will cross isolation domains:
+Even if the compiler does not complain, add `Sendable` to types that will cross isolation domains:
 
 ```swift
 // ✅ Prepare for future use
@@ -265,26 +278,27 @@ struct Configuration: Sendable {
 }
 ```
 
-This prevents warnings when the type is used in concurrent contexts later.
+This prevents warnings when concurrent contexts use the type later.
 
 ### 7. Enable Approachable Concurrency (Swift 6.2+)
 
-**Xcode Build Settings**: Search for "Approachable Concurrency"
+In Xcode Build Settings, search for "Approachable Concurrency".
 
-Enables multiple upcoming features at once:
+This setting enables multiple upcoming features together:
+
 - `DisableOutwardActorInference`
 - `GlobalActorIsolatedTypesUsability`
 - `InferIsolatedConformances`
 - `InferSendableFromCaptures`
 - `NonisolatedNonsendingByDefault`
 
-**⚠️ Warning**: Don't just flip this switch for existing projects. Use migration tooling (see below) to migrate to each feature individually first.
+**Warning**: Do not enable this switch immediately for existing projects. Use migration tooling (described below) to migrate to each feature individually first.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.5: The Approachable Concurrency build setting (Updated for Swift 6.2)](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.5: The Approachable Concurrency build setting (Updated for Swift 6.2)](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### 8. Enable Upcoming Features
 
-**Xcode Build Settings**: Search for "Upcoming Feature"
+In Xcode Build Settings, search for "Upcoming Feature".
 
 Enable features individually:
 
@@ -299,7 +313,7 @@ Enable features individually:
 )
 ```
 
-Find feature keys in Swift Evolution proposals (e.g., SE-335 for `ExistentialAny`).
+Find feature keys in Swift Evolution proposals (for example, SE-335 for `ExistentialAny`).
 
 ### 9. Change to Swift 6 Language Mode
 
@@ -313,23 +327,23 @@ Swift Language Version = Swift 6
 // swift-tools-version: 6.0
 ```
 
-If you've completed all previous steps, you should have minimal new errors.
+If you completed all previous steps, you should see minimal new errors.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.4: Steps to migrate existing code to Swift 6 and Strict Concurrency Checking](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.4: Steps to migrate existing code to Swift 6 and Strict Concurrency Checking](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## Migration Tooling for Upcoming Features
 
-Swift 6.2+ includes **semi-automatic migration** for upcoming features.
+Swift 6.2+ includes semi-automatic migration for upcoming features.
 
 ### Xcode Migration
 
-1. Go to Build Settings → Find the upcoming feature (e.g., "Require Existential any")
-2. Set to **Migrate** (temporary setting)
-3. Build the project
-4. Warnings appear with **Apply** buttons
-5. Click Apply for each warning
+1. Open Build Settings and find the upcoming feature (for example, "Require Existential any").
+2. Set the feature to **Migrate** (temporary setting).
+3. Build the project.
+4. Inspect warnings that appear with **Apply** buttons.
+5. Click **Apply** for each warning.
 
 **Example warning**:
 ```swift
@@ -340,7 +354,7 @@ var lastError: (any Error)? // After applying the fix. Swift 6.4 also accepts `a
 
 ### Package Migration
 
-Use the `swift package migrate` command:
+Run the `swift package migrate` command:
 
 ```bash
 # Migrate all targets
@@ -357,18 +371,20 @@ swift package migrate --target MyTarget --to-feature ExistentialAny
 ```
 
 The tool automatically:
-- Applies all fix-its
-- Updates `Package.swift` to enable the feature
+
+- Applies all fix-its.
+- Updates `Package.swift` to enable the feature.
 
 **Available migrations** (Swift 6.4, from `swiftc -print-supported-features`):
+
 - `ExistentialAny` (SE-0335)
 - `MemberImportVisibility` (SE-0444)
 - `InferIsolatedConformances` (SE-0470)
 - `NonisolatedNonsendingByDefault` (SE-0461)
 
-`InternalImportsByDefault` (SE-0409) and `ImmutableWeakCaptures` (SE-0481, Swift 6.3) are also upcoming features, without a migration mode. All six become the default in Swift 7 language mode.
+`InternalImportsByDefault` (SE-0409) and `ImmutableWeakCaptures` (SE-0481, Swift 6.3) are also upcoming features without a migration mode. All six become the default in Swift 7 language mode.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.6: Migration tooling for upcoming Swift features](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.6: Migration tooling for upcoming Swift features](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 **Additional resource**: [Migration Tooling Video](https://youtu.be/FK9XFxSWZPg?si=2z_ybn1t1YCJow5k)
 
@@ -378,17 +394,18 @@ The tool automatically:
 
 ### Using Xcode Refactoring
 
-Three refactoring options available:
+Three refactoring options are available:
 
-1. **Add Async Wrapper**: Wraps existing closure-based method (recommended first step)
-2. **Add Async Alternative**: Rewrites method as async, keeps original
-3. **Convert Function to Async**: Replaces method entirely
+1. **Add Async Wrapper**: Wraps the existing closure-based method (recommended first step).
+2. **Add Async Alternative**: Rewrites the method as `async` and keeps the original.
+3. **Convert Function to Async**: Replaces the method entirely.
 
-**⚠️ Known Issue**: Refactoring can be unstable in Xcode. If you get "Connection interrupted" errors:
-- Clean build folder
-- Clear derived data
-- Restart Xcode
-- Simplify complex methods (shorthand if statements can cause failures)
+**Warning (Known Issue)**: Refactoring can be unstable in Xcode. If you get "Connection interrupted" errors:
+
+- Clean the build folder.
+- Clear derived data.
+- Restart Xcode.
+- Simplify complex methods (shorthand `if` statements can cause failures).
 
 ### Manual Rewriting Example
 
@@ -422,18 +439,19 @@ func fetchImage(urlRequest: URLRequest) async throws -> UIImage {
 ```
 
 **Benefits**:
+
 - Less code to maintain
-- Easier to reason about
+- Easier to analyze
 - No nested closures
 - Automatic error propagation
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.7: Techniques for rewriting closures to async/await syntax](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.7: Techniques for rewriting closures to async/await syntax](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## Using @preconcurrency
 
-Suppresses `Sendable` warnings from modules you don't control.
+This attribute suppresses `Sendable` warnings from modules you do not control.
 
 ### When to Use
 
@@ -450,16 +468,16 @@ actor DataProcessor {
 
 ### Risks
 
-- **No compile-time safety**: You're responsible for ensuring thread safety
-- **Hides real issues**: Library might not be thread-safe at all
-- **Technical debt**: Easy to forget to revisit later
+- **No compile-time safety**: You are responsible for ensuring thread safety.
+- **Hides real issues**: The library might not be thread-safe at all.
+- **Technical debt**: Teams easily forget to revisit it later.
 
 ### Best Practices
 
-1. **Don't use by default**: Only add when compiler suggests it
-2. **Check for updates first**: Library might have a newer version with concurrency support
-3. **Document why**: Add a comment explaining why it's needed
-4. **Revisit regularly**: Set reminders to check if library has been updated
+1. **Do not use by default**: Add `@preconcurrency` only when the compiler suggests it.
+2. **Check for updates first**: The library might have a newer version with concurrency support.
+3. **Document the reason**: Add a comment explaining why the attribute is needed.
+4. **Revisit regularly**: Set reminders to check if the library has been updated.
 
 ```swift
 // TODO: Remove @preconcurrency when SomeLibrary adds Sendable support
@@ -467,12 +485,12 @@ actor DataProcessor {
 @preconcurrency import SomeLibrary
 ```
 
-The compiler will warn if `@preconcurrency` is unused:
+The compiler warns if `@preconcurrency` is unused:
 ```
 '@preconcurrency' attribute on module 'SomeModule' is unused
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.8: How and when to use @preconcurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.8: How and when to use @preconcurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
@@ -480,7 +498,7 @@ The compiler will warn if `@preconcurrency` is unused:
 
 ### Observation Alternative
 
-Swift 6 will include **Transactional Observation** (SE-475):
+Swift 6 includes **Transactional Observation** (SE-475):
 
 ```swift
 // Future API (not yet implemented)
@@ -494,9 +512,10 @@ Task.detached {
 ```
 
 **Current alternatives**:
-- Use `@Observable` macro for SwiftUI
-- Use `AsyncStream` for custom observation
-- Consider [AsyncExtensions](https://github.com/sideeffect-io/AsyncExtensions) package
+
+- Use the `@Observable` macro for SwiftUI.
+- Use `AsyncStream` for custom observation.
+- Consider the [AsyncExtensions](https://github.com/sideeffect-io/AsyncExtensions) package.
 
 ### Debouncing Example
 
@@ -546,7 +565,7 @@ struct SearchView: View {
 
 ### Mindset Shift
 
-**Don't think in Combine pipelines**. Many problems are simpler without FRP:
+Do not design around Combine pipelines. Many problems are simpler without FRP:
 
 ```swift
 // ❌ Looking for AsyncSequence equivalent of complex Combine pipeline
@@ -568,11 +587,11 @@ Task {
 }
 ```
 
-**For complex operators**: Check [Swift Async Algorithms](https://github.com/apple/swift-async-algorithms) package.
+**For complex operators**: Check the [Swift Async Algorithms](https://github.com/apple/swift-async-algorithms) package.
 
-### ⚠️ Critical: Actor Isolation with Combine
+### Warning: Actor Isolation with Combine
 
-**Problem**: `sink` closures don't respect actor isolation at compile time.
+**Problem**: `sink` closures do not respect actor isolation at compile time.
 
 ```swift
 @MainActor
@@ -593,7 +612,7 @@ final class NotificationObserver {
 }
 ```
 
-**Why it crashes**: Notification observers run on the same thread as the poster. If posted from a background thread, the `@MainActor` method is called off the main actor.
+**Why it crashes**: Notification observers run on the same thread as the poster. If a background thread posts the notification, the code calls the `@MainActor` method off the main actor.
 
 **Solutions**:
 
@@ -615,34 +634,34 @@ Task { [weak self] in
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.9: Migrating away from Functional Reactive Programming like RxSwift or Combine](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.9: Migrating away from Functional Reactive Programming like RxSwift or Combine](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## When to Use AsyncAlgorithms
 
-When migrating from Combine or RxSwift, you have multiple options for handling asynchronous patterns:
+When you migrate from Combine or RxSwift, you have multiple options for asynchronous patterns.
 
 ### Use AsyncAlgorithms for:
 
-- **Time-based operations**: debounce, throttle, timers
-- **Combining multiple async sequences**: merge, combineLatest, zip
-- **Multi-consumer scenarios**: AsyncChannel for backpressure
+- **Time-based operations**: `debounce`, `throttle`, timers
+- **Combining multiple async sequences**: `merge`, `combineLatest`, `zip`
+- **Multi-consumer scenarios**: `AsyncChannel` for backpressure
 - **Complex operator chains**: FRP-like patterns in Swift Concurrency
-- **Specific operators**: removeDuplicates, chunks, adjacentPairs, compacted
+- **Specific operators**: `removeDuplicates`, `chunks`, `adjacentPairs`, `compacted`
 
 ### Use Standard Library for:
 
-- **Bridging callbacks**: AsyncStream is sufficient
-- **Simple iteration**: for await in sequence
-- **Single-value operations**: async/await
-- **Basic transformations**: map, filter, contains
+- **Bridging callbacks**: `AsyncStream` is sufficient
+- **Simple iteration**: `for await` in sequence
+- **Single-value operations**: `async`/`await`
+- **Basic transformations**: `map`, `filter`, `contains`
 
 ### Use SwiftUI for:
 
-- **UI observation**: @Observable macro
-- **State management**: @State, @Published properties
-- **User interactions**: onChange, onReceive modifiers
+- **UI observation**: `@Observable` macro
+- **State management**: `@State`, `@Published` properties
+- **User interactions**: `onChange`, `onReceive` modifiers
 
 > **See**: [async-algorithms.md](async-algorithms.md) for detailed AsyncAlgorithms usage examples.
 
@@ -744,10 +763,11 @@ struct SearchView: View {
 ```
 
 **Benefits of using AsyncAlgorithms**:
+
 - Automatic cancellation when new values arrive
 - Backpressure handling (producer respects consumer pace)
-- Cleaner code than manual Task.sleep management
-- No need to track and cancel tasks manually
+- Cleaner code than manual `Task.sleep` management
+- No manual task tracking or cancellation
 
 ### Example: Notification Stream Migration
 
@@ -791,9 +811,10 @@ final class NotificationObserver {
 ```
 
 **When to use each approach**:
-- Use `notifications(named:)` for standard system notifications
-- Use `AsyncChannel` for custom multi-consumer notification scenarios
-- Use `@Observable` + SwiftUI for UI state updates
+
+- Use `notifications(named:)` for standard system notifications.
+- Use `AsyncChannel` for custom multi-consumer notification scenarios.
+- Use `@Observable` with SwiftUI for UI state updates.
 
 ### Example: Multi-Source Data Loading
 
@@ -875,15 +896,16 @@ final class MultiSourceLoader {
 ```
 
 **Key differences**:
-- Combine `merge()` combines publishers; AsyncAlgorithms `merge()` combines sequences
-- For parallel execution, use `TaskGroup` instead of `flatMap`
-- State updates can use `@MainActor` instead of `.receive(on:)`
+
+- Combine `merge()` combines publishers; AsyncAlgorithms `merge()` combines sequences.
+- For parallel execution, use `TaskGroup` instead of `flatMap`.
+- State updates can use `@MainActor` instead of `.receive(on:)`.
 
 ---
 
 ## Anti-Patterns to Avoid
 
-### ❌ Don't Use Task.sleep for Debouncing
+### Do Not Use Task.sleep for Debouncing
 
 ```swift
 // ❌ Bad: Manual debouncing without backpressure
@@ -895,11 +917,11 @@ func search(_ query: String) {
 }
 ```
 
-**Problem**: Every keystroke spawns a new task. If user types fast, multiple tasks execute simultaneously after 500ms, causing out-of-order results and wasted API calls.
+**Problem**: Every keystroke spawns a new task. If the user types fast, multiple tasks execute simultaneously after 500ms and cause out-of-order results and wasted API calls.
 
 **Solution**: Use `debounce()` from AsyncAlgorithms for automatic backpressure and cancellation.
 
-### ❌ Don't Manually Combine Values
+### Do Not Manually Combine Values
 
 ```swift
 // ❌ Bad: Manual combination without operator
@@ -935,6 +957,7 @@ actor FormValidator {
 ```
 
 **Problems**:
+
 - More state management
 - Boilerplate code for each field
 - Harder to add new fields
@@ -942,7 +965,7 @@ actor FormValidator {
 
 **Solution**: Use `combineLatest()` for cleaner, composable validation.
 
-### ❌ Don't Share Streams Without AsyncChannel
+### Do Not Share Streams Without AsyncChannel
 
 ```swift
 // ❌ Bad: Multiple consumers sharing same stream
@@ -966,21 +989,19 @@ Task {
 }
 ```
 
-**Problem**: Values are split between consumers unpredictably. Each value goes to only one consumer.
+**Problem**: The stream splits values between consumers unpredictably. Each value goes to only one consumer.
 
 **Solution**: Use `AsyncChannel` for true multi-consumer scenarios with backpressure.
 
 ---
 
----
-
 ## Concurrency-Safe Notifications (iOS 26+)
 
-Swift 6.2 introduces **typed, thread-safe notifications**.
+Swift 6.2 introduces typed, thread-safe notifications.
 
 ### MainActorMessage
 
-For notifications that should be delivered on the main actor:
+For notifications that must be delivered on the main actor:
 
 ```swift
 // Old way
@@ -1001,7 +1022,7 @@ token = NotificationCenter.default.addObserver(
 }
 ```
 
-**Key difference**: Observer closure is guaranteed to run on `@MainActor`.
+**Key difference**: The observer closure always runs on `@MainActor`.
 
 ### AsyncMessage
 
@@ -1047,75 +1068,80 @@ token = NotificationCenter.default.addObserver(
 ```
 
 **Benefits**:
+
 - Strongly typed (no `Any` casting)
 - Compile-time thread safety
 - Clear isolation guarantees
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.10: Migrating to concurrency-safe notifications](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 12.10: Migrating to concurrency-safe notifications](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## Common Challenges
 
-### "It's Too Much Work"
+### "It Is Too Much Work"
 
-Break it down:
-- Migrate one package at a time
-- Use 30-minute daily sessions
-- Create checkpoints with small PRs
-- Celebrate incremental progress
+Divide the work into smaller steps:
 
-### "My Team Isn't Ready"
+- Migrate one package at a time.
+- Use 30-minute daily sessions.
+- Create checkpoints with small pull requests.
+- Track incremental progress.
+
+### "My Team Is Not Ready"
 
 Start small:
-- Enable Swift 6 for new files only
-- Make new types `Sendable` by default
-- Share learnings in team meetings
-- Pair program on tricky migrations
 
-### "Dependencies Aren't Ready"
+- Enable Swift 6 for new files only.
+- Make new types `Sendable` by default.
+- Share learnings in team meetings.
+- Pair program on difficult migrations.
 
-Options:
-- Update to latest versions first
-- Use `@preconcurrency` temporarily
-- Contribute fixes to open-source dependencies
-- Wrap third-party APIs in your own concurrency-safe layer
+### "Dependencies Are Not Ready"
+
+Consider these options:
+
+- Update to the latest versions first.
+- Use `@preconcurrency` temporarily.
+- Contribute fixes to open-source dependencies.
+- Wrap third-party APIs in your own concurrency-safe layer.
 
 ### "I Keep Going in Circles"
 
-This is the "concurrency rabbit hole":
-- Take breaks and revisit later
-- Temporarily disable strict checking to make progress elsewhere
-- Focus on one module at a time
-- Don't try to fix everything at once
+This problem occurs when cascading concurrency errors appear:
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 12.11: Frequently Asked Questions (FAQ) around Swift 6 Migrations](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+- Take breaks and revisit the module later.
+- Temporarily disable strict checking to make progress elsewhere.
+- Focus on one module at a time.
+- Do not try to fix everything simultaneously.
+
+> **Course Deep Dive**: [Lesson 12.11: Frequently Asked Questions (FAQ) around Swift 6 Migrations](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ---
 
 ## Common Mistakes Agents Make
 
-- **Blanket `@MainActor`**: Do not slap `@MainActor` on everything to silence errors. Ask whether the code truly needs main-actor isolation.
-- **Mixing migration with unrelated refactors**: Focus solely on concurrency changes. Architectural improvements belong in separate PRs.
+- **Blanket `@MainActor`**: Do not apply `@MainActor` everywhere to silence errors. Verify whether the code truly needs main-actor isolation.
+- **Mixing migration with unrelated refactors**: Focus solely on concurrency changes. Put architectural improvements in separate pull requests.
 - **Using `@unchecked Sendable` as a first response**: Prefer immutable value types or actors. Reserve escape hatches for documented, temporary exceptions.
 - **Giving pre-Swift 6.2 execution advice without checking the active feature set**: `nonisolated async` behavior depends on whether `NonisolatedNonsendingByDefault` is enabled.
-- **Using Approachable Concurrency without migrating feature-by-feature first**: Enable individual upcoming features before the full bundle to understand each change's impact.
+- **Using Approachable Concurrency before feature-by-feature migration**: Enable individual upcoming features first. Understand the impact of each change before you enable the full bundle.
 
 ## Summary
 
-Migration to Swift 6 is a journey, not a sprint:
+Migration to Swift 6 is a gradual process:
 
-1. **Start small**: Find isolated code with minimal dependencies
-2. **Be incremental**: Use the three strict concurrency levels (Minimal → Targeted → Complete)
-3. **Use tooling**: Leverage Xcode refactoring and `swift package migrate`
-4. **Create checkpoints**: Small, focused PRs that can be merged quickly
-5. **Stay positive**: The concurrency rabbit hole is real, but manageable with the right habits
-6. **Think differently**: Let go of the threading mindset; trust the compiler
+1. **Start small**: Find isolated code with minimal dependencies.
+2. **Be incremental**: Use the three strict concurrency levels (`Minimal`, `Targeted`, and `Complete`).
+3. **Use tooling**: Use Xcode refactoring and `swift package migrate`.
+4. **Create checkpoints**: Merge small, focused pull requests quickly.
+5. **Stay methodical**: Cascading concurrency errors are manageable with consistent habits.
+6. **Shift your model**: Move away from manual threading and rely on compiler checks.
 
-The result is **compile-time thread safety**, more maintainable code, and a future-proof codebase.
+The result is compile-time thread safety, more maintainable code, and a future-proof codebase.
 
 **Additional resources**:
+
 - [Approachable Concurrency Video](https://youtu.be/y_Qc8cT-O_g?si=y4C1XQDGtyIOLW81)
 - [Migration Tooling Video](https://youtu.be/FK9XFxSWZPg?si=2z_ybn1t1YCJow5k)
 - [Swift Concurrency Course](https://www.swiftconcurrencycourse.com) for in-depth migration strategies
-

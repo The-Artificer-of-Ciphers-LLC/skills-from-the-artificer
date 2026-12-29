@@ -11,15 +11,15 @@
 
 ## The Problem
 
-Testing `@MainActor` classes, such as `@Observable` or `ObservableObject` controllers, in Swift 6 is challenging because:
+Testing `@MainActor` classes, such as `@Observable` or `ObservableObject` controllers, in Swift 6 causes three issues:
 
-1. XCTest's synchronous `setUp()` and `tearDown()` are nonisolated, so an override cannot touch main-actor state, even in a `@MainActor` test class
-2. Properties with `private(set)` can't be set from tests
-3. Direct property access from tests triggers concurrency errors
+1. Synchronous XCTest `setUp()` and `tearDown()` methods are nonisolated, so overrides cannot access main-actor state.
+2. Tests cannot modify properties marked with `private(set)`.
+3. Direct property access from non-isolated test methods triggers concurrency errors.
 
 ## Solution: setStateForTesting Pattern
 
-Add a DEBUG-only method to allow tests to set internal state:
+Add a `DEBUG`-only method that lets tests set internal state:
 
 ```swift
 @MainActor
@@ -43,7 +43,7 @@ final class TrainingSessionController: ObservableObject {
 
 ### Swift Testing (preferred for new tests)
 
-A `@MainActor` suite makes a fresh instance for each test, so there is no setup problem to solve:
+A `@MainActor` suite creates a fresh instance for each test, which avoids setup isolation issues:
 
 ```swift
 import Testing
@@ -63,7 +63,7 @@ struct TrainingSessionControllerTests {
 
 ### XCTest
 
-Use the `async throws` versions of the setup methods. The synchronous ones fail with "main actor-isolated property 'controller' can not be mutated from a nonisolated context":
+Override the `async throws` versions of `setUp()` and `tearDown()`. Synchronous overrides fail with `"main actor-isolated property 'controller' can not be mutated from a nonisolated context"`:
 
 ```swift
 import XCTest
@@ -116,7 +116,7 @@ func testStateTransitions() {
 
 ### Regression Tests
 
-For bugs that have been fixed, add specific regression tests:
+Add specific regression tests for fixed bugs:
 
 ```swift
 /// Regression test for: State machine dead-lock after recording failure
@@ -136,7 +136,7 @@ func testRegressionFailedStateDeadLock() {
 
 ### State Machine Invariants
 
-Test invariants that should always hold:
+Verify invariants that must always hold:
 
 ```swift
 /// No terminal state should become a "dead end"
@@ -161,17 +161,17 @@ func testAllTerminalStatesAreRecoverable() {
 
 ## Why This Pattern Works
 
-1. **`#if DEBUG`**: Method only exists in Debug builds, zero production overhead
-2. **Explicit method**: Makes test-only state manipulation obvious and searchable
-3. **MainActor compatible**: Method is part of the @MainActor class
-4. **Swift 6 safe**: Avoids concurrency errors by staying on the main actor
+1. **`#if DEBUG`**: The method exists only in Debug builds and adds zero production overhead.
+2. **Explicit method**: The method name makes test-only state changes obvious and easy to search.
+3. **MainActor compatible**: The method belongs to the `@MainActor` class.
+4. **Swift 6 safe**: The method stays on the main actor and prevents concurrency errors.
 
 ## Alternative: Internal Setter
 
-If you prefer, drop `private(set)`, so that `@testable import` can set the property:
+As an alternative, remove `private(set)` so `@testable import` can set the property directly:
 
 ```swift
 @Published var state: TrainingState = .idle
 ```
 
-Every file in the app can then set it too. The `setStateForTesting()` pattern is more explicit about test-only intent.
+However, every file in the app module can also modify that property. The `setStateForTesting()` pattern states test-only intent more explicitly.

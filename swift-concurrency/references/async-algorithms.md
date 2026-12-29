@@ -1,30 +1,34 @@
 # AsyncAlgorithms Package
 
-Use this when:
+Use this reference when:
 
-- You need time-based operators (debounce, throttle, timers).
-- You need to combine multiple async sequences (merge, combineLatest, zip).
+- You need time-based operators such as `debounce`, `throttle`, or timers.
+- You need to combine multiple async sequences with `merge`, `combineLatest`, or `zip`.
 - You are migrating from Combine or RxSwift operators to Swift Concurrency equivalents.
 
 Skip this file if:
 
-- You need basic `AsyncStream` bridging for callbacks or delegates. Use `async-sequences.md`.
-- You are choosing between `Task`, `async let`, or task groups. Use `tasks.md`.
+- You need basic `AsyncStream` bridging for callbacks or delegates. Read [async-sequences.md](async-sequences.md).
+- You are choosing between `Task`, `async let`, or task groups. Read [tasks.md](tasks.md).
 
-Jump to:
+## Contents
 
-- Quick Start
-- Time-Based Operators
-- Combining Operators
-- Multi-Consumer Scenarios
-- Combine Migration Guide
-- Best Practices
+- [Quick Start](#quick-start)
+- [Overview and Installation](#overview-and-installation)
+- [Time-Based Operators](#time-based-operators)
+- [Combining Operators](#combining-operators)
+- [Utility Operators](#utility-operators)
+- [Multi-Consumer Scenarios](#multi-consumer-scenarios)
+- [Combine Migration Guide](#combine-migration-guide)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Best Practices](#best-practices)
+- [Further Learning](#further-learning)
 
 ---
 
 ## Quick Start
 
-Top 5 most common operators:
+Here are the top 5 most common operators:
 
 ```swift
 import AsyncAlgorithms
@@ -59,22 +63,22 @@ for await (image, metadata) in imageStream.zip(metadataStream) {
 
 ---
 
-## Overview & Installation
+## Overview and Installation
 
 ### What is AsyncAlgorithms?
 
-Extends Swift's AsyncSequence with time-based operators, stream combination tools, and multi-consumer primitives.
+This package extends Swift's `AsyncSequence` with time-based operators, stream combination tools, and multi-consumer primitives.
 
-**Use for**:
-- Time-based operations: debounce, throttle, timers
-- Combining streams: merge, combineLatest, zip, chain
-- Multi-consumer scenarios: AsyncChannel for backpressure
-- Specific operators: removeDuplicates, chunks, adjacentPairs, compacted
+**Use `AsyncAlgorithms` for**:
+- Time-based operations: `debounce`, `throttle`, and timers.
+- Combining streams: `merge`, `combineLatest`, `zip`, and `chain`.
+- Multi-consumer scenarios: `AsyncChannel` for backpressure.
+- Specific operators: `removeDuplicates`, `chunks`, `adjacentPairs`, and `compacted`.
 
-**Use standard library for**:
-- Bridging callbacks: AsyncStream
-- Simple iteration: for await in sequence
-- Single-value operations: async/await
+**Use the standard library for**:
+- Bridging callbacks: `AsyncStream`.
+- Simple iteration: `for await` in a sequence.
+- Single-value operations: `async` and `await`.
 
 ### Installation
 
@@ -93,7 +97,7 @@ targets: [
 ]
 ```
 
-Import:
+Import the module:
 
 ```swift
 import AsyncAlgorithms
@@ -105,7 +109,7 @@ import AsyncAlgorithms
 
 ### debounce(for:tolerance:clock:)
 
-Wait for inactivity before emitting. Use for rapid inputs like search fields.
+Wait for inactivity before emitting a value. Use this operator for rapid inputs such as search fields.
 
 #### Example: ArticleSearcher
 
@@ -138,9 +142,9 @@ final class ArticleSearcher {
 }
 ```
 
-**Benefits**: Automatic cancellation, backpressure, cleaner than manual Task.sleep.
+**Benefits**: This pattern provides automatic cancellation and backpressure. It is cleaner than manual `Task.sleep` calls.
 
-#### ❌ Anti-Pattern
+#### Incorrect: Anti-Pattern
 
 ```swift
 // Bad: Every keystroke spawns new task
@@ -152,7 +156,7 @@ func search(_ query: String) {
 }
 ```
 
-**Problem**: Multiple tasks execute simultaneously, causing out-of-order results.
+**Problem**: Multiple tasks execute simultaneously and cause out-of-order results.
 
 **Solution**: Use `debounce()` for automatic backpressure.
 
@@ -160,7 +164,7 @@ func search(_ query: String) {
 
 ### throttle(for:clock:reducing:)
 
-Emit at most one value per interval. Use for repeated actions like button taps.
+Emit at most one value per interval. Use this operator for repeated actions such as button taps.
 
 #### Example: Like Button
 
@@ -197,7 +201,7 @@ struct LikeButton: View {
 }
 ```
 
-#### Understanding reducing Parameter
+#### Understanding the reducing Parameter
 
 ```swift
 // .latest (default): Keep most recent value
@@ -220,7 +224,7 @@ for await value in events.throttle(for: .seconds(1)) { $0 + $1 } {
 
 ### AsyncTimerSequence
 
-Emit values at regular intervals. Use for periodic refresh or countdown timers.
+Emit values at regular intervals. Use this sequence for periodic refresh or countdown timers.
 
 #### Example: Feed Refresh
 
@@ -246,7 +250,7 @@ final class FeedViewModel {
 }
 ```
 
-#### ❌ Anti-Pattern
+#### Incorrect: Anti-Pattern
 
 ```swift
 // Bad: Manual timer implementation
@@ -268,9 +272,9 @@ func startTimer() {
 
 ### merge(_:...)
 
-Combine sequences into one, emitting as they arrive. **Stable operator ✅**
+Combine sequences into one sequence that emits values as they arrive. Status: Stable operator.
 
-Use for independent data sources that don't depend on each other.
+Use this operator for independent data sources that do not depend on each other.
 
 #### Example: Multi-Room Chat
 
@@ -305,15 +309,15 @@ for await message in mergedMessages {
 }
 ```
 
-**Behavior**: Values emit as they arrive from any source. Order interleaved by timing. Cancellation propagates to all sources.
+**Behavior**: Values emit as they arrive from any source. Timing interleaves the order. Cancellation propagates to all sources.
 
 ---
 
 ### combineLatest(_:...)
 
-Combine sequences, emitting tuple when any source emits. Always uses latest values. **Stable operator ✅**
+Combine sequences and emit a tuple when any source emits. This operator always uses the latest values. Status: Stable operator.
 
-Use for dependent values that need synchronization.
+Use this operator for dependent values that require synchronization.
 
 #### Example: Form Validation
 
@@ -351,7 +355,7 @@ struct SignupForm: View {
 }
 ```
 
-#### ❌ Anti-Pattern
+#### Incorrect: Anti-Pattern
 
 ```swift
 // Bad: Manual value combining
@@ -372,9 +376,9 @@ actor FormValidator {
 
 ### zip(_:...)
 
-Combine sequences by pairing elements in order. **Stable operator ✅**
+Combine sequences by pairing elements in order. Status: Stable operator.
 
-#### Example: Image + Metadata
+#### Example: Image and Metadata
 
 ```swift
 import AsyncAlgorithms
@@ -410,13 +414,13 @@ struct ImageLoader {
 }
 ```
 
-**Behavior**: Emits tuple when all sequences emit. Maintains order. Finishes when shortest sequence finishes.
+**Behavior**: The operator emits a tuple when all sequences emit a value. It maintains element order and finishes when the shortest sequence finishes.
 
 ---
 
 ### chain(_:...)
 
-Concatenate sequences sequentially. **Stable operator ✅**
+Concatenate sequences sequentially. Status: Stable operator.
 
 #### Example: Paginated Loading
 
@@ -447,7 +451,7 @@ for await articles in loadFromCacheStream().chain(loadFromNetworkStream()) {
 }
 ```
 
-**Behavior**: Emits all values from first sequence before starting second.
+**Behavior**: The operator emits all values from the first sequence before starting the second sequence.
 
 ---
 
@@ -455,7 +459,7 @@ for await articles in loadFromCacheStream().chain(loadFromNetworkStream()) {
 
 ### removeDuplicates()
 
-Remove adjacent duplicates. **Stable operator ✅**
+Remove adjacent duplicate values. Status: Stable operator.
 
 ```swift
 import AsyncAlgorithms
@@ -473,7 +477,7 @@ actor ChatHistory {
 
 ### chunks() and chunked()
 
-Collect values into batches. **Stable operator ✅**
+Collect values into batches. Status: Stable operator.
 
 ```swift
 import AsyncAlgorithms
@@ -517,9 +521,9 @@ for await (previous, current) in valuesStream.adjacentPairs() {
 
 ### AsyncChannel
 
-AsyncSequence with backpressure. **Stable operator ✅**
+`AsyncChannel` is an `AsyncSequence` with backpressure. Status: Stable operator.
 
-Use for producer-consumer patterns with flow control.
+Use `AsyncChannel` for producer-consumer patterns with flow control.
 
 #### Example: Message Queue
 
@@ -553,7 +557,7 @@ Task { await queue.enqueue(Message(type: .network, content: "data")) }
 queue.startProcessing()
 ```
 
-#### ❌ Anti-Pattern
+#### Incorrect: Anti-Pattern
 
 ```swift
 // Bad: Values split unpredictably
@@ -576,7 +580,7 @@ Task { for await value in stream { print("Consumer 2: \(value)") } }
 
 ### AsyncThrowingChannel
 
-Like AsyncChannel but can emit errors. **Stable operator ✅**
+`AsyncThrowingChannel` works like `AsyncChannel`, but it can emit errors. Status: Stable operator.
 
 #### Example: WebSocket
 
@@ -616,15 +620,15 @@ do {
 ### Operator Mapping Table
 
 | Combine | AsyncAlgorithms | Status | Alternative |
-|---------|-----------------|---------|-------------|
-| `.debounce()` | `debounce()` | ✅ Stable | - |
-| `.throttle()` | `throttle()` | ✅ Stable | - |
-| `.merge()` | `merge()` | ✅ Stable | - |
-| `.combineLatest()` | `combineLatest()` | ✅ Stable | - |
-| `.zip()` | `zip()` | ✅ Stable | - |
-| `.concat()` | `chain()` | ✅ Stable | - |
-| `.removeDuplicates()` | `removeDuplicates()` | ✅ Stable | - |
-| `.timer()` | `AsyncTimerSequence` | ✅ Stable | - |
+|---------|-----------------|--------|-------------|
+| `.debounce()` | `debounce()` | Stable | - |
+| `.throttle()` | `throttle()` | Stable | - |
+| `.merge()` | `merge()` | Stable | - |
+| `.combineLatest()` | `combineLatest()` | Stable | - |
+| `.zip()` | `zip()` | Stable | - |
+| `.concat()` | `chain()` | Stable | - |
+| `.removeDuplicates()` | `removeDuplicates()` | Stable | - |
+| `.timer()` | `AsyncTimerSequence` | Stable | - |
 | `.share()` | - | - | `AsyncChannel` |
 | `.flatMap()` | - | - | `TaskGroup` |
 | `.receive(on:)` | - | - | `Task` / `@MainActor` |
@@ -696,7 +700,7 @@ final class ArticleSearcher {
 }
 ```
 
-**Benefits**: Simpler error handling, no cancellables, automatic cancellation.
+**Benefits**: Error handling is simpler, no cancellables are needed, and cancellation is automatic.
 
 ---
 
@@ -750,7 +754,7 @@ final class ArticleLoader {
 }
 ```
 
-**Key difference**: For parallel execution, use `TaskGroup` instead of `flatMap`.
+**Key difference**: Use `TaskGroup` instead of `flatMap` for parallel execution.
 
 ---
 
@@ -815,27 +819,27 @@ final class FormValidator {
 ```
 
 **Choose**:
-- `combineLatest()`: Continuous validation as fields change
-- `async let`: One-time validation when all values available
+- `combineLatest()`: Continuous validation as fields change.
+- `async let`: One-time validation when all values are available.
 
 ---
 
 ## Common Mistakes Agents Make
 
-- **Manual debounce with `Task.sleep`**: This creates multiple concurrent tasks and risks out-of-order results. Use the stream-based `debounce(for:)` operator from AsyncAlgorithms instead.
-- **Sharing `AsyncStream` across multiple consumers**: Values split unpredictably between consumers. Use `AsyncChannel` for multi-consumer scenarios with backpressure. Note: `AsyncChannel` is point-to-point, not broadcast like Combine's `.share()`.
-- **Looking for a `.flatMap` equivalent**: Use `TaskGroup` for fan-out; the semantics differ from Combine/Rx `flatMap`.
-- **Looking for `.receive(on:)` equivalent**: Use `@MainActor` or `Task` context for isolation instead.
+- **Manual debounce with `Task.sleep`**: This creates multiple concurrent tasks and risks out-of-order results. Use the stream-based `debounce(for:)` operator from `AsyncAlgorithms` instead.
+- **Sharing `AsyncStream` across multiple consumers**: Values split unpredictably between consumers. Use `AsyncChannel` for multi-consumer scenarios with backpressure. Note: `AsyncChannel` is point-to-point, not broadcast like Combine `.share()`.
+- **Looking for a `.flatMap` equivalent**: Use `TaskGroup` for fan-out. The semantics differ from Combine and Rx `flatMap`.
+- **Looking for a `.receive(on:)` equivalent**: Use `@MainActor` or a `Task` context for isolation instead.
 
 ## Best Practices
 
-1. **Use time-based operators** for rapid inputs: debounce() for search, throttle() for buttons
-2. **Combine streams** with merge/combineLatest instead of manual state management
-3. **Use AsyncChannel** for multi-consumer scenarios with backpressure
-4. **Ensure Sendable conformance** when using operators across isolation boundaries
-5. **Leverage cancellation** - Task cancellation propagates through all operators
-6. **Choose right tool**: AsyncAlgorithms for complex streams, AsyncStream for bridging callbacks
-7. **Avoid manual sleep loops** - use AsyncTimerSequence instead
+1. Use time-based operators for rapid inputs: use `debounce()` for search and `throttle()` for buttons.
+2. Combine streams with `merge` or `combineLatest` instead of manual state management.
+3. Use `AsyncChannel` for multi-consumer scenarios with backpressure.
+4. Ensure `Sendable` conformance when using operators across isolation boundaries.
+5. Rely on task cancellation because it propagates through all operators.
+6. Choose the right tool: use `AsyncAlgorithms` for complex streams and `AsyncStream` for bridging callbacks.
+7. Avoid manual sleep loops; use `AsyncTimerSequence` instead.
 
 ---
 

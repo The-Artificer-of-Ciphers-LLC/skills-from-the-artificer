@@ -8,20 +8,20 @@
 - [Recommended defaults](#recommended-defaults)
 - [Organization guidance](#organization-guidance)
 - [Suite constraints to enforce](#suite-constraints-to-enforce)
-- [Do / Don't](#do--dont)
+- [Do and Do Not](#do-and-do-not)
 - [Review checklist](#review-checklist)
 
 ## When to use this reference
 
-Use this file when creating new Swift Testing suites or refactoring test structure before deeper topics like traits, parameterization, or migration.
+Use this file when you create new Swift Testing suites or refactor test structure.
 
 ## Building blocks
 
 - Import `Testing` only in test targets.
-- Use `@Test` to declare tests explicitly (global function or type method).
+- Use `@Test` to declare tests explicitly as a global function or a type method.
 - Use suites (`struct`, `actor`, or `class`) to group related tests.
-- Prefer `struct` suites for value semantics and accidental-state-sharing prevention.
-- Use `@Suite` when adding suite-level traits or display names.
+- Prefer `struct` suites for value semantics and to prevent accidental state sharing.
+- Use `@Suite` when you add suite-level traits or display names.
 - Use nested suites to reflect feature grouping and improve discoverability.
 
 ## Core examples
@@ -80,26 +80,26 @@ struct CheckoutTests {
 
 ## Recommended defaults
 
-- Keep tests small and behavior-focused.
-- Prefer descriptive names over boilerplate `test...` prefixes.
+- Keep tests small and focused on behavior.
+- Use descriptive names instead of boilerplate `test...` prefixes.
 - Use display names where human-readable output helps triage.
-- Keep setup local, or centralize in suite init when shared across tests.
+- Keep setup local, or centralize it in the suite initializer when tests share it.
 - Avoid hidden global mutable state.
-- Use `@MainActor` only when code under test requires main-thread isolation.
-- Use `@available` on test functions when needed for platform/language gating.
+- Use `@MainActor` only when the code under test requires main-thread isolation.
+- Use `@available` on test functions when you need platform or language gating.
 
 ## Organization guidance
 
-- Group by feature behavior, not by implementation class only.
-- Promote shared traits (e.g. tags) to suite level when all tests inherit them.
-- Use tags for cross-cutting grouping across files/targets.
+- Group tests by feature behavior, not only by implementation class.
+- Promote shared traits (for example, tags) to the suite level when all tests inherit them.
+- Use tags for cross-cutting grouping across files and targets.
 - Keep unrelated tests in separate suites to preserve clear ownership.
 
 ## Suite constraints to enforce
 
-- If a suite has instance test methods, it must have a callable zero-argument initializer (implicit or explicit, sync/async, throwing or non-throwing).
-- If initialization requirements cannot be met, convert tests to static/global functions or refactor suite state.
-- Suite types (and containing types) must always be available; do not apply `@available` to suite declarations.
+- If a suite has instance test methods, give it a callable zero-argument initializer. The initializer can be implicit or explicit, synchronous or asynchronous, and throwing or non-throwing.
+- If you cannot meet initialization requirements, convert tests to static or global functions, or refactor suite state.
+- Keep suite types and containing types always available. Do not apply `@available` to suite declarations.
 
 ### Zero-argument initializer requirement example
 
@@ -137,16 +137,16 @@ struct PushTests {
 }
 ```
 
-## Do / Don't
+## Do and Do Not
 
-- Do keep each test focused on one behavior.
-- Do use display names where they improve failure readability.
-- Don't rely on test execution order.
-- Don't annotate suites with `@available`; annotate test functions instead.
+- Do: keep each test focused on one behavior.
+- Do: use display names where they improve failure readability.
+- Do not: rely on test execution order.
+- Do not: annotate suites with `@available`. Annotate test functions instead.
 
 ## Review checklist
 
-- Test target imports `Testing`, app targets do not.
-- Suite choice (`struct`/`actor`/`class`) matches setup and teardown needs.
-- Instance tests have a callable zero-argument init path.
-- Availability is applied to test functions, not suite types.
+- The test target imports `Testing`, and app targets do not.
+- The suite choice (`struct`, `actor`, or `class`) matches setup and teardown needs.
+- Instance tests have a callable zero-argument initialization path.
+- Availability attributes apply to test functions, not to suite types.

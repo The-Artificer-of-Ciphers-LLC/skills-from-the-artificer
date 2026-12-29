@@ -1,16 +1,16 @@
 ---
 name: asc-signing-setup
-description: Set up bundle IDs, capabilities, signing certificates, and provisioning profiles with the asc cli. Use when onboarding a new app or rotating signing assets.
+description: Configure bundle IDs, capabilities, signing certificates, and provisioning profiles with the asc CLI. Use when onboarding a new app or rotating signing assets.
 ---
 
 # asc signing setup
 
-Use this skill when you need to create or renew signing assets for iOS/macOS apps.
+Use this skill to create or renew signing assets for iOS and macOS apps.
 
 ## Preconditions
-- Auth is configured (`asc auth login` or `ASC_*` env vars).
-- You know the bundle identifier and target platform.
-- You have a CSR file for certificate creation, or let `asc certificates create --generate-csr` make one.
+- Configure authentication (`asc auth login` or `ASC_*` environment variables).
+- Identify the bundle identifier and target platform.
+- Provide a CSR file for certificate creation, or let `asc certificates create --generate-csr` create one.
 
 ## Workflow
 1. Create or find the bundle ID:
@@ -26,7 +26,7 @@ Use this skill when you need to create or renew signing assets for iOS/macOS app
    - `asc certificates create --certificate-type IOS_DISTRIBUTION --csr "./cert.csr"`
 4. Create a provisioning profile:
    - `asc profiles create --name "AppStore Profile" --profile-type IOS_APP_STORE --bundle "BUNDLE_ID" --certificate "CERT_ID"`
-   - Include devices for development/ad-hoc:
+   - Include devices for development or ad-hoc profiles:
      - `asc profiles create --name "Dev Profile" --profile-type IOS_APP_DEVELOPMENT --bundle "BUNDLE_ID" --certificate "CERT_ID" --device "DEVICE_ID"`
 5. Download the profile:
    - `asc profiles download --id "PROFILE_ID" --output "./profiles/AppStore.mobileprovision"`
@@ -38,7 +38,7 @@ Use this skill when you need to create or renew signing assets for iOS/macOS app
   - `asc profiles delete --id "PROFILE_ID" --confirm`
 
 ## Notes
-- Always check `--help` for the exact enum values (certificate types, profile types).
+- Check `--help` for exact enum values such as certificate types and profile types.
 - Use `--paginate` for large accounts.
-- `--certificate` accepts comma-separated IDs when multiple certificates are required.
-- Device management uses `asc devices` commands (UDID required).
+- `--certificate` accepts comma-separated IDs when you need multiple certificates.
+- Use `asc devices` commands for device management (UDID required).

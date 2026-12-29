@@ -1,44 +1,41 @@
 # Claim an issue and find its root cause
 
-## 1. Claim it
-1. **Look again, now**: `gh issue view <N> --repo <repo> --json state,stateReason,labels,comments` and `gh pr list --repo <repo> --state open --search "<N>"`. The queue may be hours old. Closed, or
-   a PR has appeared → record that and take the next one. (One run spent a full cycle on an issue that another agent was merging.)
-2. **Read the whole issue**, every comment and every linked PR with its reviews.
-3. **Make the worktree and record it**, in one command. Use the issue's bot-made branch if there is one, moved to the current base first.
+## 1. Claim the issue
+1. **Verify current status:** Run `gh issue view <N> --repo <repo> --json state,stateReason,labels,comments` and `gh pr list --repo <repo> --state open --search "<N>"`. The queue can be hours old. If the issue is closed or has an open PR, record that and claim the next issue. (Rationale: an earlier run spent a full cycle on an issue that another agent was already merging.)
+2. **Read the entire issue:** Read every comment and every linked PR with its reviews.
+3. **Create and record the worktree:** Run one command to create the worktree. If the issue has a bot-created branch, move that branch to the current base first.
    ```bash
    git fetch origin next && git worktree add <MAIN>/.claude/worktrees/<N>-<slug> -b fix/<N>-<slug> origin/next
    ```
-   The prefix is one of `fix feat chore docs refactor test perf ci revert`. `claude/` is rejected. Set `branch`, `worktree` and `in_progress` in `queue.json`, and write `00-run.json` in the worktree.
-4. **Set it up** in the background while you read: `npm ci` (a linked `node_modules` fails a lint), `npm run build:lib`, `codegraph init -y`.
-5. Publish the fleet intent when Memtrace is available (`memtrace.md`).
+   Use one of these prefixes: `fix`, `feat`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`, or `revert`. The `claude/` prefix is rejected. Set `branch`, `worktree`, and `in_progress` in `queue.json`, and write `00-run.json` in the worktree.
+4. **Prepare the worktree in the background while reading:** Run `npm ci` (a linked `node_modules` fails a lint), `npm run build:lib`, and `codegraph init -y`.
+5. **Publish fleet intent:** If Memtrace is available, publish the fleet intent (`memtrace.md`).
 
 ## 2. Reproduce
-Run the failing case and keep the exact command and its output. Work in `SCRATCH/<N>/`, never in the owner's real config folders.
+Run the failing case and save the exact command and output. Work in `SCRATCH/<N>/`, and never modify the owner configuration folders.
 
-It does not reproduce? Check the version and platform the reporter used, then `git log -S` for a fix that already landed. Still nothing: `needs-decision` with what you tried. Never fix blind.
+If the issue does not reproduce, check the reporter version and platform, then run `git log -S` for an existing fix. If it still does not reproduce, set the state to `needs-decision` with your attempts. Never apply a blind fix.
 
 ## 3. Root cause
-Use the `diagnosing-bugs` skill when the cause is not plain from the reproduction. The cause is a statement about the code, at `file:line`, that explains **every** symptom in the issue. Test it: if it were false, what
-would you see? Look.
+If the cause is not obvious from the reproduction, use the `diagnosing-bugs` skill. The root cause is a statement about the code at `file:line` that explains **every** symptom in the issue. Test the cause by checking what you would observe if it were false.
 
-- **When did it start?** `get_timeline`, or `git log -L`. A regression names the commit that brought it in.
-- **Is it deliberate?** `recall_decision` and `governing_rules`, or grep in `docs/adr/`, `CONTEXT.md` and `.out-of-scope/`. When a recorded decision asks for today's behavior, the fix is a question. "Unavailable" or
-  "cannot prove" means unknown, not undecided.
-- **Outside software involved?** Check its documentation for the version pinned here (context7), not the reporter's word.
-- **Where else?** Look for the same mistake in sibling code. The same cause elsewhere belongs in this fix.
+- **When did it start?** Run `get_timeline` or `git log -L`. For a regression, name the commit that introduced it.
+- **Is it intentional?** Query `recall_decision` and `governing_rules`, or grep `docs/adr/`, `CONTEXT.md`, and `.out-of-scope/`. If a recorded decision requires the current behavior, ask the owner. Responses of "unavailable" or "cannot prove" mean unknown, not undecided.
+- **Is external software involved?** Check its documentation in Context7 for the pinned version, not the reporter claim.
+- **Does it occur elsewhere?** Search sibling code for the same mistake. Fix all occurrences of the same cause in this PR.
 
-"That is not a diagnostic, that's a guess" (owner, 2026-11-16) was said about a cause that nobody had tested.
+Rationale: untested causes are guesses, not diagnostics.
 
 ## 4. Choose the fix
-1. Ask for the **blast radius** of every symbol you will change. Risk `critical` → look for a smaller fix. `UNKNOWN` or zero callers → check with the other tool.
-2. Walk the fix through with the `rubber-duck` skill (autonomous mode): each input class, each caller, each platform.
-3. Name at least one other fix and why it loses. Usually the choice is between the call site and the shared seam; prefer the seam that owns the rule.
-4. Call the `skills-from-the-artificer` skill with the root cause, the files, and `preset: bugfix-review`. The gate checks that it was really called. Copy its block.
+1. Query the **blast radius** of every symbol you plan to change. If the risk is `critical`, look for a smaller fix. If the result is `UNKNOWN` or zero callers, verify with the fallback tool.
+2. Trace the fix with the `rubber-duck` skill in autonomous mode across each input class, caller, and platform.
+3. Name at least one alternative fix and explain why it is inferior. Usually the choice is between the call site and the shared seam; prefer the seam that owns the rule.
+4. Call the `skills-from-the-artificer` skill with the root cause, the files, and `preset: bugfix-review`. The gate verifies that you called this skill. Copy its output block.
 
-**A choice of behavior that the issue leaves open is a question**, also when you take over someone's PR (owner, 2026-11-25). Record it now, before you build one of the answers.
+**If the issue leaves a behavior choice open, ask the owner**, even when assuming someone else PR. Record the question before you implement one of the answers.
 
 ## 5. Write `10-diagnosis.md`
-In `<worktree>/.gsd/bug/<branch-slug>/`. Every section filled:
+Write this file in `<worktree>/.gsd/bug/<branch-slug>/` with every section filled:
 
 ```markdown
 ## Reproduction                    command and output
@@ -52,6 +49,6 @@ In `<worktree>/.gsd/bug/<branch-slug>/`. Every section filled:
 ## Rejected fixes                  each with its reason
 ```
 
-*Not the bug* stops a fix that is too wide. A check once fired on Markdown rules (`---`) because nobody had written down that they are legitimate.
+*Not the bug* prevents overly broad fixes. (Rationale: an earlier check rejected Markdown horizontal rules `---` because legitimate cases were not documented.)
 
 Next: `03-test-and-fix.md`.

@@ -1,6 +1,6 @@
 # Reference Index
 
-Quick navigation for the Swift Concurrency skill.
+Use this index to navigate the Swift Concurrency skill references.
 
 ## Foundations
 

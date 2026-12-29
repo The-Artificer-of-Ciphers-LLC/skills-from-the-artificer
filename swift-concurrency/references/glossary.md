@@ -1,6 +1,6 @@
 # Glossary
 
-Use this when:
+Use this reference when:
 
 - You need a quick definition of a Swift Concurrency term.
 - You encounter unfamiliar terminology in other reference files.
@@ -45,126 +45,126 @@ Skip this file if:
 
 ## Actor isolation
 
-A rule enforced by the compiler: actor-isolated state can only be accessed from the actor's executor. Cross-actor access requires `await`.
+The compiler enforces this rule: code can access actor-isolated state only from the executor of that actor. Cross-actor access requires `await`.
 
 ## Global actor
 
-A shared isolation domain applied via attributes like `@MainActor` or a custom `@globalActor`. Types/functions isolated to the same global actor can interact without crossing isolation.
+A global actor is a shared isolation domain applied through attributes such as `@MainActor` or a custom `@globalActor`. Types and functions isolated to the same global actor interact without crossing isolation boundaries.
 
 ## Default actor isolation
 
-A module/target-level setting that changes the default isolation of declarations. App targets often choose `@MainActor` as the default to reduce migration noise, but it changes behavior and diagnostics.
+Default actor isolation is a module or target setting that changes the default isolation of declarations. App targets often choose `@MainActor` as the default to reduce migration noise, which changes behavior and diagnostics.
 
 ## Strict concurrency checking
 
-Compiler enforcement levels for Sendable and isolation diagnostics (minimal/targeted/complete). Raising the level typically reveals more issues and can trigger the “concurrency rabbit hole” unless migrated incrementally.
+Strict concurrency checking defines compiler enforcement levels (`minimal`, `targeted`, `complete`) for `Sendable` and isolation diagnostics. Raising the level reveals more issues, so migrate incrementally to avoid a large cascade of errors.
 
 ## Sendable
 
-A marker protocol that indicates a type is safe to transfer across isolation boundaries. The compiler verifies stored properties and captured values for thread-safety.
+`Sendable` is a marker protocol that indicates a type is safe to transfer across isolation boundaries. The compiler verifies stored properties and captured values for thread safety.
 
 ## @Sendable
 
-An annotation for function types/closures that can be executed concurrently. It tightens capture rules (captured values must be Sendable or safely transferred).
+`@Sendable` is an annotation for function types and closures that execute concurrently. It tightens capture rules so captured values must be `Sendable` or safely transferred.
 
 ## Suspension point
 
-An `await` site where a task may suspend and later resume. After a suspension point, you must assume other work may have run and (for actors) state may have changed (reentrancy).
+A suspension point is an `await` site where a task can suspend and later resume. After a suspension point, assume other work ran and actor state may have changed due to reentrancy.
 
 ## Reentrancy (actors)
 
-While an actor is suspended at an `await`, other tasks can enter the actor and mutate state. Code after `await` must not assume actor state is unchanged.
+While an actor suspends at an `await`, other tasks can enter the actor and mutate state. Code after `await` must not assume that actor state is unchanged.
 
 ## nonisolated
 
-Marks a declaration as not isolated to the surrounding actor/global actor. Use only when it truly does not touch isolated mutable state (typically immutable Sendable data).
+The `nonisolated` keyword marks a declaration as not isolated to the surrounding actor or global actor. Use it only when the declaration does not touch isolated mutable state, such as immutable `Sendable` data.
 
 ## nonisolated(nonsending) (Swift 6.2+ behavior)
 
-An opt-out to prevent “sending” non-Sendable values across isolation while still allowing an async function to run in the caller’s isolation. Used to reduce Sendable friction when you do not need to hop executors.
+`nonisolated(nonsending)` prevents sending non-Sendable values across isolation while allowing an async function to run in the isolation of the caller. Use it to reduce `Sendable` friction when you do not need to hop executors.
 
 ## @concurrent (Swift 6.2+ behavior)
 
-An attribute used to explicitly opt a nonisolated async function into concurrent execution (i.e., not inheriting the caller’s actor). It is used during migration when enabling `NonisolatedNonsendingByDefault`.
-Also valid on `Task { @concurrent in ... }` to opt the task body out of the enclosing actor's isolation; pick this when the task's synchronous prefix (everything before the first `await`) does not need the main actor.
+The `@concurrent` attribute opts a `nonisolated` async function into concurrent execution instead of inheriting the actor of the caller. Use it during migration when you enable `NonisolatedNonsendingByDefault`.
+
+It is also valid on `Task { @concurrent in ... }` to opt the task body out of the enclosing actor isolation. Choose this when the synchronous prefix before the first `await` does not need the main actor.
 
 ## @preconcurrency
 
-An annotation used to suppress Sendable-related diagnostics from a module that predates concurrency annotations. It reduces noise but shifts safety responsibility to you.
+`@preconcurrency` suppresses `Sendable`-related diagnostics from a module that predates concurrency annotations. It reduces warning noise, but shifts thread-safety responsibility to you.
 
 ## Region-based isolation / sending
 
-Mechanisms that model ownership transfer so certain non-Sendable values can be moved between regions safely. The `sending` keyword enforces that a value is no longer used after transfer.
+Region-based isolation models ownership transfer so the compiler can move certain non-Sendable values between regions safely. The `sending` keyword enforces that callers no longer use a value after transfer.
 
 ## AsyncSequence
 
-A protocol for types that provide asynchronous, sequential iteration over elements. Conforms to the `for await` loop pattern. Use for streaming data where elements arrive over time.
+`AsyncSequence` is a protocol for types that provide asynchronous, sequential iteration over elements. It conforms to the `for await` loop pattern for streaming data over time.
 
 ## AsyncStream
 
-A concrete implementation of `AsyncSequence` that bridges callback-based or delegate-based APIs to async/await. Provides `yield()` to emit values and `finish()` to complete the stream.
+`AsyncStream` is a concrete `AsyncSequence` that bridges callback-based or delegate-based APIs to `async`/`await`. It provides `yield()` to emit values and `finish()` to complete the stream.
 
 ## Continuation
 
-A mechanism to bridge callback-based APIs to async/await. `withCheckedContinuation` and `withCheckedThrowingContinuation` provide safe bridging with runtime checks. `withUnsafeContinuation` variants skip checks for performance-critical code.
+A continuation bridges callback-based APIs to `async`/`await`. `withCheckedContinuation` and `withCheckedThrowingContinuation` provide safe bridging with runtime checks. `withUnsafeContinuation` variants skip checks for performance-critical code.
 
 ## Task Local
 
-Task-scoped storage that propagates values through the task hierarchy automatically. Declared with `@TaskLocal` and accessed via the wrapper's static property. Child tasks inherit parent task locals.
+`@TaskLocal` provides task-scoped storage that propagates values through the task hierarchy automatically. Declare it with `@TaskLocal`, access it via the static property on the wrapper, and child tasks inherit parent task locals.
 
 ## Cooperative thread pool
 
-Swift's threading model where tasks run on a limited pool of threads managed by the runtime. Tasks yield cooperatively at suspension points, allowing other tasks to run. Avoid blocking operations that would starve the pool.
+Swift runs tasks on a limited cooperative thread pool managed by the runtime. Tasks yield cooperatively at suspension points so other tasks can run. Avoid blocking operations that starve the pool.
 
 ## Executor
 
-The scheduling mechanism that determines where and when actor code runs. `MainActor` uses the main thread executor. Custom actors use the default executor unless a custom executor is specified.
+An executor schedules where and when actor code runs. `MainActor` uses the main thread executor, and custom actors use the default executor unless you specify a custom executor.
 
 ## Structured concurrency
 
-A pattern where child tasks have a well-defined relationship to parent tasks. Child tasks must complete before the parent scope exits. Provides automatic cancellation propagation and prevents orphaned tasks. Implemented via `async let` and `TaskGroup`.
+Structured concurrency binds child tasks to parent tasks so child tasks complete before the parent scope exits. It provides automatic cancellation propagation and prevents orphaned tasks via `async let` and `TaskGroup`.
 
 ## Isolation domain
 
-A boundary that protects mutable state from concurrent access. Each actor instance defines its own isolation domain. The `@MainActor` global actor defines a shared isolation domain for UI work. Code must cross isolation boundaries explicitly via `await`.
+An isolation domain is a boundary that protects mutable state from concurrent access. Each actor instance and `@MainActor` defines an isolation domain that code crosses explicitly via `await`.
 
 ## Task priority
 
-A hint to the runtime about the relative importance of a task. Priorities include `.high`, `.medium`, `.low`, `.userInitiated`, `.utility`, and `.background`. Higher priority tasks are scheduled before lower priority ones. Priority can escalate when a high-priority task awaits a low-priority one.
+Task priority gives the runtime a hint about task importance, including `.high`, `.medium`, `.low`, `.userInitiated`, `.utility`, and `.background`. Higher priority tasks run first, and priority escalates when a high-priority task awaits a low-priority one.
 
 ## Cancellation
 
-A cooperative mechanism to signal that a task should stop. Check `Task.isCancelled` or call `Task.checkCancellation()` (throws) in long-running work. Cancellation propagates to child tasks in structured concurrency.
+Cancellation is a cooperative mechanism that signals a task to stop. Check `Task.isCancelled` or call `Task.checkCancellation()` in long-running work. Cancellation propagates to child tasks in structured concurrency.
 
 ## Debounce
 
-Wait for a period of inactivity before emitting a value. Used to reduce API calls for rapid inputs like search fields. Implemented as `debounce(for:tolerance:clock:)` in AsyncAlgorithms.
+Debounce waits for a period of inactivity before emitting a value to reduce API calls for rapid inputs such as search fields. Use `debounce(for:tolerance:clock:)` in `AsyncAlgorithms`.
 
 ## Throttle
 
-Emit at most one value per time interval, discarding intermediate values. Used to prevent excessive calls from repeated actions like button taps. Implemented as `throttle(for:clock:reducing:)` in AsyncAlgorithms.
+Throttle emits at most one value per time interval and discards intermediate values to prevent excessive calls from repeated actions. Use `throttle(for:clock:reducing:)` in `AsyncAlgorithms`.
 
 ## Merge (AsyncAlgorithms)
 
-Combine multiple asynchronous sequences into one, emitting values as they arrive from any source. Order is interleaved based on emission timing. Stable operator.
+`merge` combines multiple asynchronous sequences into one and emits values as they arrive from any source. It interleaves elements based on emission timing and is a stable operator.
 
 ## CombineLatest (AsyncAlgorithms)
 
-Combine multiple asynchronous sequences, emitting a tuple whenever any source emits a new value. Always uses the latest value from each sequence. Stable operator.
+`combineLatest` combines multiple asynchronous sequences and emits a tuple whenever any source emits a new value. It always uses the latest value from each sequence and is a stable operator.
 
 ## Zip (AsyncAlgorithms)
 
-Combine multiple asynchronous sequences by pairing elements in order. Waits for all sequences to emit before producing a tuple. Stable operator.
+`zip` combines multiple asynchronous sequences by pairing elements in order. It waits for all sequences to emit before producing a tuple and is a stable operator.
 
 ## AsyncChannel
 
-An AsyncSequence with backpressure sending semantics. Allows multiple producers to send values safely to multiple consumers with flow control. Stable operator.
+`AsyncChannel` is an `AsyncSequence` with backpressure sending semantics. It allows multiple producers to send values safely to multiple consumers with flow control and is a stable operator.
 
 ## AsyncThrowingChannel
 
-Like AsyncChannel but can emit errors through the stream. Stable operator.
+`AsyncThrowingChannel` works like `AsyncChannel`, but can emit errors through the stream. It is a stable operator.
 
 ## AsyncTimerSequence
 
-An AsyncSequence that emits a value at regular intervals. Replaces timer-based publishers and manual sleep loops. Stable operator.
-
+`AsyncTimerSequence` is an `AsyncSequence` that emits a value at regular intervals. It replaces timer-based publishers and manual sleep loops and is a stable operator.

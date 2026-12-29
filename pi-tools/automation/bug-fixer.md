@@ -1,5 +1,5 @@
 ---
-description: Pi Automation — Bug Remediation Sweep. Steps through every open confirmed-bug issue in the assigned repository, runs each end-to-end (diagnosis → TDD → review → PR → merge), and continues until the issues queue is empty. Uses CodeGraph for surgical code discovery and blast radius, local model via codemode for analysis.
+description: Pi Automation — Bug Remediation Sweep. Process each open confirmed-bug issue in the assigned repository from diagnosis through merge until the queue is empty. Use CodeGraph for code discovery and blast radius, and use the local model via codemode for review.
 argument-hint: "[--repo owner/repo] [--base main|master|next] [--issue N] [--dry-run]"
 allowed-tools: Bash, Read, Write, Edit, Grep, Glob, codemode, AskUserQuestion, mcp__codegraph__codegraph_explore
 ---
@@ -7,23 +7,17 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob, codemode, AskUserQuestion, m
 # Pi Automation: Bug Remediation Sweep
 
 > **RUNTIME PARAMETERS (tune before running):**
-> - `REPO` = `gh repo view --json nameWithOwner -q .nameWithOwner` (default: current repo)
-> - `BASE_BRANCH` = `main` or `next` (default: auto-detect from repo)
-> - `LIMIT` = `100` (max issues to process per run)
+> - `REPO` = `gh repo view --json nameWithOwner -q .nameWithOwner` (default: current repository)
+> - `BASE_BRANCH` = `main` or `next` (default: auto-detect from repository)
+> - `LIMIT` = `100` (maximum issues to process per run)
 > - `ISSUE` = single issue number (optional, for targeted fix)
 > - `DRY_RUN` = `true` (preview only, no code changes)
 
 ## Objective
 
-Sweep the tracker's confirmed-bug issues one at a time, running each through a complete
-remediation loop: **diagnose → reproduce → test-driven fix → review → PR → merge**. Continue
-until the issues queue is empty or no more `confirmed-bug` issues remain.
+Process confirmed-bug issues from the tracker one at a time. Run each issue through this loop: **diagnose → reproduce → test-driven fix → review → PR → merge**. Continue until the issue queue is empty or no `confirmed-bug` issues remain.
 
-This is the pi-local-model adaptation of the Claude Code `/bug-fixer` directive. It uses
-CodeGraph (via `mcp__codegraph__codegraph_explore`) for surgical code discovery, symbol
-lookups, caller/callee chains, and blast-radius analysis — replacing the file-by-file
-grep-and-read approach. The local model via `codemode` handles diagnosis reasoning and
-review analysis.
+This directive adapts the Claude Code `/bug-fixer` workflow for a local model in pi. It uses CodeGraph via `mcp__codegraph__codegraph_explore` for code discovery, symbol lookups, call chains, and blast-radius evaluation instead of file-by-file grep and read. The local model via `codemode` performs diagnosis reasoning and code review.
 
 ## Workflow Overview
 
@@ -48,19 +42,18 @@ review analysis.
 
 ## Autonomous Contract
 
-**You run the loop end-to-end.** Standing authorization covers execution — diagnosis, TDD,
-tests, push, PR, CI watch, merge. Do not stop to ask for approval on mechanical steps.
+**Run the loop from start to finish.** Standing authorization covers all execution steps, including diagnosis, TDD, tests, push, PR creation, CI monitoring, and merge. Do not stop to ask for approval on mechanical steps.
 
-**Halt conditions (raise with user in chat):**
-- A judgment call the issue leaves open (design alternative, behavior change)
-- A merge conflict you cannot resolve
-- CI failure that persists after root-cause fix attempts
+**Halt conditions (report to the user in chat):**
+- An open judgment call in the issue, such as a design alternative or behavior change
+- A merge conflict that you cannot resolve
+- A CI failure that persists after root-cause fix attempts
 
-**Everything else is execution, not judgment.** Write the artifact gate file and continue.
+**Treat all other steps as execution, not judgment.** Write the artifact gate file and continue.
 
 ## Artifact Gates
 
-Every blocking step writes a file. The next action is denied until it exists:
+Every blocking step writes an artifact file. You cannot run the next action until the required file exists:
 
 | Artifact | Written by | Blocks until it exists |
 |---|---|---|
@@ -71,14 +64,13 @@ Every blocking step writes a file. The next action is denied until it exists:
 | `.gsd/bug/<branch-slug>/60-review.json` | **Step 5** | `git push` |
 | `.gsd/bug/<branch-slug>/80-ship.json` | **Step 7** | `gh pr merge` |
 
-> **Note:** In pi, these gates are enforced by convention and your discipline, not by a
-> hook. Write the files before proceeding — they are your audit trail and your memory.
+> **Note:** In pi, convention and your discipline enforce these gates rather than a hook. Write each file before you proceed because these files serve as your audit trail and memory.
 
 ---
 
 ## Phase A: Build the Work Queue
 
-**[BLOCKING]** *Enumerate defects and prune already-in-flight work.*
+**[BLOCKING]** Enumerate defects and prune work that is already in progress.
 
 ### Step A1: Discover the repository
 
@@ -88,7 +80,7 @@ REPO="${REPO:-$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
 BASE_BRANCH="${BASE_BRANCH:-$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null)}"
 ```
 
-If `gh` is not authenticated or the repo cannot be detected, ask the user for:
+If `gh` is not authenticated or cannot detect the repository, ask the user for:
 - `owner/repo` (GitHub repository)
 - `base_branch` (integration branch, usually `main`, `master`, or `next`)
 
@@ -98,29 +90,29 @@ If `gh` is not authenticated or the repo cannot be detected, ask the user for:
 gh issue list --repo "$REPO" --label confirmed-bug --state open --json number,title,labels,assignees,url
 ```
 
-Exclude issues also labeled `enhancement` or `feature` — this sweep fixes **defects only**.
+Exclude issues that also have the `enhancement` or `feature` label because this sweep fixes **defects only**.
 
-If `--issue N` was passed, the queue is that single issue.
+If you pass `--issue N`, put only that single issue in the queue.
 
 ### Step A3: Prune already-fixed or in-flight issues
 
-For each candidate, check:
+For each candidate issue, perform these checks:
 
-1. **Already closed?** `gh issue view <N> --json state,stateReason,closedAt`
-   - If CLOSED, mark as `closed` in queue and skip.
+1. **Check if already closed:** `gh issue view <N> --json state,stateReason,closedAt`
+   - If the state is `CLOSED`, mark the issue as `closed` in `queue.json` and skip it.
 
-2. **Already fixed by merged PR?**
+2. **Check if already fixed by a merged PR:**
    ```bash
    git fetch origin "$BASE_BRANCH"
    git log origin/"$BASE_BRANCH" --oneline --grep="#<N>"
    ```
-   - If a merged fix exists, mark as `closed` with the tracker's reason.
+   - If a merged fix exists, mark the issue as `closed` with the tracker reason.
 
-3. **Open PR already references it?**
+3. **Check if an open PR already references it:**
    ```bash
    gh pr list --repo "$REPO" --search "is:open closes:#<N>" --json number,title
    ```
-   - If an open PR exists, mark as `in_progress` with the PR number.
+   - If an open PR exists, mark the issue as `in_progress` with the PR number.
 
 ### Step A4: Build and write queue.json
 
@@ -155,26 +147,24 @@ A `needs-decision` entry must include:
 }
 ```
 
-**Write `.gsd/bug/queue.json` now.** `git checkout -b` for the next issue is denied until
-the current issue reaches a terminal state.
+**Write `.gsd/bug/queue.json` now.** Do not run `git checkout -b` for the next issue until the current issue reaches a terminal state.
 
 ### Step A5: Resume logic
 
-If `.gsd/bug/queue.json` already exists, re-check each `queued` or `in_progress` entry:
-- Re-query the tracker for current state
-- Move any CLOSED issues to `closed` with tracker's reason/timestamp
-- Continue only with live issues
+If `.gsd/bug/queue.json` already exists, check each `queued` or `in_progress` entry again:
+- Query the tracker for the current state.
+- Move any `CLOSED` issues to `closed` with the tracker reason and timestamp.
+- Continue only with live issues.
 
 ---
 
 ## Phase B: Per-Issue Loop
 
-Execute Steps -1 through 6 for each issue. Halt on `needs-decision`, surface the question,
-continue with the next issue.
+Execute Steps -1 through 7 for each issue. If an issue reaches `needs-decision`, halt that issue, report the question, and continue with the next issue.
 
 ### Step -1: Refresh Base Branch
 
-**[MANDATORY]** *Always start from the latest origin state before any work begins.*
+**[MANDATORY]** Always start from the latest origin state before any work begins.
 
 ```bash
 # Fetch latest changes from all remotes
@@ -188,25 +178,24 @@ git reset --hard "origin/$BASE_BRANCH"
 git status --short
 ```
 
-If the fetch fails (network issue, auth problem), halt and surface the error — do not proceed with stale code.
+If the fetch fails due to a network or authentication problem, halt and report the error. Do not proceed with stale code.
 
 ### Step 0: Context Initialization
 
-1. **Read controlling files:**
-   - `CONTRIBUTING.md` (full read)
-   - `.github/PULL_REQUEST_TEMPLATE/fix.md` (the PR template — **MUST** be read and followed)
-   - `CONTEXT.md` (grep for predicates touching the defect seam)
+1. **Read the controlling files:**
+   - `CONTRIBUTING.md` (read in full)
+   - `.github/PULL_REQUEST_TEMPLATE/fix.md` (read and follow this PR template)
+   - `CONTEXT.md` (search with grep for predicates that touch the defect seam)
    - Any relevant ADRs in `docs/adr/`
 
-2. **Read the issue fully:**
+2. **Read the issue in full:**
    ```bash
    gh issue view <N> --repo "$REPO" --json title,body,labels,comments
    ```
-   - Fetch all comments and review threads for follow-ups
-   - Check for inline review comments: `gh api --paginate repos/{owner}/{repo}/issues/<N>/comments`
+   - Fetch all comments and review threads for follow-up details.
+   - Check for inline review comments with `gh api --paginate repos/{owner}/{repo}/issues/<N>/comments`.
 
-3. **Capture acceptance criteria** as a Must-Have checklist from the issue body.
-   Each item is a release blocker. If none defined, record the reproduction condition.
+3. **Capture acceptance criteria** as a Must-Have checklist from the issue body. Each item is a release blocker. If the issue defines no criteria, record the reproduction condition.
 
 ### Step 1: Branch Creation
 
@@ -225,11 +214,11 @@ git checkout -b "$BRANCH"
 }
 ```
 
-Set this issue's `queue.json` state to `in_progress`.
+Set the state of this issue in `queue.json` to `in_progress`.
 
 ### Step 2: Code Discovery via CodeGraph
 
-**[BLOCKING]** *Establish structural context before any code interaction.*
+**[BLOCKING]** Establish structural context before any code interaction.
 
 1. **Locate the defect seam.** Use CodeGraph to find the relevant symbols:
    ```javascript
@@ -240,7 +229,7 @@ Set this issue's `queue.json` state to `in_progress`.
    });
    ```
 
-2. **Trace the failing path.** If the issue describes a flow ("X leads to Y error"):
+2. **Trace the failing path.** If the issue describes a flow where X leads to error Y:
    ```javascript
    const result = await tools.mcp__codegraph__codegraph_explore({
      query: `Trace the call path from ${entrySymbol} to ${errorSymbol}. Show me all intermediate steps, conditional branches, and where the failure occurs.`,
@@ -248,7 +237,7 @@ Set this issue's `queue.json` state to `in_progress`.
    });
    ```
 
-3. **Assess blast radius.** Before proposing a fix:
+3. **Assess the blast radius.** Before you propose a fix, run this query:
    ```javascript
    const result = await tools.mcp__codegraph__codegraph_explore({
      query: `What is the impact of changing ${symbolName}? Show me all callers, dependents, and related symbols that would be affected.`,
@@ -256,15 +245,15 @@ Set this issue's `queue.json` state to `in_progress`.
    });
    ```
 
-4. **Read source windows.** CodeGraph returns verbatim source with line numbers. For deeper context:
+4. **Read source windows.** CodeGraph returns verbatim source with line numbers. Read the full file if you need more context:
    ```bash
    # If CodeGraph points to a file but you need more context
    read path/to/file.ext  # Read the full file if needed
    ```
 
-### Step 3: Root Cause Analysis (Local Model)
+### Step 3: Root Cause Diagnosis (Local Model)
 
-Use `codemode` to reason over the CodeGraph findings:
+Use `codemode` to analyze the CodeGraph findings:
 
 ```javascript
 // @options: {"max_output_tokens": 4000, "timeout_ms": 120000}
@@ -323,17 +312,17 @@ ${localModel.proposeFix(codeGraphResults, issueBody)}
 [alternatives considered and why not]
 ```
 
-**Any `Edit`/`Write` to `src/**` is denied until this file exists.**
+**Do not run `Edit` or `Write` on `src/**` until this file exists.**
 
 ### Step 3: Reproduce the Defect
 
-Run the reproduction. Capture exact command and observed output (RED evidence).
+Run the reproduction steps. Capture the exact command and observed output as RED evidence.
 
-If reproduction genuinely fails, set issue to `needs-decision` with that finding.
+If reproduction fails, set the issue state to `needs-decision` with that finding.
 
 ### Step 4: Test-Driven Fix
 
-1. **Write failing test first:**
+1. **Write a failing test first:**
    ```bash
    # Create test that reproduces the bug
    echo 'test("reproduces issue #<N>", async () => { ... })' > tests/...
@@ -359,7 +348,7 @@ If reproduction genuinely fails, set issue to `needs-decision` with that finding
    # Verify pass output
    ```
 
-6. **Run full test suite:**
+6. **Run the full test suite:**
    ```bash
    npm test
    # Verify all tests pass
@@ -373,13 +362,13 @@ If reproduction genuinely fails, set issue to `needs-decision` with that finding
 | 2 | Boundary case | boundary | passes | <test-name> | - | ✓ |
 ```
 
-**Any `Edit`/`Write` to `tests/**` is denied until this file exists.**
+**Do not run `Edit` or `Write` on `tests/**` until this file exists.**
 
 ### Step 5: Orthogonal Reviews (CodeGraph + Local Model)
 
-Run two review passes. First use CodeGraph to understand the diff's impact, then local model for analysis.
+Run two review passes. First use CodeGraph to evaluate the impact of the diff, and then use the local model for review.
 
-**Pass 1: CodeGraph Impact Analysis**
+**Pass 1: CodeGraph Impact Evaluation**
 ```javascript
 // Analyze what the diff touches
 const changedFiles = /* files in git diff */;
@@ -454,17 +443,17 @@ ${localModel.checkUntrustedInputs(diff)}
 }
 ```
 
-**`git push` is denied until this file exists.**
+**Do not run `git push` until this file exists.**
 
 ### Step 6: Acceptance Verification & Rebase
 
-1. **Walk the Must-Have checklist** — every item covered by passing test or recorded evidence.
-2. **Rebase onto base branch** (in case origin advanced while you were working):
+1. **Verify the Must-Have checklist.** Confirm that a passing test or recorded evidence covers every item.
+2. **Rebase onto the base branch** in case `origin` advanced during your work:
    ```bash
    git fetch origin "$BASE_BRANCH"
    git rebase "origin/$BASE_BRANCH"
    ```
-3. **Re-run tests after rebase** (sha changed, invalidates prior pass).
+3. **Run the tests again after the rebase** because the new commit SHA invalidates the prior pass.
 4. **Run lint:**
    ```bash
    npm run lint:ci
@@ -473,15 +462,15 @@ ${localModel.checkUntrustedInputs(diff)}
 
 ### Step 7: PR & Merge
 
-1. **Read the repo's fix.md template** (from `.github/PULL_REQUEST_TEMPLATE/fix.md`) — this is MANDATORY.
+1. **Read the `fix.md` template** at `.github/PULL_REQUEST_TEMPLATE/fix.md`. This step is mandatory.
 
-2. **Push and create PR:**
+2. **Push the branch and create the PR:**
    ```bash
    git push origin "$BRANCH"
    gh pr create --repo "$REPO" --base "$BASE_BRANCH" --title "fix: <brief>" --body-file PR_BODY.md
    ```
 
-3. **PR body MUST follow the repo's fix.md template exactly:**
+3. **Format the PR body to match the `fix.md` template exactly:**
    ```markdown
    ## Fix PR
 
@@ -531,15 +520,15 @@ ${localModel.checkUntrustedInputs(diff)}
    None
    ```
 
-4. **Watch CI to completion:**
+4. **Watch CI until completion:**
    ```bash
    gh pr checks <N> --repo "$REPO" --watch
    # Poll until no check is pending
    ```
 
-5. **Fix any CI failures** — reproduce, fix root cause, re-run tests, push.
+5. **Fix any CI failures.** Reproduce the failure, fix the root cause, run the tests again, and push.
 
-5. **Write `.gsd/bug/<branch-slug>/80-ship.json`:**
+6. **Write `.gsd/bug/<branch-slug>/80-ship.json`:**
    ```json
    {
      "pr": 123,
@@ -550,91 +539,87 @@ ${localModel.checkUntrustedInputs(diff)}
    }
    ```
 
-6. **Merge:**
+7. **Merge the PR:**
    ```bash
    gh pr merge <N> --repo "$REPO" --squash --delete-branch
    ```
 
-7. **Confirm issue closed** (should auto-close via `Fixes #<N>`).
+8. **Confirm that the issue is closed.** It should close automatically via `Fixes #<N>`.
 
-8. **Update queue.json** — set issue to `merged` with PR number.
+9. **Update `queue.json`.** Set the issue state to `merged` with the PR number.
 
 ---
 
 ## Phase C: Final Report
 
-Report once, at the end, rendered from `.gsd/bug/queue.json`:
+Report once at the end using `.gsd/bug/queue.json`:
 
-- Per issue: `#` · terminal state · PR number · merge state
+- Per issue: `#`, terminal state, PR number, and merge state
 - Every `needs-decision` entry restated as an open question for the user
-- Defects fixed inline that were outside original scope
-- Any true merge conflict you could not resolve
-- Anything deliberately left out
+- Defects fixed inline that were outside the original scope
+- Any merge conflict that you could not resolve
+- Any item that you deliberately excluded
 
 ---
 
 ## Guardrails
 
 - **Never stop to ask about execution.** Standing authorization covers the mechanical loop.
-- **Graph-first where available.** If CodeGraph/Memtrace are configured, use them for lookups.
-  Otherwise, rely on grep/read and local model analysis.
-- **`gsd-test` or equivalent.** Use the project's test runner. Gate on pass/fail for exact sha.
-- **No waving off warnings. No deferrals.** Every defect found — in your fix, in pre-existing tests, in CI, anywhere — MUST be fixed. There is no "pre-existing", no "out of scope", no "I'll file an issue". If gsd-test reports failures, you fix them before merging. Period.
-- **Zero tolerance for unmet gates.** A red gsd-test verdict is a hard block. Never substitute local tests, never claim "unrelated", never re-run away from a failure. Root-cause the mechanism and fix it.
-- **Acceptance criteria are must-haves.** Unmet criterion → `needs-decision`.
-- **Two orthogonal reviews, zero tolerance.** Findings at any severity block.
-- **Merge authority.** Admin merge only for missing secondary reviewer, never for red CI or conflicts.
-- **Halt the issue, never the queue.** One `needs-decision` gets raised; sweep continues.
-- **Never write to a GitHub issue** (comments, labels, state changes) — only PR flow is authorized.
-- **Branch naming:** `<prefix>/<n>-<slug>` (e.g., `fix/5497-pathspec-seed-flake`); `claude/` rejected.
-- **Commit message:** Must follow Conventional Commits with issue reference: `fix(#N): description` (e.g., `fix(#5497): distinguish quoted messages from synopsis notation`).
-- **PR title:** Must match the commit message format exactly: `fix(#N): description`.
-- **One concern per PR.** Each issue gets its own branch and PR.
+- **Use graph-first discovery where available.** If CodeGraph or Memtrace are configured, use them for lookups. Otherwise, use grep, file reads, and local model review.
+- **Use `gsd-test` or the project test runner.** Gate on pass or fail for the exact commit SHA.
+- **Do not ignore warnings or defer defects.** Fix every defect in your fix, pre-existing tests, or CI. Do not label failures as pre-existing or out of scope, and do not defer them to a future issue. If `gsd-test` reports failures, fix them before you merge.
+- **Enforce zero tolerance for unmet gates.** A red `gsd-test` verdict is a hard block. Never substitute local tests, claim a failure is unrelated, or re-run away from a failure. Find the root cause and fix it.
+- **Treat acceptance criteria as must-haves.** If a criterion is unmet, set the state to `needs-decision`.
+- **Enforce zero tolerance on the two orthogonal reviews.** Findings at any severity block progress.
+- **Follow merge authority rules.** Use an admin merge only for a missing secondary reviewer. Never use it for red CI or conflicts.
+- **Halt the issue, never the queue.** Report one `needs-decision` item and continue the sweep.
+- **Never write to a GitHub issue.** Do not change issue comments, labels, or state. Only the PR flow is authorized.
+- **Branch naming:** Use `<prefix>/<n>-<slug>`, such as `fix/5497-pathspec-seed-flake`; `claude/` is rejected.
+- **Commit message:** Follow Conventional Commits with an issue reference: `fix(#N): description`, such as `fix(#5497): distinguish quoted messages from synopsis notation`.
+- **PR title:** Match the commit message format `fix(#N): description` exactly.
+- **Keep one concern per PR.** Give each issue its own branch and PR.
 
 ---
 
 ## Pi-Specific Notes
 
 ### CodeGraph Integration
-CodeGraph is the primary code discovery engine. Use `mcp__codegraph__codegraph_explore`
-for:
-- **Symbol lookup**: "Find the implementation of `validateInput`"
-- **Call chains**: "How does `handleSubmit` reach the API call?"
-- **Blast radius**: "What breaks if I change `UserModel`?"
-- **Source windows**: Get verbatim source with line numbers for any symbol
+CodeGraph is the primary code discovery engine. Use `mcp__codegraph__codegraph_explore` for these tasks:
+- **Symbol lookup**: Find the implementation of `validateInput`
+- **Call chains**: Trace how `handleSubmit` reaches the API call
+- **Blast radius**: Determine what breaks if you change `UserModel`
+- **Source windows**: Retrieve verbatim source with line numbers for any symbol
 
-The tool returns: entry points, related symbols, code snippets grouped by file,
-call paths between symbols (including dynamic-dispatch hops), and a blast-radius summary.
+The tool returns entry points, related symbols, code snippets grouped by file, call paths between symbols including dynamic-dispatch hops, and a blast-radius summary.
 
 ### Local Model Usage
-This directive uses `codemode` to invoke the local model for:
-- Root cause analysis reasoning (Step 2)
+This directive uses `codemode` to invoke the local model for these tasks:
+- Root cause diagnosis reasoning (Step 2)
 - Test matrix design (Step 4)
 - Orthogonal code review passes (Step 5)
 
-The local model handles reasoning and decision logic; CodeGraph + pi's tools handle
-code discovery and execution.
+The local model handles reasoning and decision logic, while CodeGraph and pi tools handle code discovery and execution.
 
 ### Tool Split
 | Need | Tool |
 |---|---|
 | Symbol lookup, callers/callees, blast radius | `mcp__codegraph__codegraph_explore` |
 | Source code reading | `Read` (for files not covered by CodeGraph) |
-| Root cause analysis, review reasoning | `codemode` + local model |
+| Root cause diagnosis, review reasoning | `codemode` + local model |
 | Test execution | Project's native test runner (`npm test`, etc.) |
 | Git operations, PR management | `Bash` (git, gh commands) |
 
 ### When CodeGraph Is Unavailable
 If the MCP server is disconnected or returns an error:
-1. Say so explicitly — do not silently fall back
-2. Use `Bash` (git log, grep) + `Read` as fallback
-3. Note the degradation in the run log
+1. Report the error explicitly and do not fall back silently.
+2. Use `Bash` (`git log`, `grep`) and `Read` as a fallback.
+3. Record the degradation in the run log.
 
 ---
 
 ## Install
 
-To use this directive in pi:
+To use this directive in pi, run these commands:
 
 ```bash
 # Symlink to pi's commands directory (if supported)
@@ -650,18 +635,15 @@ Restart pi. The command appears as `/bug-fixer`.
 
 ## Adaptation Notes
 
-This is a pi-local-model adaptation. Key differences from the Claude Code original:
+This directive is a pi-local-model adaptation. It differs from the Claude Code original in these ways:
 
-1. **CodeGraph for code discovery** — uses `mcp__codegraph__codegraph_explore` for surgical
-   symbol lookup, call chains, and blast radius. Replaces Memtrace's graph tools.
-2. **codemode for analysis** — local model runs diagnosis and review via JavaScript scripts
-3. **Native test runner** — uses project's existing test infrastructure (not `gsd-test`)
-4. **Convention-based gates** — artifact files are audit trail, not hook-enforced
-5. **Single-agent sweep** — no multi-agent fleet coordination; sequential issue processing
+1. **CodeGraph for code discovery**: Uses `mcp__codegraph__codegraph_explore` for symbol lookup, call chains, and blast radius instead of Memtrace graph tools.
+2. **codemode for review**: Runs diagnosis and review with the local model via JavaScript scripts.
+3. **Native test runner**: Uses the existing project test infrastructure instead of `gsd-test`.
+4. **Convention-based gates**: Uses artifact files as an audit trail without hook enforcement.
+5. **Single-agent sweep**: Processes issues sequentially without multi-agent fleet coordination.
 
-Keep the defensive prose (incidents, "never" rules) — they trace to real failures.
-Replace project-specific details (test runner commands, branch names, label vocabulary)
-with your repo's conventions.
+Keep the defensive rules because they trace to real failures. Replace project-specific details such as test runner commands, branch names, and label vocabulary with your repository conventions.
 
 ### CodeGraph vs Memtrace Mapping
 
@@ -670,7 +652,7 @@ with your repo's conventions.
 | `find_code` / `find_symbol` | `codegraph_explore` with symbol name in query |
 | `get_symbol_context` | `codegraph_explore` with "show callers and callees" |
 | `get_impact` / `preflight_check` | `codegraph_explore` with "impact of changing X" |
-| `get_timeline` / `get_evolution` | `git log -L` + `git blame` (CodeGraph doesn't track history) |
+| `get_timeline` / `get_evolution` | `git log -L` + `git blame` (CodeGraph does not track history) |
 | `recall_decision` / Cortex | Not available — use grep for ADRs, docs |
 | `find_dead_code` | `codegraph_explore` with "find symbols with no callers" |
 | `find_cross_module_issues` | `codegraph_explore` with "find stale references" |

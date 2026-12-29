@@ -1,18 +1,19 @@
 # Observation Framework & Swift Concurrency
 
-Use this when:
-- You're using `@Observable` classes with `@MainActor` or custom actors
-- You see data-race warnings when accessing observed properties from async contexts
-- You need to bridge `@Observable` with `AsyncSequence` (via `Observations` on Swift 6.2+, or `AsyncStream` as fallback)
-- You're migrating from `ObservableObject` and hitting concurrency issues
+Use this guide when:
+- You use `@Observable` classes with `@MainActor` or custom actors.
+- Data-race warnings appear when you access observed properties from async contexts.
+- You bridge `@Observable` with `AsyncSequence` (through `Observations` on Swift 6.2 or later, or `AsyncStream` as a fallback).
+- You migrate from `ObservableObject` and encounter concurrency issues.
 
 Skip this file if:
-- You need general async/await patterns → [async-await-basics.md](async-await-basics.md)
-- You need actor fundamentals → [actors.md](actors.md)
-- You need Sendable conformance details → [sendable.md](sendable.md)
-- You need Combine-to-Concurrency migration → [migration.md](migration.md)
+- You need general async/await patterns. See [async-await-basics.md](async-await-basics.md).
+- You need actor fundamentals. See [actors.md](actors.md).
+- You need `Sendable` conformance details. See [sendable.md](sendable.md).
+- You need Combine-to-Concurrency migration. See [migration.md](migration.md).
 
-Jump to:
+## Contents
+
 - [Observable with MainActor](#observable-with-mainactor)
 - [Observable with Custom Actors](#observable-with-custom-actors)
 - [Accessing Observed Properties from Async Contexts](#accessing-observed-properties-from-async-contexts)
@@ -26,7 +27,7 @@ Jump to:
 
 ## Observable with MainActor
 
-The most common pattern: an `@Observable` class isolated to the main actor.
+The most common pattern is an `@Observable` class that you isolate to the main actor.
 
 ```swift
 // ✅ Correct: Entire class isolated to @MainActor
@@ -46,7 +47,7 @@ final class CounterModel {
 }
 ```
 
-When a class is `@MainActor`-isolated, all its stored properties and synchronous methods run on the main actor. Async methods suspend and resume on the main actor automatically.
+When you isolate a class to `@MainActor`, all stored properties and synchronous methods run on the main actor. Async methods suspend and resume on the main actor automatically.
 
 ```swift
 // ❌ Wrong: Mixing isolation without care
@@ -60,13 +61,13 @@ final class CounterModel {
 }
 ```
 
-**Rule of thumb**: Isolate the entire class with `@MainActor` rather than individual properties. Partial isolation leads to fragmented access and confusing diagnostics.
+**Guideline**: Isolate the entire class with `@MainActor` rather than individual properties. Partial isolation causes fragmented access and confusing diagnostics.
 
 ---
 
 ## Observable with Custom Actors
 
-For models that don't need main-actor isolation, use a `globalActor` or contain an actor for internal synchronization.
+For models that do not need main-actor isolation, use a `globalActor` or contain an actor for internal synchronization.
 
 ### Global Actor Isolation
 
@@ -167,7 +168,7 @@ final class ImageProcessor {
 }
 ```
 
-> **Note**: For CPU-heavy work, prefer a dedicated actor or a `nonisolated` `async` method marked `@concurrent` so the call stays structured. Reserve `Task.detached` for the specific case where you must escape inherited actor isolation (see `tasks.md` — "Detached Tasks"). Either way, keep heavy computation off `@MainActor` so the UI stays responsive.
+> **Note**: For CPU-heavy work, use a dedicated actor or a `nonisolated` `async` method with `@concurrent` so the call stays structured. Use `Task.detached` only when you must escape inherited actor isolation (see `tasks.md` — "Detached Tasks"). Keep heavy computation off `@MainActor` so the UI stays responsive.
 
 ---
 
@@ -175,7 +176,7 @@ final class ImageProcessor {
 
 ### Swift 6.2+ (iOS 26 / macOS 26): `Observations`
 
-Swift 6.2 added [`Observations`](https://developer.apple.com/documentation/observation/observations), an `AsyncSequence` that streams transactional updates to any `@Observable` properties read inside its closure. This is the modern, framework-independent way to observe `@Observable` from concurrency code.
+Swift 6.2 introduces [`Observations`](https://developer.apple.com/documentation/observation/observations), an `AsyncSequence` that streams transactional updates for `@Observable` properties read inside its closure. This type provides the modern, framework-independent way to observe `@Observable` from concurrency code.
 
 ```swift
 @MainActor
@@ -196,11 +197,11 @@ final class SearchModel {
 }
 ```
 
-`Observations` batches synchronous mutations until the next `await`, so observers only see consistent snapshots — no half-updated state. It is **not back-ported**; reach for the fallback below if you need to support older OS versions.
+`Observations` batches synchronous mutations until the next `await`, so observers see only consistent snapshots without half-updated state. Apple does not back-port `Observations`. If you must support older OS versions, use the fallback pattern below.
 
 ### Synchronous and per-change callbacks (OS 27)
 
-`Observations` batches changes. Code that must run for every change, such as keeping an AppKit view or a second model in step, can use `withContinuousObservation(options:apply:)` with Swift 6.4 on the OS 27 releases:
+`Observations` batches changes. Some code must run for every change, such as code that synchronizes an AppKit view or a second model. On OS 27 releases with Swift 6.4, use `withContinuousObservation(options:apply:)`:
 
 ```swift
 @available(iOS 27, macOS 27, *)
@@ -212,11 +213,11 @@ func mirror(_ model: SearchModel, into label: UILabel) -> ObservationTracking.To
 }
 ```
 
-Keep the returned token for as long as you want the updates. `withObservationTracking(options:_:onChange:)` is the one-shot form with the same options. In SwiftUI views neither is needed.
+Keep the returned token for as long as you want updates. `withObservationTracking(options:_:onChange:)` provides the one-shot form with the same options. SwiftUI views do not need either API.
 
 ### Pre-Swift 6.2 fallback: `withObservationTracking` + `AsyncStream`
 
-`withObservationTracking` fires `onChange` only once per cycle, so the closure has to re-register itself to keep observing.
+`withObservationTracking` calls `onChange` only once per cycle, so the closure must register itself again to continue observing.
 
 ```swift
 import AsyncAlgorithms
@@ -250,9 +251,9 @@ final class SearchModel {
 }
 ```
 
-**Lifecycle notes** (apply to both patterns):
-- The consumer (`for await …`) owns cancellation. Cancelling the enclosing `Task` ends the loop.
-- In the fallback, finish the `AsyncStream` continuation when ownership ends (e.g. in `deinit` on a non-isolated coordinator) to avoid leaking the stream.
+**Lifecycle notes** (for both patterns):
+- The consumer (`for await …`) owns cancellation. Canceling the enclosing `Task` ends the loop.
+- In the fallback pattern, finish the `AsyncStream` continuation when ownership ends (such as in `deinit` on a non-isolated coordinator) to avoid leaking the stream.
 
 ---
 
@@ -276,7 +277,7 @@ await withTaskGroup(of: Void.self) { group in
 }
 ```
 
-Under Swift 6, `withTaskGroup.addTask` requires a `@Sendable` closure, so capturing a non-isolated `@Observable` class is rejected at compile time before any runtime race can occur. The fix is to give the class a clear isolation domain, not to silence the warning with `@unchecked Sendable`.
+Under Swift 6, `withTaskGroup.addTask` requires a `@Sendable` closure. The compiler rejects a captured non-isolated `@Observable` class at compile time before any runtime race occurs. Give the class a clear isolation domain instead of silencing the warning with `@unchecked Sendable`.
 
 ### Solution 1: Actor Isolation
 
@@ -339,11 +340,11 @@ final class Counter {
 
 ## Passing @Observable Across Isolation Boundaries
 
-`@Observable` alone does not make a class `Sendable`. A class isolated to a global actor, such as `@MainActor`, is implicitly `Sendable` because the actor protects access to its mutable state ([SE-0316](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0316-global-actors.md#using-global-actors-on-a-type)).
+`@Observable` alone does not make a class `Sendable`. A class that you isolate to a global actor, such as `@MainActor`, is implicitly `Sendable` because the actor protects access to mutable state ([SE-0316](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0316-global-actors.md#using-global-actors-on-a-type)).
 
 ### Read an Actor-Isolated Model via `await`
 
-Passing an actor-isolated model is safe; reading its properties from another actor requires `await`:
+You can pass an actor-isolated model safely. Reading its properties from another actor requires `await`:
 
 ```swift
 // ✅ Settings is implicitly Sendable through @MainActor isolation
@@ -363,7 +364,7 @@ actor SyncEngine {
 
 ### Pass a Sendable Snapshot
 
-When the receiver needs an independent copy of the values rather than live actor-isolated state, extract them into a `Sendable` value type:
+If the receiver needs an independent copy rather than live state, extract the values into a `Sendable` value type:
 
 ```swift
 struct SettingsSnapshot: Sendable {
@@ -385,22 +386,22 @@ func sync(settings: Settings, with syncEngine: SyncEngine) async {
 }
 ```
 
-> **Note**: A `@MainActor` `@Observable` class is already implicitly `Sendable` because access is serialized through the main actor — you do not need `@unchecked Sendable` on it. If you have a genuinely non-isolated `@Observable` that must cross boundaries, prefer a Sendable snapshot or actor wrapping; reach for `@unchecked Sendable` only with a documented safety invariant. See `sendable.md` for the full discussion of safe escape hatches.
+> **Note**: A `@MainActor` `@Observable` class is implicitly `Sendable` because the main actor serializes access, so you do not need `@unchecked Sendable`. If a non-isolated `@Observable` class must cross boundaries, use a `Sendable` snapshot or an actor wrapper. Use `@unchecked Sendable` only with a documented safety invariant. See `sendable.md` for details on safe escape hatches.
 
 ---
 
 ## Migration from ObservableObject
 
-`@Observable` removes the publisher surface, so concurrency migrations stop being about Combine bookkeeping and start being about isolation. Mapping:
+`@Observable` removes the publisher surface, so concurrency migrations focus on isolation rather than Combine bookkeeping. The table below maps each pattern:
 
 | `ObservableObject` (old) | `@Observable` (new) |
 |---|---|
 | `class MyModel: ObservableObject` | `@Observable final class MyModel` |
 | `@Published var name = ""` | `var name = ""` |
 | `objectWillChange.send()` | Automatic — tracked on property access |
-| `$name` publisher → `sink` | `Observations { … }` (Swift 6.2+) or `withObservationTracking` fallback |
+| `$name` publisher to `sink` | `Observations { … }` (Swift 6.2+) or `withObservationTracking` fallback |
 
-For full Combine-to-Concurrency examples — including `@Published` + `debounce` + `sink` rewritten as `@Observable` + `AsyncSequence` — use `references/async-algorithms.md` (operator-by-operator mapping) and `references/migration.md` (real-world migration walkthroughs). The "Bridging Observable to AsyncSequence" section above shows the modern replacement for `$name.sink { … }` patterns specifically.
+For full Combine-to-Concurrency examples, see `references/async-algorithms.md` for operator mapping and `references/migration.md` for migration examples. The "Bridging Observable to AsyncSequence" section above shows the modern replacement for `$name.sink { … }` patterns.
 
 ---
 
@@ -412,7 +413,7 @@ For full Combine-to-Concurrency examples — including `@Published` + `debounce`
 | `Capture of non-sendable type 'MyModel' in @Sendable closure` | Passing `@Observable` object into `Task {}` | Add `@MainActor` to the class, or use `@Sendable` with `await` access |
 | `Actor-isolated property 'x' can not be mutated from a Sendable closure` | Writing to actor-isolated property inside `Task.detached` | Read/write through `await` on the owning actor |
 | `Reference to property 'x' in closure requires explicit use of 'self'` | Standard Swift capture rule, not concurrency-specific | Add `self.` prefix |
-| `Capture of non-Sendable type 'X' in a '@Sendable' closure` when adding work to a task group | No isolation on the `@Observable` class, so it isn't `Sendable` | Apply `@MainActor` or a global actor to the class so it is isolated and access goes through `await` |
+| `Capture of non-Sendable type 'X' in a '@Sendable' closure` when adding work to a task group | No isolation on the `@Observable` class, so it is not `Sendable` | Apply `@MainActor` or a global actor to the class so it is isolated and access goes through `await` |
 | `Sending value of non-Sendable type 'MyModel' risks causing data races` | Passing a shared, nonisolated `@Observable` object across isolation boundaries | Pass a `Sendable` value-type snapshot instead of the object |
 
 ---
@@ -423,4 +424,4 @@ For full Combine-to-Concurrency examples — including `@Published` + `debounce`
 - [sendable.md](sendable.md) — Sendable conformance for types crossing isolation
 - [migration.md](migration.md) — Migrating from Combine and completion handlers
 
-For in-depth coverage of Swift Concurrency, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
+For detailed coverage of Swift Concurrency, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).

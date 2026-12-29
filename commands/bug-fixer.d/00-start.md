@@ -1,22 +1,20 @@
 # Start: earlier run, base, queue
 
 ## 1. Where the session stands
-`git worktree list` gives MAIN (first line). Compare it with your own folder:
+Run `git worktree list` to find `MAIN` on the first line. Compare `MAIN` with your current folder:
 
-- **You are in MAIN.** Stay there for the whole run and begin every git, push, PR or enqueue command with `cd <issue worktree> && …`. The gates follow that `cd`.
-- **You are in a linked worktree.** Then the session is tied to it and git in any other worktree is refused. Use `EnterWorktree({path})` once per visit, and leave with
-  `ExitWorktree({action: "keep"})`. Do not move while an agent is working: agents share the tie, and their Bash stops working. Mention in the report that a run started in MAIN does not have this limit.
+- **You are in MAIN.** Stay in `MAIN` for the whole run. Begin every git, push, PR, or enqueue command with `cd <issue worktree> && …`. The gates follow that `cd`.
+- **You are in a linked worktree.** The session is tied to that worktree, and git commands in any other worktree fail. Use `EnterWorktree({path})` once per visit, and leave with `ExitWorktree({action: "keep"})`. Do not move while an agent works, because agents share the tie and their Bash calls fail. Note in the report that a run started in `MAIN` avoids this limit.
 
 ## 2. Clear what an earlier run left
-Look at `MAIN/.gsd/bug/`.
+Inspect `MAIN/.gsd/bug/`.
 
-First run `zsh $ARTIFICER_DIR/claude-guards/bin/bug-cleanup.zsh` without options. It removes nothing, and says whether the run belongs to a session that is still live.
+First run `zsh $ARTIFICER_DIR/claude-guards/bin/bug-cleanup.zsh` without options. It removes nothing and reports whether an active session owns the run.
 
-- **`queue.json` with `queued`, `in_progress`, `parked` or `needs-decision` entries, and its session has ended** → this is your run now. Put your session id in `session` and your path in `scratch`, then check every entry against GitHub
-  (issue state, PR state) and correct it. Section 4 adds to this queue; it never drops an entry. A `needs-decision` entry is still an open question: it is yours to ask.
-- **Its session is still live** → another run is working. Tell the owner and stop; two runs would fight over the test machines and the queue.
-- **`HALT.md`** → it silences the Stop hook for every later run. Read it. If its reason is over, delete it.
-- **Nothing open** → the same command with `--apply`.
+- **`queue.json` has `queued`, `in_progress`, `parked`, or `needs-decision` entries, and its session ended:** Assume ownership of this run. Put your session ID in `session` and your path in `scratch`. Verify every entry against GitHub (issue state and PR state) and correct it. Section 4 adds to this queue without dropping existing entries. Ask any open `needs-decision` entry.
+- **The session is still active:** Another run is in progress. Notify the owner and stop, because two runs conflict over test machines and the queue.
+- **`HALT.md` exists:** This file silences the Stop hook for every later run. Read it. If its reason no longer applies, delete it.
+- **Nothing is open:** Run the cleanup command with `--apply`.
 
 ## 3. Is the base healthy?
 ```bash
@@ -24,33 +22,34 @@ git fetch origin next
 gh run list --repo <repo> --branch next --event push --workflow test.yml --limit 3 --json conclusion,status,headSha,databaseId
 gh pr list --repo <repo> --author app/dependabot --state open --json number,title,mergeStateStatus
 ```
-- Newest finished run not `success` → the base is red. Go to `06-queue.md`, *Red base*, before anything else.
-- **An advisory with no merged bump** makes `npm-integrity-gate` fail in every test run, whatever the diff. If a Dependabot PR for it is queued, let it land. Otherwise carry the
-  lockfile-only bump as its own commit in your PR (owner, 2026-10-22). No question needed.
 
-Look again before each test run: a base that turned red in between looks exactly like a regression of yours.
+- **Newest finished run is not `success`:** The base is red. Follow `06-queue.md`, *Red base*, before any other work.
+- **An advisory has no merged bump:** `npm-integrity-gate` fails in every test run regardless of the diff. If a Dependabot PR for the advisory is queued, wait for it to merge. Otherwise, include the lockfile-only bump as a separate commit in your PR without asking.
+
+Verify base health again before each test run. A base that turns red during a run resembles a regression in your branch.
 
 ## 4. Build the queue
 ```bash
 gh issue list --repo <repo> --label confirmed-bug --state open --limit 500 --json number,title,labels,createdAt,url
 gh pr list --repo <repo> --state open --limit 500 --json number,title,author,body,headRefName,closingIssuesReferences
 ```
-Leave out issues labelled `enhancement` or `feature`. For the rest, decide from the two lists:
 
-| Found | State |
+Omit issues labeled `enhancement` or `feature`. For the remaining issues, determine the state from the two lists:
+
+| Condition | State |
 |---|---|
-| An **open PR names the issue** (closing keyword, title or branch) | `skipped`, reason `open PR #N`. Look again at the end of the run. |
-| An open PR only touches the same file | workable (owner, 2026-11-22: "Skip only if PR names issue") |
-| A contributor's PR for it was closed as stale and none is open | workable: take it over, build on the author's commits and keep them as author |
-| The fix is already in `origin/next` (`git log origin/next --oneline --grep "#<N>"`) | check that the bug is gone. Then `closed`, and closing the issue is a question. |
-| It cannot be fixed without an unmerged PR | `skipped`, reason names the PR. "Easier after it" is not enough. |
-| `needs-maintainer-review` next to `confirmed-bug` | workable: a bot adds that label. Only the owner's own comment can say otherwise. |
-| A `Coupled:` line in the Agent Brief | look at the named issues too. Fix them together when it is one defect. |
-| Several defects in one issue | the owner filed it → fix all of them in one PR. Someone else did → splitting it is a question. |
+| An **open PR names the issue** (closing keyword, title, or branch) | `skipped`, reason `open PR #N`. Inspect again at the end of the run. |
+| An open PR only touches the same file | Workable (skip only if a PR names the issue) |
+| A contributor PR for the issue closed as stale and no PR is open | Workable: assume the PR, build on the author commits, and keep the author attribution |
+| The fix is already in `origin/next` (`git log origin/next --oneline --grep "#<N>"`) | Verify that the bug is gone, set state to `closed`, and ask to close the issue |
+| The fix requires an unmerged PR | `skipped`, reason names the PR (do not skip merely because it is easier after that PR) |
+| `needs-maintainer-review` appears beside `confirmed-bug` | Workable: a bot adds that label, and only a comment from the owner overrides it |
+| A `Coupled:` line appears in the Agent Brief | Inspect the named issues too, and fix them together when they share one defect |
+| Several defects appear in one issue | If the owner filed it, fix all defects in one PR; otherwise ask whether to split it |
 
-Order: priority or severity label, then oldest first. Write `queue.json`, `needs-decision` entries of an earlier run included.
+Order the queue by priority or severity label, then oldest first. Write `queue.json`, including any `needs-decision` entries from an earlier run.
 
-With `--issue N` or a given scope, the queue holds only that.
+If `--issue N` or an explicit scope is given, include only that scope in the queue.
 
-## 5. Say what you will do
-One short message: how many issues are queued, how many skipped and why, whether the base is healthy, how the session is placed. No question. Then the loop.
+## 5. Report the plan
+Send one short message with the queued count, the skipped count and reasons, the base health, and the session location. Ask no questions, then start the loop.

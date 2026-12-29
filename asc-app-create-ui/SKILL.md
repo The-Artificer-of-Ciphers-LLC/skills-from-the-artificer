@@ -1,34 +1,34 @@
 ---
 name: asc-app-create-ui
-description: Create a new App Store Connect app record via browser automation. Use when there is no public API for app creation and you need an agent to drive the New App form.
+description: Create an App Store Connect app record through browser automation. Use when no public API exists for app creation and an agent must operate the New App form.
 ---
 
 # asc app create (UI automation)
 
-Use this skill to create a new App Store Connect app by driving the web UI.
-This is opt-in, local-only automation that requires the user to be signed in.
+Use this skill to create a new App Store Connect app through the web UI.
+This local automation is opt-in and requires a signed-in user.
 
 ## Preconditions
-- A browser automation tool is available (Playwright, Cursor browser MCP, or equivalent).
-- User is signed in to App Store Connect (or can complete login + 2FA).
-- The **bundle ID must already be registered** in the Apple Developer portal.
-- Required inputs are known:
-  - app name (max 30 characters)
-  - bundle ID (must exist and be unused by another app)
+- A browser automation tool (Playwright, Cursor browser MCP, or equivalent) is available.
+- The user is signed in to App Store Connect, or can complete login and two-factor authentication.
+- The bundle ID is already registered in the Apple Developer portal.
+- The required inputs are known:
+  - App name (maximum 30 characters)
+  - Bundle ID (must exist and not belong to another app)
   - SKU
-  - platform (iOS, macOS, tvOS, visionOS)
-  - primary language
-  - user access (Full Access or Limited Access)
+  - Platform (iOS, macOS, tvOS, or visionOS)
+  - Primary language
+  - User access (Full Access or Limited Access)
 
 ## Safety Guardrails
-- Never export or store cookies.
+- Do not export or store cookies.
 - Use a visible browser session only.
-- Pause for a final confirmation before clicking "Create" (for standalone scripts).
-- Do not retry the Create action automatically on failure.
+- For standalone scripts, pause for final confirmation before you click Create.
+- Do not retry the Create action automatically after a failure.
 
 ## Workflow
 
-### 1. Preflight: register bundle ID and verify no existing app
+### 1. Preflight: register the bundle ID and verify no app exists
 ```bash
 # Register the bundle ID via public API (if not already registered)
 asc bundle-ids create --identifier "com.example.app" --name "My App" --platform IOS
@@ -38,50 +38,47 @@ asc apps list --bundle-id "com.example.app" --output json
 ```
 
 ### 2. Open App Store Connect
-Navigate to `https://appstoreconnect.apple.com/apps` and ensure the user is signed in.
+Open `https://appstoreconnect.apple.com/apps` and verify that the user is signed in.
 
 ### 3. Open the New App form
-The "New App" button (blue "+" icon) opens a **dropdown menu**, not a dialog directly.
-- Click the "New App" button to open the dropdown.
-- Click the "New App" **menu item** inside the dropdown.
-- The creation dialog/modal appears.
+The "New App" button (blue "+" icon) opens a dropdown menu, not a dialog.
+- Click the "New App" button to open the dropdown menu.
+- Click the "New App" menu item in the dropdown.
+- Wait for the creation dialog to appear.
 
-### 4. Fill required fields (in order)
+### 4. Fill required fields in order
 
 #### Platform (checkboxes)
-The platforms are **checkboxes** (not radio buttons). Click the checkbox for the desired platform(s):
-- iOS, macOS, tvOS, visionOS
-- Multiple can be selected.
+Platforms use checkboxes instead of radio buttons. Select one or more checkboxes for the target platforms (iOS, macOS, tvOS, visionOS).
 
 #### Name (text input)
 - Label: `Name`
-- Max 30 characters.
+- Maximum length: 30 characters
 
-#### Primary Language (select/combobox)
+#### Primary Language (select or combobox)
 - Label: `Primary Language`
-- Use `select_option` or equivalent with the language label (e.g., `"English (U.S.)"`).
+- Use `select_option` or an equivalent action with the language label (for example, `"English (U.S.)"`).
 
-#### Bundle ID (select/combobox)
+#### Bundle ID (select or combobox)
 - Label: `Bundle ID`
-- This is a `<select>` dropdown. The options load asynchronously after platform selection.
-- Wait for the dropdown to finish loading (it shows "Loading..." initially).
-- Select by matching the label text which includes both the name and identifier:
-  `"My App - com.example.app"`
+- This field is a `<select>` dropdown. Options load asynchronously after you select a platform.
+- Wait until the dropdown finishes loading and no longer shows "Loading...".
+- Select the option whose label matches both the name and identifier, such as `"My App - com.example.app"`.
 
 #### SKU (text input)
 - Label: `SKU`
 
 #### User Access (radio buttons) -- REQUIRED
-- **This field is required.** The Create button stays disabled until one option is selected.
-- Options: `Limited Access` or `Full Access`.
-- These are custom radio buttons with `<span>` overlays.
-- **Known issue:** Accessibility-based clicks may be intercepted by the overlay `<span>`.
-- **Workaround:** Use `scrollIntoView` on the radio element first, then click the radio ref directly. This bypasses the overlay interception.
+- This field is required. The Create button stays disabled until you select one option.
+- Available options: `Limited Access` or `Full Access`.
+- These controls are custom radio buttons with `<span>` overlays.
+- Known issue: accessibility-based clicks can hit the overlay `<span>` and fail.
+- Workaround: run `scrollIntoView` on the radio element first, then click the radio ref directly.
 
 ### 5. Click Create
-- The "Create" button is disabled until all required fields are filled **and** User Access is selected.
-- After clicking, the button text changes to "Creating" while processing.
-- Wait for navigation to the new app's page (URL pattern: `/apps/<APP_ID>/...`).
+- The "Create" button stays disabled until you fill all required fields and select User Access.
+- After you click it, the button text changes to "Creating" during processing.
+- Wait for navigation to the new app page (URL pattern: `/apps/<APP_ID>/...`).
 
 ### 6. Verify creation via API
 ```bash
@@ -101,34 +98,35 @@ asc pricing availability create \
   --available-in-new-territories true
 ```
 
-`asc pricing availability create` is only for the first availability record. Change an existing one with `asc pricing availability edit`. If Apple rejects the first record through the public API, set it under Pricing and Availability in App Store Connect.
+The `asc pricing availability create` command creates only the first availability record. Use `asc pricing availability edit` to change an existing record. If Apple rejects the first record through the public API, configure it under Pricing and Availability in App Store Connect.
 
 ## Known UI Automation Issues
 
 ### "New App" is a dropdown menu, not a direct action
-The first click opens a menu with "New App" and "New App Bundle". You must click the menu item, not just the button.
+The first click opens a menu with "New App" and "New App Bundle". Click the menu item, not only the button.
 
 ### User Access radio buttons have span overlays
-Apple's custom radio buttons wrap the `<input type="radio">` in styled `<span>` elements. Direct ref-based clicks may fail with "click target intercepted". The fix is:
-1. Scroll the radio element into view (`scrollIntoView`).
-2. Click the radio ref directly (not via offset or label click).
+Apple's custom radio buttons wrap `<input type="radio">` in styled `<span>` elements. Direct ref-based clicks can fail with "click target intercepted". To avoid this error:
+1. Scroll the radio element into view with `scrollIntoView`.
+2. Click the radio ref directly instead of using an offset or label click.
 
 ### Bundle ID dropdown loads asynchronously
-After selecting a platform, the Bundle ID dropdown shows "Loading..." and is disabled. Wait for it to become enabled and populated before selecting.
+After you select a platform, the Bundle ID dropdown shows "Loading..." and stays disabled. Wait until it becomes enabled and populated before you select an item.
 
 ### browser_fill may not trigger form validation
-Apple's Ember.js forms use custom change handlers. `browser_fill` (atomic set) may not trigger validation. If the Create button stays disabled after filling all fields:
-- Retype the value slowly (character-by-character) in at least one text field.
+Apple's Ember.js forms use custom change handlers, so `browser_fill` (atomic set) may not trigger validation. If the Create button stays disabled after you fill all fields:
+- Retype the value character by character in at least one text field.
 - Or click the field, clear it, and type slowly.
 
 ## Failure Handling
-- If any field or button cannot be located, stop and request user help.
-- Capture a screenshot and report the last known step.
+- If you cannot locate a field or button, stop and ask the user for help.
+- Capture a screenshot and report the last completed step.
 - Do not retry the Create click automatically.
-- On failure, the user should check the browser for validation errors (red outlines, inline messages).
+- On failure, ask the user to check the browser for validation errors such as red outlines or inline messages.
 
 ## Notes
-- This skill is a workaround for a missing public API. Apple's docs explicitly state: "Don't use this API to create new apps; instead, create new apps on the App Store Connect website."
-- The CLI also has `asc web apps create`, which uses an Apple web session (`asc web auth login`) instead of a browser tool. It is not public-API coverage either; check `--help` first.
-- UI selectors can change without notice. Prefer role/label/text selectors over CSS.
-- The only manual step should be signing in. Everything else is agent-drivable.
+- This skill is a workaround for a missing public API. Apple's documentation states:
+  > "Don't use this API to create new apps; instead, create new apps on the App Store Connect website."
+- The CLI also provides `asc web apps create`, which uses an Apple web session (`asc web auth login`) instead of a browser tool. Check `--help` first because it does not use public API coverage.
+- UI selectors can change without notice. Prefer role, label, or text selectors over CSS selectors.
+- Sign-in should be the only manual step. An agent can automate all other steps.

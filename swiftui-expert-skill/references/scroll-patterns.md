@@ -1,6 +1,6 @@
 # SwiftUI ScrollView Patterns Reference
 
-## Table of Contents
+## Contents
 
 - [Choose the Appropriate Scroll API](#choose-the-appropriate-scroll-api)
 - [ScrollViewReader for Programmatic Scrolling](#scrollviewreader-for-programmatic-scrolling)
@@ -15,11 +15,11 @@
 - On iOS 18+, use `onScrollGeometryChange(for:of:action:)` to observe scroll geometry.
 - On iOS 18+, use `scrollPosition(_:)` with `ScrollPosition` to scroll by identity, offset, or edge.
 - On iOS 17+, use `scrollPosition(id:)` when an optional ID binding is sufficient.
-- Use `ScrollViewReader` when proxy-based scrolling or support for earlier versions is needed.
+- Use `ScrollViewReader` when you need proxy-based scrolling or support for earlier versions.
 
 ## ScrollViewReader for Programmatic Scrolling
 
-**Use `ScrollViewReader` for proxy-based scroll-to-top, scroll-to-bottom, and anchor-based jumps.**
+Use `ScrollViewReader` for proxy-based scroll-to-top, scroll-to-bottom, and anchor-based jumps.
 
 ```swift
 struct ChatView: View {
@@ -90,13 +90,13 @@ struct FeedView: View {
 
 ## Scroll Position Tracking
 
-> **iOS 18+**: Use `onScrollGeometryChange(for:of:action:)` to observe scroll geometry and `scrollPosition(_:)` with a `ScrollPosition` binding for flexible programmatic scrolling. For iOS 17, use `scrollPosition(id:)` with an optional ID binding.
+> **iOS 18+**: Use `onScrollGeometryChange(for:of:action:)` to observe scroll geometry. Use `scrollPosition(_:)` with a `ScrollPosition` binding for flexible programmatic scrolling. For iOS 17, use `scrollPosition(id:)` with an optional ID binding.
 
 ### Observe Scroll Geometry (iOS 18+)
 
-`onScrollGeometryChange` transforms frequently changing `ScrollGeometry` into an `Equatable` value and runs its action when that transformed value changes. Extract the smallest value needed by the feature.
+`onScrollGeometryChange` transforms frequently changing `ScrollGeometry` into an `Equatable` value and runs its action when that transformed value changes. Extract the smallest value that the feature needs.
 
-When exact offset tracking is required, extract `contentOffset`. This value normally changes on every scrolling frame, so avoid using it to update large or expensive view hierarchies:
+If exact offset tracking is necessary, extract `contentOffset`. This value normally changes on every scrolling frame. Do not use it to update large or expensive view hierarchies:
 
 ```swift
 struct OffsetTrackingView: View {
@@ -115,11 +115,11 @@ struct OffsetTrackingView: View {
 }
 ```
 
-When only a threshold matters, transform the geometry into a `Bool` so the action runs only when the scroll view crosses that threshold. The header visibility example below demonstrates this pattern.
+If only a threshold matters, transform the geometry into a `Bool`. The action then runs only when the scroll view crosses that threshold. The header visibility example below demonstrates this pattern.
 
 ### Programmatic Scroll Position (iOS 18+)
 
-The unlabeled `scrollPosition(_:)` overload requires a `Binding<ScrollPosition>`. Add `scrollTargetLayout()` to the layout containing the identified views:
+The unlabeled `scrollPosition(_:)` overload requires a `Binding<ScrollPosition>`. Add `scrollTargetLayout()` to the layout that contains the identified views:
 
 ```swift
 struct ProgrammaticScrollView: View {
@@ -148,7 +148,7 @@ struct ProgrammaticScrollView: View {
 }
 ```
 
-For iOS 17, bind the ID using the labeled overload instead:
+For iOS 17, bind the ID with the labeled overload instead:
 
 ```swift
 @State private var scrolledID: Item.ID?
@@ -197,7 +197,7 @@ struct ContentView: View {
 <details>
 <summary>Pre-iOS 18 compatibility — GeometryReader + PreferenceKey</summary>
 
-Use this approach when supporting iOS 17 or earlier. `GeometryReader` and preferences remain available, but require a named coordinate space and a custom `PreferenceKey`.
+Use this approach when supporting iOS 17 or earlier. `GeometryReader` and preferences remain available, but they require a named coordinate space and a custom `PreferenceKey`.
 
 ```swift
 struct ContentView: View {
@@ -341,10 +341,10 @@ struct SnapScrollView: View {
 
 ## Behavior Changes in the 27 Releases
 
-These apply to apps built with the 27 SDKs:
+These changes apply to apps that you build with the 27 SDKs:
 
-- When people tap the status bar to scroll to the top, a bound `scrollPosition` updates. Before, it could keep a stale value.
-- `containerRelativeFrame(_:alignment:)` accounts for safe-area insets on the axis that does not scroll. Before, `containerRelativeFrame(.vertical)` inside a horizontal `ScrollView` extended under the navigation bar and home indicator. Remove any manual correction for that.
+- When a user taps the status bar to scroll to the top, a bound `scrollPosition` updates. In earlier releases, it could keep a stale value.
+- `containerRelativeFrame(_:alignment:)` accounts for safe-area insets on the axis that does not scroll. In earlier releases, `containerRelativeFrame(.vertical)` inside a horizontal `ScrollView` extended under the navigation bar and home indicator. Remove any manual correction for that behavior.
 
 On macOS 27, a `ScrollView` that scrolls on both axes starts at `.topLeading`, as documented, instead of `.center`. If you want the centered start, set `defaultScrollAnchor(_:)`.
 
@@ -352,13 +352,13 @@ For minimizing the navigation bar on scroll, see [toolbar-patterns.md](toolbar-p
 
 ## Summary Checklist
 
-- [ ] Use `ScrollViewReader` with stable IDs when proxy-based scrolling is needed
-- [ ] Use `.visualEffect` for scroll-based visual changes
-- [ ] Use `.scrollTargetBehavior(.paging)` for paging behavior
-- [ ] Use `.scrollTargetBehavior(.viewAligned)` for snap-to-item behavior
-- [ ] Use `onScrollGeometryChange` (iOS 18+) and extract only the value needed
-- [ ] Use `scrollPosition(_:)` with `ScrollPosition` for flexible scrolling on iOS 18+
-- [ ] Use `scrollPosition(id:)` with an optional ID binding on iOS 17+
-- [ ] Add `.scrollTargetLayout()` when scrolling to identified views
-- [ ] Derive threshold values instead of propagating every offset change when possible
-- [ ] Use the `GeometryReader` + preference approach when supporting pre-iOS 18 versions
+- [ ] Use `ScrollViewReader` with stable IDs when you need proxy-based scrolling.
+- [ ] Use `.visualEffect` for scroll-based visual changes.
+- [ ] Use `.scrollTargetBehavior(.paging)` for paging behavior.
+- [ ] Use `.scrollTargetBehavior(.viewAligned)` for snap-to-item behavior.
+- [ ] Use `onScrollGeometryChange` (iOS 18+) and extract only the value needed.
+- [ ] Use `scrollPosition(_:)` with `ScrollPosition` for flexible scrolling on iOS 18+.
+- [ ] Use `scrollPosition(id:)` with an optional ID binding on iOS 17+.
+- [ ] Add `.scrollTargetLayout()` when scrolling to identified views.
+- [ ] Derive threshold values instead of propagating every offset change when possible.
+- [ ] Use the `GeometryReader` + preference approach when supporting pre-iOS 18 versions.

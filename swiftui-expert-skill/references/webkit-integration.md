@@ -1,8 +1,8 @@
 # WebKit Integration in SwiftUI
 
-> `WebView` and `WebPage` require iOS 26, macOS 26, or visionOS 26 and are **unavailable on watchOS and tvOS**. A few members require the 27 releases; those are called out inline. Both types are `@MainActor`. A `WebPage` can drive only one `WebView` at a time.
+> `WebView` and `WebPage` require iOS 26, macOS 26, or visionOS 26. They are **unavailable on watchOS and tvOS**. A few members require the 27 releases and are noted inline. Both types are `@MainActor`. A `WebPage` can drive only one `WebView` at a time.
 
-## Table of Contents
+## Contents
 
 - [WebView](#webview)
 - [WebPage](#webpage)
@@ -20,7 +20,7 @@
 
 ## WebView
 
-`WebView` has two initializers: one for a bare URL, one backed by a `WebPage`.
+`WebView` has two initializers: one for a bare URL, and one backed by a `WebPage`.
 
 ```swift
 import SwiftUI
@@ -29,11 +29,11 @@ import WebKit
 WebView(url: URL(string: "https://www.swift.org"))
 ```
 
-`WebView(url:)` is enough for read-only display; the view reloads when the URL changes. Use the `WebPage` initializer when you need the page's title, loading state, back-forward list, JavaScript, or navigation policy.
+`WebView(url:)` is sufficient for read-only display, and the view reloads when the URL changes. Use the `WebPage` initializer when you need the page title, loading state, back-forward list, JavaScript, or navigation policy.
 
 ## WebPage
 
-`WebPage` is an observable `@MainActor` class that owns the web content. Because it is observable, reading its properties in a `body` re-renders automatically.
+`WebPage` is an observable `@MainActor` class that owns the web content. Because it is observable, reading its properties in a `body` updates the view automatically.
 
 ```swift
 struct BrowserView: View {
@@ -51,7 +51,7 @@ struct BrowserView: View {
 }
 ```
 
-Observable properties include `url`, `title` (a non-optional `String`), `isLoading`, `estimatedProgress`, `backForwardList`, `serverTrust`, and `customUserAgent`. Note that `title` is not optional — don't write `if let title = page.title`.
+Observable properties include `url`, `title` (a non-optional `String`), `isLoading`, `estimatedProgress`, `backForwardList`, `serverTrust`, and `customUserAgent`. Note that `title` is not optional, so do not write `if let title = page.title`.
 
 ```swift
 ProgressView(value: page.estimatedProgress)
@@ -60,7 +60,7 @@ ProgressView(value: page.estimatedProgress)
 
 ## Configuration and Data Stores
 
-`WebPage.Configuration` is a value type applied at initialization; changing it afterwards has no effect on an existing page.
+`WebPage.Configuration` is a value type applied at initialization. Changing it afterwards has no effect on an existing page.
 
 ```swift
 var configuration = WebPage.Configuration()
@@ -71,13 +71,13 @@ configuration.websiteDataStore = .nonPersistent()
 let page = WebPage(configuration: configuration)
 ```
 
-`websiteDataStore` is a `WKWebsiteDataStore`. Use `.default()` to share cookies and caches with other pages in the app, or `.nonPersistent()` for private browsing where nothing survives the session. `defaultNavigationPreferences` supplies the baseline `NavigationPreferences` (JavaScript, `ContentMode`) for every navigation; a `NavigationDeciding` can override it per navigation.
+`websiteDataStore` is a `WKWebsiteDataStore`. Use `.default()` to share cookies and caches with other pages in the app. Use `.nonPersistent()` for private browsing where no data survives the session. `defaultNavigationPreferences` supplies the baseline `NavigationPreferences` (JavaScript, `ContentMode`) for every navigation. A `NavigationDeciding` type can override it per navigation.
 
-Set `page.customUserAgent` on the page itself, not the configuration.
+Set `page.customUserAgent` on the page itself, not on the configuration.
 
 ## Loading Content
 
-Every `load` overload returns an `AsyncSequence` of `WebPage.NavigationEvent` values, so you can iterate it to follow that specific navigation. The result is discardable, so ignore it when you don't care. If the `Task` that iterates the sequence is cancelled, the page stops loading.
+Every `load` overload returns an `AsyncSequence` of `WebPage.NavigationEvent` values, so you can iterate it to follow that navigation. The result is discardable, so ignore it when you do not need it. If the `Task` that iterates the sequence is canceled, the page stops loading.
 
 ```swift
 page.load(URLRequest(url: url))
@@ -88,7 +88,7 @@ page.reload(fromOrigin: false)
 page.stopLoading()
 ```
 
-`baseURL` resolves relative links. For `load(html:baseURL:)` it defaults to `about:blank`. Back-forward navigation loads an item from the list:
+`baseURL` resolves relative links. For `load(html:baseURL:)`, it defaults to `about:blank`. Back-forward navigation loads an item from the list:
 
 ```swift
 if let backItem = page.backForwardList.backItem {
@@ -98,7 +98,7 @@ if let backItem = page.backForwardList.backItem {
 
 ## Observing Navigation
 
-`page.navigations` is an `AsyncSequence` of `NavigationEvent` covering all navigations; the per-call sequence returned by `load` covers just that one. Cases are `.startedProvisionalNavigation`, `.receivedServerRedirect`, `.committed`, and `.finished`. Failures surface as thrown `WebPage.NavigationError` values (`.failedProvisionalNavigation`, `.pageClosed`, `.webContentProcessTerminated`, `.invalidURL`).
+`page.navigations` is an `AsyncSequence` of `NavigationEvent` covering all navigations. The per-call sequence returned by `load` covers only that single call. Cases are `.startedProvisionalNavigation`, `.receivedServerRedirect`, `.committed`, and `.finished`. Failures throw `WebPage.NavigationError` values (`.failedProvisionalNavigation`, `.pageClosed`, `.webContentProcessTerminated`, `.invalidURL`).
 
 ```swift
 .task {
@@ -112,9 +112,9 @@ if let backItem = page.backForwardList.backItem {
 }
 ```
 
-A thrown error ends the `navigations` sequence. To keep observing after a failure, read `page.navigations` again and start a new loop.
+A thrown error ends the `navigations` sequence. To continue observing after a failure, read `page.navigations` again and start a new loop.
 
-For simple loading indicators, prefer the observable `page.isLoading` and `page.estimatedProgress` over consuming the event stream.
+For simple loading indicators, prefer the observable `page.isLoading` and `page.estimatedProgress` properties over the event stream.
 
 ## Deciding Navigation Policy
 
@@ -141,7 +141,7 @@ struct LinkPolicy: WebPage.NavigationDeciding {
 let page = WebPage(navigationDecider: LinkPolicy())
 ```
 
-`decideAuthenticationChallengeDisposition(for:)` handles `URLAuthenticationChallenge`, and `willSubmit(formInfo:)` (iOS/macOS/visionOS 27+) runs before a form is submitted; it can read the values but cannot change or stop the submission, which waits for the method to return. On visionOS 27, `WebPage.ImmersiveEnvironment` represents an immersive environment that a website provides, and `allowsImmersiveEnvironments` on the configuration controls the feature. A separate `dialogPresenter:` parameter takes a `WebPage.DialogPresenting` type for JavaScript alerts, confirms, and prompts.
+`decideAuthenticationChallengeDisposition(for:)` handles `URLAuthenticationChallenge`. `willSubmit(formInfo:)` (iOS, macOS, and visionOS 27+) runs before a form submits. It can read the values, but it cannot change or stop the submission, which waits for the method to return. On visionOS 27, `WebPage.ImmersiveEnvironment` represents an immersive environment that a website provides. `allowsImmersiveEnvironments` on the configuration controls that feature. A separate `dialogPresenter:` parameter takes a `WebPage.DialogPresenting` type for JavaScript alerts, confirms, and prompts.
 
 ## Calling JavaScript
 
@@ -155,7 +155,7 @@ let result = try await page.callJavaScript(
 let description = result as? String
 ```
 
-`callJavaScript(_:arguments:in:contentWorld:)` takes a **function body**, so use `return` to produce a value. `arguments` is a `[String: Any]` dictionary whose keys become in-scope variables — pass values that way instead of interpolating strings. `in:` targets a `WebPage.FrameInfo`; `contentWorld:` takes a `WKContentWorld` (`.page`, `.defaultClient`, or a custom world) to isolate your script's globals from the page's own. A body with no `return` gives `nil`; an explicit JavaScript `null` gives `NSNull`.
+`callJavaScript(_:arguments:in:contentWorld:)` takes a **function body**, so use `return` to produce a value. `arguments` is a `[String: Any]` dictionary whose keys become in-scope variables. Pass values through `arguments` instead of interpolating strings. `in:` targets a `WebPage.FrameInfo`. `contentWorld:` takes a `WKContentWorld` (`.page`, `.defaultClient`, or a custom world) to isolate script globals from the page globals. A body with no `return` gives `nil`, while an explicit JavaScript `null` gives `NSNull`.
 
 ## Find Navigator
 
@@ -168,17 +168,17 @@ WebView(page)
 
 ## View Modifiers
 
-Applied to the `WebView`:
+Apply these modifiers to `WebView`:
 
 | Modifier | Purpose |
 |---|---|
 | `webViewBackForwardNavigationGestures(_:)` | `.automatic` / `.enabled` / `.disabled` swipe navigation |
 | `webViewMagnificationGestures(_:)` | Pinch-to-zoom behavior |
 | `webViewLinkPreviews(_:)` | Long-press / force-touch link previews |
-| `webViewTextSelection(_:)` | Takes a `TextSelectability`, e.g. `.enabled` |
+| `webViewTextSelection(_:)` | Takes a `TextSelectability`, such as `.enabled` |
 | `webViewElementFullscreenBehavior(_:)` | Allows HTML element fullscreen |
-| `webViewContentBackground(_:)` | Takes a `Visibility` — hide it to show your own background behind the page |
-| `webViewContextMenu(menu:)` | macOS only. Builds a menu from a `WebView.ActivatedElementInfo` (its `linkURL`). |
+| `webViewContentBackground(_:)` | Takes a `Visibility`; hide it to show a custom background behind the page |
+| `webViewContextMenu(menu:)` | macOS only; builds a menu from `WebView.ActivatedElementInfo` (its `linkURL`) |
 | `webViewScrollPosition(_:)` | Binds a `ScrollPosition` |
 | `webViewOnScrollGeometryChange(for:of:action:)` | Observes `ScrollGeometry` changes |
 | `webViewScrollInputBehavior(_:for:)` | Enables or disables a `ScrollInputKind` |
@@ -198,16 +198,16 @@ WebView(page)
 
 ## Exporting Page Content
 
-`WebPage` conforms to `Transferable`, so it can be dragged or shared directly. For explicit exports, call `exported(as:)` with a `WebPage.ExportedContentConfiguration`:
+`WebPage` conforms to `Transferable`, so users can drag or share it directly. For explicit exports, call `exported(as:)` with a `WebPage.ExportedContentConfiguration`:
 
 ```swift
 let pdf = try await page.exported(as: .pdf(region: .contents))
 let png = try await page.exported(as: .image(region: .rect(bounds), snapshotWidth: 1024))
 ```
 
-`Region` is either `.contents` or `.rect(_:)`, and both factories accept `allowTransparentBackground`. Both calls return `Data`.
+`Region` is either `.contents` or `.rect(_:)`. Both factories accept `allowTransparentBackground` and return `Data`.
 
-Without a configuration, pass a content type to the `Transferable` method of the same name. This also covers web archives:
+Without a configuration, pass a content type to the `Transferable` method of the same name. This also supports web archives:
 
 ```swift
 let pdf = try await page.exported(as: .pdf)
@@ -218,7 +218,7 @@ Wait for the navigation to finish before you export.
 
 ## Custom URL Schemes
 
-`URLSchemeHandler` replies with an `AsyncSequence` of `URLSchemeTaskResult` values — first a `.response`, then one or more `.data` elements. Register handlers in the configuration's `urlSchemeHandlers` dictionary keyed by `URLScheme`.
+`URLSchemeHandler` replies with an `AsyncSequence` of `URLSchemeTaskResult` values: first a `.response`, then one or more `.data` elements. Register handlers in the `urlSchemeHandlers` dictionary on the configuration, keyed by `URLScheme`.
 
 ```swift
 struct AssetSchemeHandler: URLSchemeHandler {
@@ -248,4 +248,4 @@ if let scheme = URLScheme("myapp") {
 let page = WebPage(configuration: configuration)
 ```
 
-`URLScheme(_:)` is failable: it returns `nil` for an invalid scheme or one that WebKit already handles, such as `https`. When WebKit no longer needs the resource it cancels the task that iterates your sequence, so honor `Task` cancellation inside it rather than implementing a separate stop callback.
+`URLScheme(_:)` is failable: it returns `nil` for an invalid scheme or one that WebKit already handles, such as `https`. When WebKit no longer needs the resource, it cancels the task that iterates the sequence. Honor `Task` cancellation inside the handler rather than implementing a separate stop callback.

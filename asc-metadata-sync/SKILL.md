@@ -1,14 +1,14 @@
 ---
 name: asc-metadata-sync
-description: Sync and validate App Store metadata and localizations with asc, including legacy metadata format migration. Use when updating metadata or translations.
+description: Sync and validate App Store metadata and localizations with asc, including migration from legacy metadata formats. Use when you update metadata or translations.
 ---
 
 # asc metadata sync
 
-Use this skill to keep local metadata in sync with App Store Connect.
+Use this skill to keep local metadata synchronized with App Store Connect.
 
 ## Canonical JSON workflow
-For new setups, prefer `asc metadata`. It keeps app-info and version fields as JSON under one directory, checks limits, and shows a plan before it writes:
+For new setups, prefer `asc metadata`. It stores app-info and version fields as JSON in one directory, checks limits, and shows a plan before writing:
 
 ```bash
 asc metadata pull --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata"
@@ -17,7 +17,7 @@ asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metad
 asc metadata push --app "APP_ID" --version "1.2.3" --platform IOS --dir "./metadata"
 ```
 
-Run it once per platform: each platform has its own App Store version. Use the `.strings` commands below when the project already keeps `.strings` files.
+Run it once per platform because each platform has its own App Store version. Use the `.strings` commands below when the project already stores `.strings` files.
 
 ## Two Types of Localizations
 
@@ -49,7 +49,7 @@ asc localizations list --app "APP_ID" --type app-info --app-info "APP_INFO_ID"
 asc localizations upload --app "APP_ID" --type app-info --app-info "APP_INFO_ID" --path "./app-info-localizations"
 ```
 
-**Note:** If you get "multiple app infos found", you must specify `--app-info` with the correct ID.
+**Note:** If the command reports "multiple app infos found", specify `--app-info` with the correct ID.
 
 ## Legacy Metadata Format Workflow
 
@@ -62,7 +62,7 @@ asc migrate export --app "APP_ID" --version-id "VERSION_ID" --output-dir "./fast
 ```bash
 asc migrate validate --fastlane-dir "./fastlane"
 ```
-This checks character limits and required fields. Read the report: it can exit 0 with `"valid": false`.
+This command checks character limits and required fields. Read the report because it can exit 0 with `"valid": false`.
 
 ### Import updates
 ```bash
@@ -103,7 +103,7 @@ asc builds test-notes create --build-id "BUILD_ID" --locale "en-US" --whats-new 
 
 ## .strings File Format
 
-For bulk updates, use .strings files:
+For bulk updates, use `.strings` files:
 
 ```
 // en-US.strings
@@ -128,9 +128,9 @@ For app-info type:
 asc localizations download --version "VERSION_ID" --path "./localizations"
 ```
 
-2. Translate the .strings files (or use translation service)
+2. Translate the `.strings` files (or use a translation service).
 
-3. Upload all at once:
+3. Upload all files together:
 ```bash
 asc localizations upload --version "VERSION_ID" --path "./localizations" --dry-run
 asc localizations upload --version "VERSION_ID" --path "./localizations"
@@ -149,15 +149,15 @@ asc localizations list --version "VERSION_ID" --output table
 | Subtitle | 30 |
 | Keywords | 100 (comma-separated) |
 | Description | 4000 |
-| What's New | 4000 |
+| `whatsNew` | 4000 |
 | Promotional Text | 170 |
 
-**Keywords:** Apple's reference gives the limit as 100 bytes, while `asc` counts characters. In non-Latin scripts one character takes 2 to 4 bytes, so keep the byte count under 100 when a keyword list is refused.
+**Keywords:** Apple's reference sets the limit at 100 bytes, while `asc` counts characters. In non-Latin scripts, one character takes 2 to 4 bytes, so keep the byte count under 100 if App Store Connect rejects a keyword list.
 
-Use `asc metadata validate` (or `asc migrate validate` for fastlane trees) to check limits before upload.
+Run `asc metadata validate` (or `asc migrate validate` for fastlane trees) to check limits before upload.
 
 ## Notes
-- Version localizations and app info localizations are different; use the right command and `--type` flag.
-- `whatsNew` is not accepted on the first version of an app and is required on every later one.
-- Use `asc localizations list` to confirm available locales and IDs.
-- Privacy Policy URL is in app info localizations, not version localizations.
+- Version localizations and app-info localizations are separate; use the matching command and `--type` flag.
+- App Store Connect rejects `whatsNew` on the first version of an app and requires it on every later version.
+- Run `asc localizations list` to confirm available locales and IDs.
+- Privacy Policy URL belongs to app-info localizations, not version localizations.

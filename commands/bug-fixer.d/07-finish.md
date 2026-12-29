@@ -1,51 +1,50 @@
 # Finish: refill, questions, cleanup, report
 
-You are here when no entry is `queued`, `in_progress` or `parked`.
+Enter this step when no entry is `queued`, `in_progress`, or `parked`.
 
-## 1. Is it really empty?
-Unless the scope was given (`--issue`, `--limit`, a list):
+## 1. Verify the queue is empty
+Unless a scope was given (`--issue`, `--limit`, or a list):
 
-- Look at every `skipped` entry again: is its PR merged or closed?
-- Read the open `confirmed-bug` issues again (`00-start.md`, section 4). New workable ones are added, and the loop goes on. The goal is every open confirmed bug, not the list from this morning.
+- Inspect every `skipped` entry again to check whether its PR merged or closed.
+- Query open `confirmed-bug` issues again (`00-start.md`, section 4), add new workable issues, and continue the loop. The goal is every open confirmed bug, not only the morning list.
 
 ## 2. Open questions
-Ask every `needs-decision` entry now, one `AskUserQuestion` at a time, each understandable on its own. An answer that unblocks an issue puts it back to `queued`, and the loop goes on. The run ends only when each has an answer or the
-owner puts it off; then the entry stays `needs-decision`.
+Ask every `needs-decision` entry now, one `AskUserQuestion` at a time, each understandable on its own. If an answer unblocks an issue, set it back to `queued` and continue the loop. The run ends only when each question has an answer or the owner postpones it, leaving the entry in `needs-decision`.
 
 ## 3. Clean up
-Everything that lasts is on GitHub or in the journal. The rest goes, folders included.
+Everything durable is on GitHub or in the journal. Remove the rest, including folders.
 
-1. **Leave the issue worktrees**: `cd` to MAIN, or `ExitWorktree({action: "keep"})`.
-2. **Stop what you started**: background tasks and agents by their id, and your own test runs that are still going (`gsd-test-verify`, step 7). Nothing else.
-3. **Dry run, then apply**, in two calls. The second can take minutes: run it in the background.
+1. **Leave issue worktrees:** Change directory to `MAIN`, or call `ExitWorktree({action: "keep"})`.
+2. **Stop what you started:** Stop your background tasks and agents by ID. Stop your running test jobs (`gsd-test-verify`, step 7), and stop nothing else.
+3. **Dry run, then apply** in two calls, running the second in the background because it can take minutes:
    ```zsh
    zsh /Users/trekkie/projects/skills-from-the-artificer/claude-guards/bin/bug-cleanup.zsh
    ```
    ```zsh
    zsh /Users/trekkie/projects/skills-from-the-artificer/claude-guards/bin/bug-cleanup.zsh --apply
    ```
-4. Memtrace available → `cleanup_worktrees({repo_id})` once.
+4. If Memtrace is available, run `cleanup_worktrees({repo_id})` once.
 
-| Removed | Kept, with the reason |
+| Removed | Kept with reason |
 |---|---|
-| worktrees and branches whose work is merged, or that never had any | anything uncommitted, unpushed, locked, or in use |
-| `probe/<N>-*` branches of finished issues | branches the run did not record |
-| the artifact folders of finished issues, earlier runs included | the ones of a `needs-decision` issue or an open PR |
-| `queue.json`, `HALT.md`, counters and reports, when nothing is open | the whole run, while an issue is still being worked |
-| this run's scratch folder `SCRATCH`, with everything in it | another live session's files |
+| Worktrees and branches whose work merged or never started | Anything uncommitted, unpushed, locked, or in use |
+| `probe/<N>-*` branches of finished issues | Branches not recorded by the run |
+| Artifact folders of finished issues, including earlier runs | Folders of `needs-decision` issues or open PRs |
+| `queue.json`, `HALT.md`, counters, and reports when nothing is open | The whole run while an issue remains active |
+| This run's `SCRATCH` folder and its contents | Files belonging to another live session |
 
-| It says | Then |
+| Output | Action |
 |---|---|
-| `run is not finished` | An entry is still open. Back to the loop. `--abandon` is only for a run the owner ended. |
-| a worktree with uncommitted work | Look at it. Yours and not needed → remove it, run again. Otherwise leave it and name it. |
-| `CLEANUP: partial` | Read the `FAILED` lines, run it once more. Fails again → report it. |
+| `run is not finished` | An entry is still open; return to the loop (`--abandon` is only for runs ended by the owner) |
+| A worktree with uncommitted work | Inspect it; if yours and unneeded, remove it and re-run; otherwise keep and report it |
+| `CLEANUP: partial` | Read the `FAILED` lines and run once more; if it fails again, report it |
 
-Never finish the job with `rm`. If the script is missing or stops with an error, say so.
+Never clean up manually with `rm`. If the script is missing or fails, report it.
 
 ## 4. Report
-Once, from `queue.json`, before the numbers are gone (read the file before you run cleanup). Short:
+Read `queue.json` before cleanup removes the numbers, then write one short report:
 
-- merged: issue and PR; skipped: issue and the PR it waits for; still open: issue and question;
-- defects that were fixed on the way and were not in the issue;
-- anything not checked or not done, plainly;
-- the `CLEANUP:` line word for word, with each `kept:` and `FAILED:` line of this run.
+- Merged issues and PRs, skipped issues and blocking PRs, and still-open issues with questions.
+- Adjacent defects fixed along the way that were outside the original issue.
+- Anything not checked or not done, stated plainly.
+- The `CLEANUP:` line verbatim, with each `kept:` and `FAILED:` line from this run.

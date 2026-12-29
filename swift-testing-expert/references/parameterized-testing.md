@@ -15,11 +15,11 @@
 
 ## When to use this reference
 
-Use this file when you have repeated tests with identical logic and only input changes.
+Use this file when you have repeated tests with identical logic and only the input changes.
 
 ## When to parameterize
 
-- Use one parameterized test when behavior is identical and only input changes.
+- Use one parameterized test when behavior is identical and only the input changes.
 - Replace copy-pasted tests and in-test `for` loops with `@Test(arguments: ...)`.
 - Keep one responsibility per parameterized test to preserve clarity.
 
@@ -45,9 +45,9 @@ func freeFeatures(_ feature: Feature) {
 
 ## Single input collection
 
-- Pass any sendable collection (arrays, ranges, dictionaries, etc.) as arguments.
-- Each argument becomes its own independent test case with separate diagnostics.
-- Individual failing arguments can be rerun without rerunning all inputs.
+- Pass any sendable collection (such as arrays, ranges, or dictionaries) as arguments.
+- Each argument becomes an independent test case with separate diagnostics.
+- You can rerun individual failing arguments without rerunning all inputs.
 
 ### Range-based arguments example
 
@@ -65,11 +65,11 @@ func validAges(_ age: Int) {
 ## Multiple inputs
 
 - Swift Testing supports up to two argument collections directly.
-- Two collections generate all combinations (cartesian product).
-- Control explosion by:
-  - reducing argument sets
-  - splitting tests by concern
-  - pairing related values via `zip(...)`
+- Two collections generate all combinations (Cartesian product).
+- Control combination explosion with these steps:
+  - Reduce the argument sets.
+  - Split tests by concern.
+  - Pair related values with `zip(...)`.
 
 ### Cartesian product example
 
@@ -112,7 +112,7 @@ func freeTryLimits(_ tier: Tier, expected: Int) {
 
 ### `zip` pitfalls to avoid
 
-**Silent truncation**: `zip` stops at the shorter collection. If the two arrays differ in length, the extra elements are silently dropped — no compiler error, no test failure, just missing coverage.
+**Silent truncation**: `zip` stops at the shorter collection. If the two arrays differ in length, `zip` drops the extra elements silently. This causes missing coverage without a compiler error or test failure.
 
 ```swift
 // ❌ Silent gap: the fifth input is never tested
@@ -125,7 +125,7 @@ func statusLabel(_ status: Status, expected: String) {
 }
 ```
 
-**Case-order fragility with `CaseIterable`**: pairing two `allCases` arrays with `zip` breaks silently if enum cases are ever reordered (e.g., by alphabetizing).
+**Case-order fragility with `CaseIterable`**: Pairing two `allCases` arrays with `zip` fails silently if you reorder enum cases (for example, by alphabetizing).
 
 ```swift
 // ❌ Fragile: reordering either enum misaligns all pairs
@@ -142,11 +142,11 @@ Prefer explicit array literals or one of the alternatives below.
 
 ## Paired input alternatives
 
-When inputs and expected outputs must be paired, prefer these over `zip` to avoid the silent-truncation and case-ordering problems.
+When inputs and expected outputs must pair, prefer these alternatives over `zip` to avoid silent truncation and case-order fragility.
 
 ### Array of tuples (recommended)
 
-Pairs are co-located and impossible to misalign. Adding a new case forces a matching output to be written at the same time.
+The test co-locates pairs so you cannot misalign them. Adding a new case forces you to write a matching output at the same time.
 
 ```swift
 import Testing
@@ -163,7 +163,7 @@ func cook(_ ingredient: Ingredient, into dish: Dish) {
 
 ### Dictionary arguments
 
-Expresses a clear mapping; each entry is self-documenting. Requires `Hashable` keys.
+A dictionary expresses a clear mapping, and each entry is self-documenting. This approach requires `Hashable` keys.
 
 ```swift
 import Testing
@@ -180,7 +180,7 @@ func cook(_ ingredient: Ingredient, into dish: Dish) {
 
 ### Fixed-size `zip` with `InlineArray` (Swift 6.2+)
 
-A custom `zip` overload for `InlineArray` enforces equal-length arrays at compile time via a generic length parameter. This is not part of the standard library — you must define the helper yourself.
+A custom `zip` overload for `InlineArray` enforces equal-length arrays at compile time through a generic length parameter. The standard library does not include this overload, so you must define the helper yourself.
 
 ```swift
 import Testing
@@ -206,12 +206,12 @@ func cook(_ ingredient: Ingredient, into dish: Dish) {
 ## Naming and output quality
 
 - Use meaningful parameter labels and display names.
-- Ensure argument types are readable in output; provide custom test description if noisy.
-- Keep argument lists easy to scan (multi-line formatting is recommended).
+- Ensure that argument types are readable in output, and provide a custom test description if the output is noisy.
+- Keep argument lists easy to scan by using multi-line formatting.
 
 ## When `CaseIterable.allCases` is appropriate
 
-Using `allCases` as arguments is a valid pattern for **property-based tests** — tests that verify a universal property holds for every member of a type. The key distinction: the expected result is derived from the *property being tested*, not from a hard-coded mapping.
+Using `allCases` as arguments is a valid pattern for **property-based tests** that verify a universal property for every member of a type. The key distinction is that you derive the expected result from the *property being tested*, not from a hard-coded mapping.
 
 ```swift
 import Testing
@@ -233,11 +233,11 @@ func fullRotation(orientation: Orientation) {
 }
 ```
 
-Avoid `allCases` when you need concrete, case-specific expected values — use explicit arrays or tuples instead.
+Avoid `allCases` when you need concrete, case-specific expected values. Use explicit arrays or tuples instead.
 
 ## Common pitfalls
 
-- **Derived expected values masking bugs**: when the expected value is derived from the same input expression as the system under test, both sides shift together and bugs pass silently. Use concrete literals in `#expect` for case-specific expectations.
+- **Derived expected values masking bugs**: If you derive the expected value from the input expression, both sides shift together. Bugs then pass silently. Use concrete literals in `#expect` for case-specific expectations.
 
 ```swift
 // ❌ Masking: if format(day) returns "monday" instead of "Monday",
@@ -257,7 +257,7 @@ func dayLabel(day: Day, expected: String) {
 }
 ```
 
-- **Control flow in test bodies**: `if`/`switch` inside a parameterized test body mirrors implementation logic. Tests that branch the same way as production code verify themselves rather than the behavior independently.
+- **Control flow in test bodies**: Using `if` or `switch` inside a parameterized test body mirrors implementation logic. Tests that branch the same way as production code verify themselves rather than the behavior independently.
 
 ```swift
 // ❌ Mirrors implementation — not independent verification.
@@ -281,17 +281,17 @@ func standardGreeting(day: Day) {
 }
 ```
 
-- **Using in-test `for` loops instead of parameterized arguments** (worse diagnostics).
-- **Passing huge argument sets that explode combinations** and slow CI.
-- **Mixing multiple concerns into one parameterized function**.
-- **Extracting argument arrays into separate properties or extensions**: this hides what the test covers and forces readers to jump between definitions. Keep arguments inline unless the list is genuinely reused across multiple test functions.
+- **Using in-test `for` loops instead of parameterized arguments**: This pattern produces worse diagnostics.
+- **Passing large argument sets**: Huge collections explode combinations and slow CI.
+- **Mixing multiple concerns into one parameterized function**: Keep each test focused on one behavior.
+- **Extracting argument arrays into separate properties or extensions**: This pattern hides test coverage and forces readers to jump between definitions. Keep arguments inline unless multiple test functions reuse the list.
 
 ## Review checklist
 
-- Repetitive tests are consolidated into one parameterized test.
-- Arguments reflect domain vocabulary and produce readable failures.
-- Paired inputs are modeled as arrays of tuples or dictionaries; use `zip` with equal-length explicit arrays only when the inputs must remain as separate collections.
-- Paired inputs use tuples or dictionaries rather than `zip(allCases, allCases)`.
-- `#expect` uses concrete literal expectations, not values derived from the input itself.
-- No `if`/`switch` branching inside parameterized test bodies.
-- `CaseIterable.allCases` is only used for property-based assertions, not example-based mappings.
+- Consolidate repetitive tests into one parameterized test.
+- Ensure that arguments reflect domain vocabulary and produce readable failures.
+- Model paired inputs as arrays of tuples or dictionaries. Use `zip` with equal-length explicit arrays only when inputs must remain separate collections.
+- Use tuples or dictionaries for paired inputs instead of `zip(allCases, allCases)`.
+- Use concrete literal expectations in `#expect` rather than values derived from the input.
+- Avoid `if` or `switch` branching inside parameterized test bodies.
+- Use `CaseIterable.allCases` only for property-based assertions, not example-based mappings.

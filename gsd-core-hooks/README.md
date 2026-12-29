@@ -2,13 +2,9 @@
 
 > A rule an agent can read once and forget is not enforced.
 
-The `.claude/hooks/` suite from one real project, copied as-is. Sixteen scripts, each written to
-close one specific incident (named, dated, in its own header comment) rather than designed
-speculatively. Full rationale: [`SKILL.md`](SKILL.md).
+This directory contains the `.claude/hooks/` suite copied directly from one production project. Authors wrote each of the 16 scripts to close one specific incident rather than designing a speculative framework. See [`SKILL.md`](SKILL.md) for the full rationale.
 
-**These are not generic** — same caveat as [`../commands/README.md`](../commands/README.md), and
-for the same reason: written against one project's toolchain, not a drop-in. Read "What to adapt"
-below before installing.
+**These hooks are not generic.** Like [`../commands/README.md`](../commands/README.md), they target one specific toolchain and do not work as a direct replacement. Read "What to adapt" below before installing them.
 
 ## What you get
 
@@ -38,8 +34,7 @@ gsd-core-hooks/
 
 ## Install
 
-Read the scripts first: once registered they run with your permissions on every matching tool call. Back up `settings.json`, and
-register only the ones you want. An agent should show you both changes and wait for your yes.
+Read every script first, because registered hooks run with your permissions on every matching tool call. Back up `settings.json`, and register only the hooks you want. An agent must show both changes and wait for your approval.
 
 ```bash
 mkdir -p ~/.claude/hooks
@@ -49,9 +44,7 @@ cp gsd-core-hooks/hooks/lib/*.cjs ~/.claude/hooks/lib/
 chmod +x ~/.claude/hooks/*.sh ~/.claude/hooks/*.cjs
 ```
 
-Register the ones you actually want in `settings.json` (`~/.claude/settings.json` for all projects,
-or `<repo>/.claude/settings.json` for one). This is the full wiring from the source project — trim
-to what applies to yours:
+Register the hooks you select in `settings.json` (`~/.claude/settings.json` for all projects, or `<repo>/.claude/settings.json` for one project). This configuration shows the full wiring from the source project; trim it to match your needs:
 
 ```json
 {
@@ -101,89 +94,47 @@ to what applies to yours:
 }
 ```
 
-> Some Claude Code versions do not expand `~` in hook commands — use an absolute path if a hook
-> seems inert, and confirm by deliberately triggering one (e.g. try `node --test` locally after
-> installing `block-local-node-test.sh`) rather than trusting silence.
+> Some Claude Code versions do not expand `~` in hook commands. Use an absolute path if a hook appears inactive. Confirm activation by triggering a guard (for example, run `node --test` locally after installing `block-local-node-test.sh`) instead of trusting silence.
 
 Restart Claude Code.
 
 ## Cleaning up after a merge
 
-`gsd-test-merged-cleanup.cjs` deletes things, so look before you register it. Run this inside your gsd-core checkout. It
-lists what would go and removes nothing:
+`gsd-test-merged-cleanup.cjs` deletes files, so inspect it before registering it. Run this command inside your gsd-core checkout to list candidate deletions without removing anything:
 
 ```zsh
 node ~/.claude/hooks/gsd-test-merged-cleanup.cjs sweep --force --dry-run
 ```
 
-As a hook it returns at once and sweeps in the background, at most every 10 minutes. It logs each removal and each worktree
-it kept, with the reason, to `~/.local/state/gsd-test/merged-cleanup.log`.
+As a hook, it returns immediately and sweeps in the background at most every 10 minutes. It logs each removal and each retained worktree with its reason to `~/.local/state/gsd-test/merged-cleanup.log`.
 
 | Removes | Only when |
-|---|---|
-| A test run, its index record and its failure dump | GitHub shows a merged PR for that repo and branch, and the run was recorded before the last merge |
-| A worktree in `.claude/worktrees/`, and its local branch | its PR is merged and it has no commits past the merged head, no uncommitted changes and no process working in it. It must also be unlocked and older than the merge |
-| `~/.cache/gh/run-log-*.zip` | older than 7 days |
-| Other failure dumps | older than 7 days, and no index record names them |
+| --- | --- |
+| Test run, index record, and failure dump | GitHub shows a merged PR for that repo and branch, and the run predates the last merge |
+| Worktree in `.claude/worktrees/` and its local branch | Its PR is merged, it has no commits past the merged head, no uncommitted changes, no active process, is unlocked, and predates the merge |
+| `~/.cache/gh/run-log-*.zip` | Older than 7 days |
+| Other failure dumps | Older than 7 days and not referenced by an index record |
 
-It also runs `git gc --auto` past 6,700 loose objects. A `gh` error, a malformed record or a missing `lsof` means keep.
-Ignored files in a removed worktree, such as a local `.env`, go with it.
+It also runs `git gc --auto` when loose objects exceed 6,700. A `gh` error, a malformed record, or a missing `lsof` binary causes the script to retain the worktree. Any ignored files inside a removed worktree, such as a local `.env`, are deleted with the worktree.
 
-**Which checkout.** It works on the gsd-core checkout you are in, or the one it is installed in
-(`<gsd-core>/.claude/hooks/`). Anywhere else it does nothing. `GSD_CLEANUP_REPO_ROOT` names a checkout outright, and
-`GSD_CLEANUP_GH_REPO` the GitHub repo whose PRs count (default `open-gsd/gsd-core`).
+**Which checkout.** The script operates on the current gsd-core checkout or the checkout where it resides (`<gsd-core>/.claude/hooks/`). Elsewhere, it takes no action. Set `GSD_CLEANUP_REPO_ROOT` to specify a checkout explicitly, and set `GSD_CLEANUP_GH_REPO` to specify the GitHub repository whose PRs count (default `open-gsd/gsd-core`).
 
-**Together with [`worktree-reap.sh`](../claude-guards/).** Both can run: whichever comes second finds the worktree gone. They
-differ in two ways. `worktree-reap` acts only on work that reached `main` or `master`, so it leaves PRs merged into `next`,
-and it waits 24 hours after the last activity. This script accepts any merged PR and does not wait, so with both installed a
-merged worktree goes at the next sweep.
+**Together with [`worktree-reap.sh`](../claude-guards/).** You can run both hooks together; the second hook finds the worktree already deleted. They differ in two ways. `worktree-reap` deletes only work that reached `main` or `master` (leaving PRs merged into `next`) and waits 24 hours after the last activity. This script accepts any merged PR and does not wait, so installing both deletes a merged worktree on the next sweep.
 
-**Limit.** Run data is matched by branch name. If someone else's merged PR, from a fork, used the same branch name, runs of
-yours recorded before that merge are deleted too. Worktrees and branches are safe from this, because their commit is checked.
+**Limit.** The script matches run data by branch name. If a merged PR from a fork used the same branch name, your earlier runs on that branch name are deleted too. Worktrees and local branches avoid this issue because the script verifies their commit SHA.
 
-Tests: `bash gsd-core-hooks/hooks/gsd-test-merged-cleanup.test.sh`. They run in a throwaway home folder with a stub `gh`.
+Tests: run `bash gsd-core-hooks/hooks/gsd-test-merged-cleanup.test.sh`. The tests run in a temporary home directory with a stub `gh` binary.
 
 ## What to adapt
 
-Every hook here assumes pieces of gsd-core's specific toolchain. At minimum:
+Every hook assumes parts of the gsd-core toolchain. Adapt at least these components:
 
-- **The test runner.** `pre-pr-gate.sh`, `record-gsd-verdict.sh`, `gsd-verify-and-record.cjs`,
-  `gsd-test-clean-tree-guard.sh`, `gsd-test-single-flight-guard.sh`, `gsd-async-poll-guard.sh`, and
-  `gsd-bench-pin-guard.sh` all key on a remote dockerized runner called `gsd-test`, its
-  `{"type":"verdict","outcome":"passed"}` line, and a per-sha pass-marker file. Substitute your own
-  runner and its own "this pass belongs to this sha" binding — that binding is the part that
-  matters, not the specific tool.
-- **Graph evidence.** `require-memtrace-evidence.sh` (name kept so existing installs keep working) asks only that an
-  approve or request-changes body has a `### Graph Evidence` section (the older `### Memtrace Evidence` and
-  `### CodeGraph Evidence` headings still pass) naming a blast-radius call: Memtrace's `get_impact`,
-  or `codegraph impact` when Memtrace is unavailable. It no longer requires four Memtrace tool names or reads the Memtrace quota marker: requiring Memtrace
-  by name turned quota exhaustion into a denied post. Without CodeGraph or Memtrace, point it at your own graph tool
-  or drop it.
-  The Memtrace-first *code-discovery* guard that used to live here was **removed**: it is not
-  specific to this project, and a second, more complete implementation of the same rule already
-  ships as global policy in [`../claude-guards/`](../claude-guards/), as
-  `memtrace-first-guard.cjs`. Two copies of one rule under one name is a trap, not redundancy.
-- **The build pipeline.** `emitted-cjs-read-guard.cjs` is specific to one repo's `.cts` → `.cjs` tsc
-  output convention (ADR-457 in the source project). Drop it unless you have an analogous
-  generated-file trap.
-- **`gsd-phase-gate.cjs` vs. `artifact-gates/`.** This file is the original, project-specific
-  8-step contract (`/rubber-duck`, `/grilling`, `/skills-from-the-artificer`, `/qa-test-architect`,
-  `/tdd`, `/code-review`, `/writing-documentation-with-diataxis`, `/ci-preflight`) that
-  [`../artifact-gates/`](../artifact-gates/)'s config-driven engine was generalized from. **Installing
-  both wires two independent gates to the same `Edit|Write|Bash` matchers.** Use `artifact-gates/`
-  for a new project; keep this file only if you specifically want gsd-core's exact contract as a
-  reference to copy from, not to run alongside the generalized one.
-- **The harness-ceiling guards are host-behavior facts, not project facts** — `gsd-async-poll-guard.sh`,
-  `gsd-foreground-poll-guard.sh`, and `gsd-pgrep-waiter-guard.sh` describe the tool harness's own
-  timeout ceiling (documented at ~600000ms in the source incidents), which may differ or not apply
-  outside Claude Code. Verify the ceiling for your harness before trusting the exact numbers in the
-  header comments.
-- **`gsd-verify-and-record.cjs` is explicitly local-only tooling** — its own header says it
-  "partners with the local push/PR gate and is intentionally NOT part of the shipped repo" it came
-  from, since the gate it feeds (`.gsd/last-pass.json` / the per-sha marker directory) is local
-  infra. It is included here for completeness and as a reference implementation of the
-  foreground-capture workaround it solves — expect to rewrite it against your own runner rather than
-  running it unedited.
+- **The test runner.** These hooks target the remote Docker runner `gsd-test`: `pre-pr-gate.sh`, `record-gsd-verdict.sh`, `gsd-verify-and-record.cjs`, `gsd-test-clean-tree-guard.sh`, `gsd-test-single-flight-guard.sh`, `gsd-async-poll-guard.sh`, and `gsd-bench-pin-guard.sh`. They expect its `{"type":"verdict","outcome":"passed"}` line and a per-SHA pass-marker file. Substitute your own runner and bind its pass record to the exact commit SHA.
+- **Graph evidence.** `require-memtrace-evidence.sh` (name preserved for existing installations) requires an approve or request-changes body to include a `### Graph Evidence` section. Older `### Memtrace Evidence` and `### CodeGraph Evidence` headings also pass. The section must name a blast-radius call: Memtrace `get_impact`, or `codegraph impact` when Memtrace is unavailable. Rationale: earlier versions required four Memtrace tools and checked a quota marker, which caused quota exhaustion to block PR reviews. Without CodeGraph or Memtrace, point this hook at your graph tool or remove it. We removed the separate Memtrace-first code-discovery guard from this suite because [`../claude-guards/`](../claude-guards/) already ships `memtrace-first-guard.cjs` as global policy.
+- **The build pipeline.** `emitted-cjs-read-guard.cjs` targets one repository's `.cts` to `.cjs` TypeScript output convention (ADR-457 in the source project). Remove it unless you have a similar generated-file risk.
+- **`gsd-phase-gate.cjs` vs. `artifact-gates/`.** This script implements an 8-step contract: `/rubber-duck`, `/grilling`, `/skills-from-the-artificer`, `/qa-test-architect`, `/tdd`, `/code-review`, `/writing-documentation-with-diataxis`, `/ci-preflight`. [`../artifact-gates/`](../artifact-gates/) generalized it into a config-driven engine. Installing both attaches two independent gates to the same `Edit|Write|Bash` matchers. Use `artifact-gates/` for new projects. Keep `gsd-phase-gate.cjs` only as a reference for gsd-core's exact contract, not alongside the generalized engine.
+- **The harness-ceiling guards reflect host behavior, not project rules.** `gsd-async-poll-guard.sh`, `gsd-foreground-poll-guard.sh`, and `gsd-pgrep-waiter-guard.sh` target the Claude Code tool harness timeout ceiling (~600000ms in source incidents). That ceiling can differ or not exist outside Claude Code. Verify your harness ceiling before relying on the numbers in the header comments.
+- **`gsd-verify-and-record.cjs` is local-only tooling.** Its header states that it partners with the local push/PR gate and stays outside the shipped repository. Because `.gsd/last-pass.json` and the per-SHA marker directory are local infrastructure, rewrite this script for your own runner instead of running it unmodified.
 
 ## Uninstall
 
@@ -194,4 +145,4 @@ rm -rf ~/.claude/hooks   # or remove individual files
 
 ## License
 
-MIT, same as the rest of the repo.
+MIT, same as the rest of the repository.

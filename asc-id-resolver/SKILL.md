@@ -1,11 +1,11 @@
 ---
 name: asc-id-resolver
-description: Resolve App Store Connect IDs (apps, builds, versions, groups, testers) from human-friendly names using asc. Use when commands require IDs.
+description: Resolve App Store Connect IDs (apps, builds, versions, groups, and testers) from human-friendly names with asc. Use when commands require IDs.
 ---
 
 # asc id resolver
 
-Use this skill to map names to IDs needed by other commands.
+Use this skill to map names to IDs that other commands require.
 
 ## App ID
 - By bundle ID or name:
@@ -26,7 +26,7 @@ Use this skill to map names to IDs needed by other commands.
 - `asc versions list --app "APP_ID" --paginate`
 
 ## In-app purchase and subscription version IDs
-These are separate from the product, subscription and group IDs. Localizations and review items use the version ID.
+These IDs are separate from product, subscription, and group IDs. Localizations and review items use the version ID.
 - `asc iap versions list --iap-id "IAP_ID" --paginate`
 - `asc subscriptions versions list --subscription-id "SUB_ID" --paginate`
 - `asc subscriptions groups versions list --group-id "GROUP_ID" --paginate`
@@ -44,9 +44,9 @@ These are separate from the product, subscription and group IDs. Localizations a
 - `asc review submissions-list --app "APP_ID" --paginate`
 
 ## Output tips
-- Output is a table in a terminal and JSON in a pipe or CI. Pass `--output json` when parsing; add `--pretty` for debug.
-- For human viewing, use `--output table` or `--output markdown`.
+- Output defaults to a table in a terminal and JSON in a pipe or CI. Pass `--output json` when you parse output, and add `--pretty` for debugging.
+- For human viewing, pass `--output table` or `--output markdown`.
 
 ## Guardrails
 - Prefer `--paginate` on list commands to avoid missing IDs.
-- Use `--sort` where available to make results deterministic.
+- Use `--sort` where available to keep results deterministic.

@@ -5,13 +5,13 @@
 - [Camera Preview Implementation](#camera-preview-implementation)
 - [Common Issues and Solutions](#common-issues-and-solutions)
 - [Debugging with Console.app](#debugging-with-consoleapp)
-- [Camera + Audio Conflict](#camera--audio-conflict)
+- [Camera and Audio Conflict](#camera-and-audio-conflict)
 
 ## Camera Preview Implementation
 
 ### Complete Working Example
 
-Needs iOS 17 and compiles in the Swift 6 language mode. It has the shape of Apple's AVCam sample: an actor owns the session, and a main-actor model tells the UI what happened. A `@MainActor` class that starts the session from `DispatchQueue.global()` does not compile in Swift 6 mode, because `AVCaptureSession` is not `Sendable`.
+This example requires iOS 17 and compiles in the Swift 6 language mode. It follows the structure of the Apple AVCam sample. An actor owns the session, and a main-actor model reports state changes to the UI. A `@MainActor` class that starts the session from `DispatchQueue.global()` does not compile in Swift 6 mode because `AVCaptureSession` is not `Sendable`.
 
 ```swift
 import SwiftUI
@@ -174,7 +174,7 @@ struct ContentView: View {
 
 **Debug steps:**
 
-1. Check if running on simulator (camera not available):
+1. Check whether the app runs on a simulator where the camera is not available:
 ```swift
 #if targetEnvironment(simulator)
 logger.warning("Camera not available on simulator")
@@ -188,7 +188,7 @@ logger.info("Session running: \(session.isRunning)")
 logger.info("Preview layer bounds: \(previewLayer.bounds)")
 ```
 
-3. Verify Info.plist has camera permission:
+3. Verify that `Info.plist` contains the camera permission key:
 ```xml
 <key>NSCameraUsageDescription</key>
 <string>Camera access for preview</string>
@@ -196,9 +196,9 @@ logger.info("Preview layer bounds: \(previewLayer.bounds)")
 
 ### Issue: UIViewRepresentable has zero size
 
-**Cause**: In ZStack, UIViewRepresentable doesn't expand like SwiftUI views.
+**Cause**: In a `ZStack`, `UIViewRepresentable` does not expand like standard SwiftUI views.
 
-**Solution**: Wrap in GeometryReader with explicit frame:
+**Solution**: Wrap `CameraPreviewView` in a `GeometryReader` with an explicit frame:
 ```swift
 GeometryReader { geo in
     CameraPreviewView(session: session)
@@ -208,9 +208,9 @@ GeometryReader { geo in
 
 ### Issue: Preview layer connection is nil
 
-**Cause**: Connection isn't established until session is running and layer is in view hierarchy.
+**Cause**: iOS does not establish the connection until the session runs and the layer is in the view hierarchy.
 
-**Solution**: Configure mirroring in layoutSubviews:
+**Solution**: Configure mirroring in `layoutSubviews`:
 ```swift
 override func layoutSubviews() {
     super.layoutSubviews()
@@ -231,9 +231,9 @@ private func configureMirroring() {
 
 **Error**: `*** -[AVCaptureConnection setVideoMirrored:] Cannot be set when automaticallyAdjustsVideoMirroring is YES`
 
-**Cause**: iOS automatically adjusts mirroring by default. Setting `isVideoMirrored` while automatic adjustment is enabled throws an exception.
+**Cause**: iOS adjusts mirroring automatically by default. Setting `isVideoMirrored` while automatic adjustment is enabled throws an exception.
 
-**Solution**: Always disable automatic adjustment first:
+**Solution**: Disable automatic adjustment before you set manual mirroring:
 ```swift
 // WRONG - crashes on some devices
 connection.isVideoMirrored = true
@@ -243,36 +243,34 @@ connection.automaticallyAdjustsVideoMirroring = false
 connection.isVideoMirrored = true
 ```
 
-**Affected Devices**: Primarily older devices (iPhone X, etc.) but can affect any device.
+**Affected Devices**: This issue primarily affects older devices such as iPhone X, but it can affect any device.
 
 ### Issue: Swift 6 concurrency errors with AVCaptureSession
 
-**Errors**: "main actor-isolated property 'session' can not be referenced from a Sendable closure", or "cannot access property 'session' with non-Sendable type from nonisolated deinit"
+**Errors**: `"main actor-isolated property 'session' can not be referenced from a Sendable closure"`, or `"cannot access property 'session' with non-Sendable type from nonisolated deinit"`.
 
-**Cause**: `AVCaptureSession` is not `Sendable`, so it cannot be passed between the main actor and a background queue.
+**Cause**: `AVCaptureSession` is not `Sendable`, so you cannot pass it between the main actor and a background queue.
 
-**Solution**: Give the session to one actor, as in the example above, and stop it with an explicit `stop()` call instead of from `deinit`. With an iOS 16 deployment target, leave out `queue` and `unownedExecutor` (both need iOS 17) and use `ObservableObject` for the model.
+**Solution**: Assign the session to one actor, as shown in the example above. Stop the session with an explicit `stop()` call instead of `deinit`. For an iOS 16 deployment target, omit `queue` and `unownedExecutor` because both require iOS 17, and use `ObservableObject` for the model.
 
 ### Issue: Preview is rotated or stretched
 
-**Cause**: The angle was fixed for one orientation. iPad windows and iPhone Duo change shape while the app runs.
+**Cause**: The code fixed the angle for one orientation, while iPad windows and iPhone Duo change shape during execution.
 
-**Solution**: Use `AVCaptureDevice.RotationCoordinator` (iOS 17) with the device and the preview layer, observe `videoRotationAngleForHorizonLevelPreview`, and set it as the connection's `videoRotationAngle`. `videoOrientation` is deprecated.
+**Solution**: Create an `AVCaptureDevice.RotationCoordinator` (iOS 17) with the device and the preview layer. Observe `videoRotationAngleForHorizonLevelPreview` and assign it to the `videoRotationAngle` property of the connection. Do not use `videoOrientation` because it is deprecated.
 
 ## Debugging with Console.app
 
-1. Open Console.app
-2. Select your device
-3. Filter by:
-   - Subsystem: `com.yourapp`
-   - Category: `Camera`
-4. Log each step of `start()` (permission result, device found, input added, session running) and look for the first one that is missing.
+1. Open `Console.app`.
+2. Select your device.
+3. Filter logs by subsystem `com.yourapp` and category `Camera`.
+4. Log each step of `start()` (permission result, device found, input added, session running), and find the first missing step.
 
-## Camera + Audio Conflict
+## Camera and Audio Conflict
 
-If using AudioKit or AVAudioEngine, camera audio input may conflict.
+If the app uses `AudioKit` or `AVAudioEngine`, camera audio input can conflict with the audio engine.
 
-**Solution**: Use video-only input, no audio:
+**Solution**: Add only the video input, and omit the audio input:
 ```swift
 // Only add video input, skip audio
 let videoInput = try AVCaptureDeviceInput(device: videoDevice)

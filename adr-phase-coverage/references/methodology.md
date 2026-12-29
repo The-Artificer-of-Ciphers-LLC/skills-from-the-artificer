@@ -1,25 +1,24 @@
 # Methodology: why nothing should fall between phases
 
-The checker is small; the ideas behind it are well-established. This file is the "why," with
-sources, so the rules don't read as arbitrary.
+The checker is small, and it relies on well-established engineering practices. This document explains
+the rationale and primary sources behind the rules.
 
 ## 1. Requirements traceability (the matrix)
 
-A **Requirements Traceability Matrix (RTM)** is a table where each row is a requirement/decision and
-each column is an artifact type (need → design → implementation → test → verification). It makes
-coverage visible at a glance, and its empty cells are the gaps.
+A **Requirements Traceability Matrix (RTM)** maps each requirement or decision across artifact types
+(need → design → implementation → test → verification). It shows coverage clearly and exposes gaps as
+empty cells.
 
-Three directions matter (ISO/IEC/IEEE 29148:2018 §5.2.6 calls out bidirectional traceability
-explicitly):
+ISO/IEC/IEEE 29148:2018 §5.2.6 defines three traceability directions:
 
-- **Forward** (need → design → code → test): catches an **orphaned requirement** — a decision with
-  no downstream owner. This is the checker's `orphan-decision`.
-- **Backward** (test → code → need): catches an **orphaned artifact** — code/effort with no
-  requirement behind it ("gold plating").
-- **Bidirectional**: both at once; gaps in either direction become visible.
+- **Forward** (need → design → code → test): catches an **orphaned requirement** (a decision with no
+  downstream owner). This corresponds to `orphan-decision`.
+- **Backward** (test → code → need): catches an **orphaned artifact** (code or effort with no
+  backing requirement).
+- **Bidirectional**: checks both directions together so gaps in either direction appear immediately.
 
-The checker implements the forward direction at the ADR→phase layer: for every decision, assert at
-least one phase owns it. That single assertion is what was missing when ADR-1244 was decomposed.
+The checker enforces forward traceability at the ADR-to-phase boundary: every decision must have at
+least one owning phase. That single check would have caught the ADR-1244 gap during planning.
 
 Sources:
 - ReqView — Requirements Traceability Matrix: https://www.reqview.com/blog/requirements-traceability-matrix/
@@ -27,15 +26,14 @@ Sources:
 
 ## 2. ADR decomposition → phase ownership
 
-An ADR (Michael Nygard, 2011; formalized as MADR) records Context, Decision, Consequences. The
-**Consequences** are the decomposition surface: every consequence that needs implementation must map
-to exactly one owning phase. MADR adds a **Confirmation** field — "how we'll know this decision was
-implemented correctly" — which is precisely an acceptance criterion. Phase-gate practice (Stage-Gate,
-PMI) says a phase exits only when the acceptance criteria attached to *its* decisions are met — not
-merely when tasks are checked off.
+An ADR (Michael Nygard, 2011; formalized as MADR) records Context, Decision, and Consequences. Each
+consequence that requires implementation must map to one owning phase. MADR adds a **Confirmation**
+field ("how we will know this decision was implemented correctly"), which acts as an acceptance
+criterion. Stage-Gate and PMI phase-gate practices allow a phase to exit only when its decisions meet
+their acceptance criteria, not merely when tasks finish.
 
-The rule "every decision maps to exactly one owner" is enforceable: fail if any decision is unowned
-(orphan) or owned by 2+ phases without an explicit dependency (ambiguity). The checker does both.
+Enforce one owner per decision. Fail if a decision has zero owners (orphan) or multiple owners without
+an explicit split (ambiguity). The checker verifies both.
 
 Sources:
 - Martin Fowler — Architecture Decision Record: https://martinfowler.com/bliki/ArchitectureDecisionRecord.html
@@ -44,24 +42,24 @@ Sources:
 
 ## 3. The horizontal-layering trap (and the keystone check)
 
-Decomposing **horizontally** — "build all of the library layer, then all of the dispatch layer, then
-the UI" — produces complete lower layers that are never integrated until a final phase, where the
-wiring is discovered to be missing or wrong. The top layer (the user-facing entry point) gets
-stranded because every prior phase assumed it would "just connect."
+Horizontal decomposition builds the full library layer, then the dispatch layer, and finally the UI.
+This leaves lower layers unintegrated until the last phase, where teams discover missing or broken
+wiring. The user-facing entry point becomes stranded because earlier phases assumed later phases
+would connect it.
 
-The antidotes are about shape, not effort:
+Two practices prevent this failure by changing slice shape:
 
-- **Walking skeleton** (Alistair Cockburn): "a tiny implementation of the system that performs a
-  small end-to-end function … linking together the main architectural components." Build the
-  thinnest possible *full-stack* path first; flesh it out incrementally; the system stays shippable.
-- **Tracer bullet** (Hunt & Thomas, *The Pragmatic Programmer*, 1999): fire a real, minimal payload
-  through the entire call stack — entry point to storage — to prove the path exists before filling
-  it in.
+- **Walking skeleton** (Alistair Cockburn): build a thin full-stack path first, then expand it
+  incrementally. Cockburn defines it as:
 
-Both share one axiom that the checker encodes as `keystone-unwired`: **"done" must include
-"user-reachable."** A user-facing capability is not delivered when its library exists; it is
-delivered when a command/route/UI calls that library. So a user-facing decision must be owned by a
-phase whose acceptance criteria name the wired surface, not just the function.
+> "a tiny implementation of the system that performs a small end-to-end function … linking together the main architectural components."
+
+- **Tracer bullet** (Hunt & Thomas, *The Pragmatic Programmer*, 1999): send a minimal payload from
+  entry point to storage to prove the path works.
+
+Both practices share the `keystone-unwired` rule: "done" must include "user-reachable." A user-facing capability ships only when a command, route, or UI calls its library.
+Therefore, a user-facing decision needs an owning phase whose acceptance criteria name the wired
+surface.
 
 Sources:
 - Code Climate — Walking Skeleton (quotes Cockburn): https://codeclimate.com/blog/kickstart-your-next-project-with-a-walking-skeleton
@@ -69,25 +67,22 @@ Sources:
 
 ## 4. Reachability = coverage (the mechanical analog)
 
-"Exported but never wired" is structurally identical to dead code: a symbol unreachable from any
-entry point. Dead-code detectors build a dependency graph from known entry points (CLI arg parser,
-HTTP router, event listener) and flag anything unreachable. The same technique flags a command that
-was implemented but never registered.
+An exported symbol that nothing wires is dead code: no entry point can reach it. Dead-code detectors
+build a dependency graph from entry points (CLI argument parser, HTTP router, or event listener) and
+flag unreachable symbols. The same check finds implemented commands that nothing registers.
 
-This is the real-code counterpart to the keystone check. After the phase that owns a user-facing
-capability ships, a reachability pass should confirm the new export is reachable from a registered
-entry point. If your stack has such a tool, wire it as a CI gate:
+This code check complements the planning keystone check. After an owning phase ships a user-facing
+capability, run a reachability tool in CI to confirm that an entry point reaches the new export:
 
-- **Knip** (JS/TS) — unused files/exports/deps from configured entry points: https://knip.dev/ ·
-  https://knip.dev/typescript/unused-exports
-- **Go** `deadcode`, **ts-prune** (TS), **Vulture** (Python) — same idea per ecosystem.
+- **Knip** (JS/TS) — unused files, exports, and dependencies from configured entry points:
+  https://knip.dev/ · https://knip.dev/typescript/unused-exports
+- **Go** `deadcode`, **ts-prune** (TS), and **Vulture** (Python) — equivalent tools per ecosystem.
 
-The checker in this skill works at the *planning* layer (before code exists). A reachability tool
-works at the *code* layer (after). Use both: the plan check prevents the gap; the code check proves
-it stayed closed.
+The checker in this skill validates the planning layer before code exists, and a reachability tool
+validates the code layer afterward. Use both to prevent gaps and prove they stay closed.
 
 ## The one-line summary
 
-Forward traceability says *every decision needs an owner*; the keystone rule says *every user-facing
-capability needs a phase that wires it*; the dangling-deferral rule says *"deferred to later" is not
-ownership until "later" says "mine."* Those three together would have caught ADR-1244.
+Forward traceability requires one owner per decision. The keystone rule requires a wired surface per
+user-facing capability. The dangling-deferral rule requires the receiver to claim deferred items.
+Together, those three rules would have caught ADR-1244.

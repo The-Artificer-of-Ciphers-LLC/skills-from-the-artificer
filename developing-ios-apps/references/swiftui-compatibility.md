@@ -156,11 +156,11 @@ class Item {
 
 ### What changes with the SDK, not with the deployment target
 
-These apply as soon as the app is built with Xcode 27, whatever its minimum iOS version is:
+These behaviors apply when you build the app with Xcode 27, regardless of the minimum iOS deployment target:
 
-- `@State` is a macro. A class used as its default value is created once, also on iOS 17. A property with a default value can no longer be assigned in `init`.
-- `PreviewProvider`, `FileDocument` and `ReferenceFileDocument` are deprecated in favor of `#Preview`, and `Document` or `ReadableDocument` (iOS 27).
-- Standard bars, sheets and controls use Liquid Glass on iOS 26 and later. The `UIDesignRequiresCompatibility` key that turned it off is ignored by the iOS 27 SDK.
+- `@State` is a macro. SwiftUI initializes a class default value once, even on iOS 17. You cannot assign a property that has a default value inside `init`.
+- Apple deprecates `PreviewProvider`, `FileDocument`, and `ReferenceFileDocument` in favor of `#Preview` and `Document` or `ReadableDocument` (iOS 27).
+- Standard bars, sheets, and controls use Liquid Glass on iOS 26 and later. The iOS 27 SDK ignores the `UIDesignRequiresCompatibility` key that previously disabled Liquid Glass.
 
 ### What needs an availability check
 
@@ -177,11 +177,11 @@ extension View {
 }
 ```
 
-For rules on using these APIs, see the `swiftui-expert-skill` and `swiftui-pro` skills.
+For rules on how to use these APIs, see the `swiftui-expert-skill` and `swiftui-pro` skills.
 
 ## Conditional Compilation
 
-For features that must use iOS 17 APIs when available:
+Use `#available` for features that must call iOS 17 APIs when available:
 
 ```swift
 if #available(iOS 17.0, *) {
@@ -191,7 +191,7 @@ if #available(iOS 17.0, *) {
 }
 ```
 
-For view modifiers:
+Use `#available` inside a `ViewBuilder` extension for view modifiers:
 
 ```swift
 extension View {

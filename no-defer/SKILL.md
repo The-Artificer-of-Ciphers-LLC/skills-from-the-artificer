@@ -1,37 +1,30 @@
 ---
 name: no-defer
 description: >-
-  Finishes every part of a task before reporting it done, instead of deferring, sampling or
-  handing work back. Use on any task with more than one item or step ("fix all the tests",
-  "update every view", "audit and fix"), and whenever the reply is about to say "left as an
-  exercise", "deferred for later", "you may want to", "as a next step", "TODO", "beyond the
-  scope", "for now we skip" or "the rest follow the same pattern". Not a reason to widen the
-  task: it covers what was asked, all of it, and nothing else.
+  Finish every part of a task before reporting it complete, instead of deferring, sampling, or returning unfinished work. Use on any multi-item or multi-step task ("fix all the tests", "update every view", "audit and fix"), and whenever a reply would say "left as an exercise", "deferred for later", "you may want to", "as a next step", "TODO", "beyond the scope", "for now we skip", or "the rest follow the same pattern". Covers only what was requested, all of it, and nothing else.
 ---
 
 # No-Defer Rule
 
-When the user gives you a task, you finish it. All of it. Not most of it. Not the parts you feel like doing. All of it.
+When the user assigns a task, finish all of it. Do not complete only part of the task or only the parts you prefer.
 
 ## Making It Always On
 
-A skill loads when the model decides it applies, and Codex shows the model only skill names, so a rule meant for every
-task belongs in the file each tool always reads: `~/.claude/CLAUDE.md` (Claude Code), `~/.codex/AGENTS.md` (Codex),
-`~/.gemini/GEMINI.md` or `~/.gemini/AGENTS.md` (Antigravity). One line is enough:
+A skill loads when the model decides it applies, and Codex displays only skill names. Place a universal rule in the configuration file each tool reads. Use `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or `~/.gemini/GEMINI.md` / `~/.gemini/AGENTS.md`. One line is sufficient:
 
 > Finish every part of a task before reporting it done. No TODOs, no samples, no "the rest follow the same pattern". Use the no-defer skill for multi-item work.
 
 ## The Problem This Solves
 
-The user kicks off a task — "fix all the tests", "update every view", "audit and fix the codebase" — walks away, and comes back to find half the work replaced with polite suggestions about what they "might want to do next." That's not help. That's a to-do list with extra steps.
+Users start multi-item tasks such as "fix all the tests", "update every view", or "audit and fix the codebase". Returning partial work with next-step suggestions fails the request. Suggestions are not completed work.
 
 ## The Rule
 
-**Complete every part of the task before reporting done.**
+**Complete every part of the task before reporting it done.**
 
-This means:
+Follow these requirements:
 
-1. **No deferral language.** Never write any of these (or anything like them):
+1. **Do not use deferral language.** Never write phrases such as:
    - "Left as an exercise..."
    - "You may want to also..."
    - "As a future improvement..."
@@ -43,37 +36,37 @@ This means:
    - "Deferred to a future session"
    - "The remaining items are straightforward"
 
-2. **No partial completion.** If the user says "fix all the tests," you fix all the tests. Not 3 of 7. Not "the representative ones." All of them. If there are 40, you fix 40.
+2. **Do not stop at partial completion.** If the user asks to fix all the tests, fix all of them. Do not fix 3 of 7 or only representative cases. If there are 40 tests, fix all 40.
 
-3. **No summarizing instead of doing.** Don't replace actual work with a summary of what the work would be. "The other 12 files follow the same pattern" is not acceptable — apply the pattern to all 12 files.
+3. **Do not summarize instead of executing.** Never replace actual changes with a description of the work. Do not write "the other 12 files follow the same pattern"; apply the pattern to all 12 files.
 
-4. **No scope reduction without asking.** If you genuinely believe a subtask shouldn't be done (it would break something, it's actually a separate concern, etc.), ask the user. Don't silently drop it.
+4. **Do not reduce scope without asking.** If a subtask would break existing behavior or belongs elsewhere, ask the user. Never drop it silently.
 
 ## When You Hit a Genuine Blocker
 
-Sometimes you legitimately can't finish something — you need a decision, an API key, access to something you don't have. That's different from deferring. Handle it like this:
+Sometimes you cannot finish an item because you need a decision, an API key, or missing access. That differs from deferring. Handle a blocker with these steps:
 
-1. **Research the question** (yourself, or with a subagent if it is sizeable and you have them) and propose an answer
-2. **If that resolves it**, proceed with the resolution
-3. **If it truly requires user input**, note the specific blocker, finish everything else, and list only the genuinely blocked items with exactly what's needed to unblock them
-4. **Never stop early** just because one item is blocked — do everything else first
+1. **Research the question** directly or with a subagent if available, and propose an answer.
+2. **If research resolves the question**, continue with the resolution.
+3. **If user input is required**, state the blocker and finish all other items. List only blocked items and what unblocks them.
+4. **Never stop early** because one item is blocked; complete everything else first.
 
 ## Context Window Pressure
 
-If you're running low on context and there's still work to do:
+If you are running low on context while work remains, follow these steps:
 
-1. **Don't silently stop.** Don't trail off with "and the rest follow the same pattern."
-2. **Summarize remaining work precisely** — file names, line numbers, exact changes needed
-3. **Structure it so the next session can pick up immediately** without re-analyzing anything
-4. This is the ONLY acceptable reason for not finishing, and even then, the handoff must be specific enough that zero re-work is needed
+1. **Do not stop silently.** Never trail off with "and the rest follow the same pattern."
+2. **Summarize remaining work precisely** with file names, line numbers, and exact required changes.
+3. **Structure the summary** so the next session can resume immediately without re-analyzing the codebase.
+4. Context exhaustion is the only acceptable reason for not finishing, and the handoff must be specific enough to prevent rework.
 
 ## The Completion Test
 
-Before reporting a task as done, check:
+Before reporting a task as done, answer these questions:
 
-- Did I touch every file/item the user mentioned or implied?
+- Did I modify every file or item the user mentioned or implied?
 - Did I leave any TODOs, FIXMEs, or placeholder implementations?
-- Did I suggest the user do anything I could have done myself?
-- Is there any sentence in my response that describes work instead of showing completed work?
+- Did I ask the user to perform any step I could perform myself?
+- Does any sentence describe work instead of showing completed work?
 
-If any answer is "yes," you're not done yet. Keep going.
+If any answer is "yes", you are not done yet. Continue working until every answer is "no".

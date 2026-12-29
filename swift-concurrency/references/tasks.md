@@ -1,30 +1,39 @@
 # Tasks
 
-Use this when:
+## Contents
+
+- [What is a Task?](#what-is-a-task)
+- [Task References](#task-references)
+- [Cancellation](#cancellation)
+- [Error Handling](#error-handling)
+- [SwiftUI Integration](#swiftui-integration)
+- [Task Groups](#task-groups)
+- [Discarding Task Groups](#discarding-task-groups)
+- [Structured vs Unstructured Tasks](#structured-vs-unstructured-tasks)
+- [Detached Tasks](#detached-tasks)
+- [Task Priorities](#task-priorities)
+- [Task.sleep() vs Task.yield()](#tasksleep-vs-taskyield)
+- [async let vs TaskGroup](#async-let-vs-taskgroup)
+- [Advanced: Task Timeout Pattern](#advanced-task-timeout-pattern)
+- [Common Patterns](#common-patterns)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Best Practices](#best-practices)
+- [Further Learning](#further-learning)
+
+Use this file when:
 
 - You need to start async work from synchronous code.
 - You are choosing between `Task`, `async let`, and task groups.
-- You need cancellation, priorities, or structured vs unstructured guidance.
+- You need guidance on cancellation, priorities, or structured and unstructured tasks.
 
 Skip this file if:
 
 - The problem is mainly actor isolation or sendability. Use `actors.md` or `sendable.md`.
 - The work is stream-shaped. Use `async-sequences.md` or `async-algorithms.md`.
 
-Jump to:
-
-- What is a Task?
-- Cancellation
-- Task Groups
-- Discarding Task Groups
-- Advanced: Task Timeout Pattern
-- SwiftUI Integration
-- Structured vs Unstructured Tasks
-- Task Priorities
-
 ## What is a Task?
 
-Tasks bridge synchronous and asynchronous contexts. They start executing immediately upon creation—no `resume()` needed.
+Tasks bridge synchronous and asynchronous contexts. They start executing immediately when you create them, without calling `resume()`.
 
 ```swift
 func synchronousMethod() {
@@ -34,14 +43,13 @@ func synchronousMethod() {
 }
 ```
 
-
 ### Task entry isolation
 
-`Task { ... }` inherits the enclosing isolation domain. This is especially easy to miss in modules that use `defaultIsolation(MainActor.self)` because bare tasks then start on `@MainActor` by default.
+`Task { ... }` inherits the enclosing isolation domain. Modules with `defaultIsolation(MainActor.self)` start bare tasks on `@MainActor` by default, which is easy to miss.
 
-Choose task entry isolation using the synchronous prefix rule (everything before the first `await`):
-- If the prefix needs main-actor work, keep inherited `@MainActor` entry.
-- If the prefix does not need main actor, prefer `Task { @concurrent in ... }` and hop back only for UI mutation.
+Choose task entry isolation by using the synchronous prefix rule (everything before the first `await`):
+- If the prefix needs main-actor work, keep the inherited `@MainActor` entry.
+- If the prefix does not need the main actor, use `Task { @concurrent in ... }` and hop back only for UI mutation.
 
 ```swift
 // ❌ Prefix has no main-actor work; first await hops away
@@ -61,7 +69,7 @@ For deeper guidance and expanded examples, see `threading.md#choosing-task-entry
 
 ## Task References
 
-Storing a reference is optional but enables cancellation and result waiting:
+Storing a reference is optional, but it enables cancellation and waiting for results:
 
 ```swift
 final class ImageLoader {
@@ -79,9 +87,9 @@ final class ImageLoader {
 }
 ```
 
-Tasks run regardless of whether you keep a reference.
+Tasks run even if you do not keep a reference.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.1: Introduction to tasks in Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.1: Introduction to tasks in Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Cancellation
 
@@ -135,7 +143,7 @@ Children must still check `Task.isCancelled` to stop work.
 
 ### Cleanup that must finish after cancellation
 
-Cleanup code that checks for cancellation (or calls something that does) stops early in a cancelled task. With Swift 6.4 on the OS 27 releases, shield it. `await` in `defer` needs only the Swift 6.4 compiler:
+Cleanup code that checks for cancellation (or calls code that checks) stops early in a canceled task. With Swift 6.4 on OS 27 releases, shield the cleanup code. Using `await` in `defer` needs only the Swift 6.4 compiler:
 
 ```swift
 @available(iOS 27, macOS 27, *)
@@ -149,13 +157,13 @@ func processFile(_ upload: Upload) async throws {
 }
 ```
 
-The shield hides cancellation, it does not undo it: the task is still cancelled when the scope ends. Shield only short, bounded cleanup. On earlier systems, run the cleanup in an unstructured task and await its `value`.
+The shield hides cancellation without undoing it, so the task remains canceled when the scope ends. Shield only short, bounded cleanup. On earlier systems, run the cleanup in an unstructured task and await its `value`.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.2: Task cancellation](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.2: Task cancellation](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Error Handling
 
-Task error types are inferred from the operation:
+Swift infers task error types from the operation:
 
 ```swift
 // Can throw
@@ -171,7 +179,7 @@ let nonThrowingTask: Task<String, Never> = Task {
 
 ### Errors nobody reads
 
-Swift 6.4 (Xcode 27) warns when a throwing `Task` is created and its value is dropped, because the error disappears:
+Swift 6.4 (Xcode 27) emits a warning when you create a throwing `Task` and drop its value, because the error disappears:
 
 ```swift
 Task { try await save() }               // ⚠️ unstructured throwing task ... is not used
@@ -181,7 +189,7 @@ Task {                                   // ✅ handled inside
 _ = Task { try await save() }            // ✅ silent on purpose
 ```
 
-Prefer the second form. The warning is about behavior that was always there, so treat each one as a possible lost error rather than silencing it with `_ =`.
+Use the second form. The warning flags existing behavior, so treat each warning as a possible lost error instead of silencing it with `_ =`.
 
 ### Awaiting results
 
@@ -205,13 +213,13 @@ let safeTask: Task<String, Never> = Task {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.3: Error handling in Tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.3: Error handling in Tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## SwiftUI Integration
 
 ### The .task modifier
 
-Automatically manages task lifetime with view lifecycle:
+The `.task` modifier automatically manages the task lifetime with the view lifecycle:
 
 ```swift
 struct ContentView: View {
@@ -226,7 +234,7 @@ struct ContentView: View {
 }
 ```
 
-Task cancels automatically when view disappears.
+The task cancels automatically when the view disappears.
 
 ### Reacting to value changes
 
@@ -237,10 +245,10 @@ Task cancels automatically when view disappears.
 ```
 
 When `searchQuery` changes:
-1. Previous task cancels
-2. New task starts with updated value
+1. The previous task cancels.
+2. A new task starts with the updated value.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.12: Running tasks in SwiftUI](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.12: Running tasks in SwiftUI](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### Priority configuration
 
@@ -258,7 +266,7 @@ When `searchQuery` changes:
 
 ## Task Groups
 
-Dynamic parallel task execution with compile-time unknown task count.
+Use task groups for dynamic parallel task execution when the task count is unknown at compile time.
 
 ### Basic usage
 
@@ -301,9 +309,9 @@ let images = try await withThrowingTaskGroup(of: UIImage.self) { group in
 }
 ```
 
-**Critical**: Errors in child tasks don't automatically fail the group. Use iteration (`for try await`, `next()`, `reduce()`) to propagate errors.
+**Critical**: Errors in child tasks do not automatically fail the group. Iterate with `for try await`, `next()`, or `reduce()` to propagate errors.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.5: Task Groups](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.5: Task Groups](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### Early termination on error
 
@@ -333,7 +341,7 @@ await withTaskGroup(of: Result.self) { group in
 }
 ```
 
-Or prevent adding to canceled group:
+Or prevent adding a task to a canceled group:
 
 ```swift
 let didAdd = group.addTaskUnlessCancelled {
@@ -343,7 +351,7 @@ let didAdd = group.addTaskUnlessCancelled {
 
 ## Discarding Task Groups
 
-For fire-and-forget operations where results don't matter:
+Use discarding task groups for fire-and-forget operations when results do not matter:
 
 ```swift
 await withDiscardingTaskGroup { group in
@@ -355,9 +363,9 @@ await withDiscardingTaskGroup { group in
 
 ### Benefits
 
-- More memory efficient (doesn't store results)
-- No `next()` calls needed
-- Automatically waits for completion
+- Lower memory usage (does not store results)
+- No `next()` calls required
+- Waits for completion automatically
 - Ideal for side effects
 
 ### Error handling
@@ -402,13 +410,13 @@ for await _ in NotificationCenter.default.notifications(
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.6: Discarding Task Groups](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.6: Discarding Task Groups](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Structured vs Unstructured Tasks
 
 ### Structured (preferred)
 
-Bound to parent, inherit context, automatic cancellation:
+Structured tasks bind to a parent, inherit context, and cancel automatically:
 
 ```swift
 // async let
@@ -423,11 +431,11 @@ await withTaskGroup(of: Data.self) { group in
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.7: The difference between structured and unstructured tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.7: The difference between structured and unstructured tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### Unstructured (use sparingly)
 
-Independent lifecycle, manual cancellation:
+Unstructured tasks have an independent lifecycle and require manual cancellation:
 
 ```swift
 // Regular task (unstructured but inherits priority)
@@ -443,7 +451,7 @@ Task.detached(priority: .background) {
 
 ## Detached Tasks
 
-**Use as last resort.** They don't inherit:
+**Use as a last resort.** Detached tasks do not inherit:
 - Priority
 - Task-local values
 - Cancellation state
@@ -461,9 +469,9 @@ Task.detached(priority: .background) {
 - Acceptable to complete after parent cancels
 - No `self` references needed
 
-**Prefer**: Task groups or `async let` for most parallel work.
+**Prefer**: Use task groups or `async let` for most parallel work.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.4: Detached Tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.4: Detached Tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Task Priorities
 
@@ -488,7 +496,7 @@ Task(priority: .background) {
 
 ### Priority inheritance
 
-Structured tasks inherit parent priority:
+Structured tasks inherit the parent priority:
 
 ```swift
 Task(priority: .high) {
@@ -497,7 +505,7 @@ Task(priority: .high) {
 }
 ```
 
-Detached tasks don't inherit:
+Detached tasks do not inherit priority:
 
 ```swift
 Task(priority: .high) {
@@ -509,17 +517,17 @@ Task(priority: .high) {
 
 ### Priority escalation
 
-System automatically elevates priority to prevent priority inversion:
-- Actor waiting on lower-priority task
-- High-priority task awaiting `.value` of lower-priority task
+The system automatically elevates priority to prevent priority inversion:
+- An actor waiting on a lower-priority task
+- A high-priority task awaiting `.value` of a lower-priority task
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.8: Managing Task priorities](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.8: Managing Task priorities](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Task.sleep() vs Task.yield()
 
 ### Task.sleep()
 
-Suspends for fixed duration, non-blocking:
+`Task.sleep()` suspends for a fixed duration without blocking:
 
 ```swift
 try await Task.sleep(for: .seconds(5))
@@ -531,11 +539,11 @@ try await Task.sleep(for: .seconds(5))
 - Rate limiting
 - Artificial delays
 
-**Respects cancellation** (throws `CancellationError`)
+**Respects cancellation** (throws `CancellationError`).
 
 ### Task.yield()
 
-Temporarily suspends to allow other tasks to run:
+`Task.yield()` temporarily suspends to allow other tasks to run:
 
 ```swift
 await Task.yield()
@@ -545,7 +553,7 @@ await Task.yield()
 - Testing async code
 - Allowing cooperative scheduling
 
-**Note**: If current task is highest priority, may resume immediately.
+**Note**: If the current task has the highest priority, it may resume immediately.
 
 ### Practical: Debounced search
 
@@ -570,7 +578,7 @@ func search(_ query: String) async {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.10: Task.yield() vs. Task.sleep()](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.10: Task.yield() vs. Task.sleep()](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## async let vs TaskGroup
 
@@ -578,8 +586,8 @@ func search(_ query: String) async {
 |---------|-----------|-----------|
 | Task count | Fixed at compile-time | Dynamic at runtime |
 | Syntax | Lightweight | More verbose |
-| Cancellation | Implicitly cancelled and awaited on scope exit | Body awaits children on normal return (no cancel); cancelled on throw or `cancelAll()` |
-| Use when | 2-5 known parallel tasks | Loop-based parallel work |
+| Cancellation | Implicitly canceled and awaited on scope exit | Body awaits children on normal return (no cancel); canceled on throw or `cancelAll()` |
+| Use when | 2 to 5 known parallel tasks | Loop-based parallel work |
 
 ```swift
 // async let: Known task count
@@ -597,7 +605,7 @@ await withTaskGroup(of: Image.self) { group in
 
 ## Advanced: Task Timeout Pattern
 
-Create timeout wrapper using task groups:
+Create a timeout wrapper by using task groups:
 
 ```swift
 func withTimeout<T: Sendable>(
@@ -627,11 +635,11 @@ let data = try await withTimeout(.seconds(5)) {
 }
 ```
 
-**`cancelAll()` is critical** — without it, the losing task keeps running until scope exit.
+**Calling `cancelAll()` is critical.** Without it, the losing task keeps running until scope exit.
 
-`Task.sleep` throws `CancellationError` when the task is cancelled, making it a useful cancellation checkpoint in polling loops. `Task.yield()` only gives other tasks a chance to run and does not check cancellation — if the current task has the highest priority, it may resume immediately.
+When someone cancels the task, `Task.sleep` throws `CancellationError`, which makes it a useful cancellation checkpoint in polling loops. `Task.yield()` only gives other tasks a chance to run and does not check cancellation. If the current task has the highest priority, it may resume immediately.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 3.14: Creating a Task timeout handler using a Task Group (advanced)](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 3.14: Creating a Task timeout handler using a Task Group (advanced)](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Common Patterns
 
@@ -672,23 +680,22 @@ let profile = Profile(
 ## Common Mistakes Agents Make
 
 - Replacing structured child work with many unrelated top-level tasks.
-- Using `Task.detached` just to "make it background."
+- Using `Task.detached` only to run work in the background.
 - Ignoring cancellation in long-running operations.
 - Keeping a stored task forever without a clear owner or cleanup path.
-- Picking entry isolation from the enclosing context rather than the task's synchronous prefix — `Task { await someActor.x() }` from a `@MainActor` context should be `Task { @concurrent in ... }`; a `Task` whose prefix mutates `@MainActor` state should stay on inherited `@MainActor` even if it also has a `print`.
-- Priorities are hints, not guarantees. The system automatically elevates priority to prevent inversion (e.g., a high-priority task awaiting `.value` of a lower-priority task). Do not rely on priority for correctness.
+- Picking entry isolation from the enclosing context instead of the synchronous prefix. Use `Task { @concurrent in ... }` for `Task { await someActor.x() }` from `@MainActor`. Keep inherited `@MainActor` when the prefix mutates `@MainActor` state, even if it includes a `print`.
+- Treating priorities as guarantees instead of hints. The system automatically elevates priority to prevent inversion, such as when a high-priority task awaits `.value` of a lower-priority task. Do not rely on priority for correctness.
 
 ## Best Practices
 
-1. **Check cancellation regularly** in long-running tasks
-2. **Use structured concurrency** (avoid detached tasks)
-3. **Leverage SwiftUI's `.task` modifier** for view-bound work
-4. **Choose the right tool**: `async let` for fixed, TaskGroup for dynamic
-5. **Handle errors explicitly** in throwing task groups
-6. **Set priority only when needed** (inherit by default)
-7. **Don't mutate task groups** from outside their creation context
+1. **Check cancellation regularly** in long-running tasks.
+2. **Use structured concurrency** and avoid detached tasks.
+3. **Use the SwiftUI `.task` modifier** for view-bound work.
+4. **Choose the right tool**: use `async let` for fixed counts and `TaskGroup` for dynamic counts.
+5. **Handle errors explicitly** in throwing task groups.
+6. **Set priority only when needed** because tasks inherit priority by default.
+7. **Do not mutate task groups** from outside their creation context.
 
 ## Further Learning
 
 For hands-on examples, advanced patterns, and migration strategies, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
-

@@ -1,6 +1,6 @@
 # Swift Charts Accessibility, Fallback, and Resources
 
-## Table of Contents
+## Contents
 
 - [Accessibility](#accessibility)
   - [Meaningful Labels](#meaningful-labels)
@@ -15,15 +15,15 @@
 
 ## Accessibility
 
-Swift Charts provides built-in accessibility support. VoiceOver users get three rotor actions automatically:
+Swift Charts provides built-in accessibility support. VoiceOver users receive three rotor actions automatically:
 
-- **Describe Chart** — overview of axes and data series
-- **Audio Graph** — sonification where pitch represents data values
-- **Chart Detail** — interactive mode for exploring individual data points
+- **Describe Chart** — provides an overview of axes and data series
+- **Audio Graph** — provides sonification where pitch represents data values
+- **Chart Detail** — provides an interactive mode for exploring individual data points
 
 ### Meaningful Labels
 
-**Always** use clear, descriptive strings in `.value(_, _)` calls. These labels are read by VoiceOver and used in the Audio Graph.
+Always use clear, descriptive strings in `.value(_, _)` calls. VoiceOver reads these labels, and the Audio Graph uses them.
 
 ```swift
 // Good — descriptive labels
@@ -41,9 +41,9 @@ LineMark(
 
 ### Custom Audio Graphs
 
-Swift Charts builds an audio graph for you. Supply your own when you need a custom title, summary, or value wording, or when the chart is drawn without Swift Charts. Put `makeChartDescriptor()` in a small type that conforms to `AXChartDescriptorRepresentable`, and attach it with `.accessibilityChartDescriptor(_:)`. A separate type avoids actor-isolation errors in Swift 6, because a `View` is `@MainActor` and the protocol is not. If the data changes, also implement `updateChartDescriptor(_:)`.
+Swift Charts builds an audio graph automatically. Supply a custom audio graph when you need a custom title, summary, or value wording, or when you draw the chart without Swift Charts. Put `makeChartDescriptor()` in a small type that conforms to `AXChartDescriptorRepresentable`, and attach it with `.accessibilityChartDescriptor(_:)`. A separate type avoids actor-isolation errors in Swift 6, because a `View` is `@MainActor` and the protocol is not. If the data changes, also implement `updateChartDescriptor(_:)`.
 
-There is no date axis type. The x-axis is an `AXNumericDataAxisDescriptor` or an `AXCategoricalDataAxisDescriptor`, so convert dates to numbers and format them in the description closure:
+No date axis type exists. The x-axis is an `AXNumericDataAxisDescriptor` or an `AXCategoricalDataAxisDescriptor`. Convert dates to numbers and format them in the description closure:
 
 ```swift
 struct StepsChart: View {
@@ -89,7 +89,7 @@ struct StepsChartDescriptor: AXChartDescriptorRepresentable {
 
 ## Composite Example
 
-A scrollable bar chart with range selection combining multiple iOS 17+ APIs:
+This example shows a scrollable bar chart with range selection that combines multiple iOS 17+ APIs:
 
 ```swift
 @State private var selectedRange: ClosedRange<Int>?
@@ -115,7 +115,7 @@ Chart(weeklyRevenue) { week in
 
 ## Fallback Strategies
 
-Gate advanced APIs with `#available` and provide a fallback without the gated features. You do not need to duplicate the chart for a gated modifier: put the check in a `ViewModifier`. For gated marks, branch inside a `@ChartContentBuilder` function.
+Gate advanced APIs with `#available` and provide a fallback without the gated features. You do not need to duplicate the chart for a gated modifier. Instead, put the check in a `ViewModifier`. For gated marks, branch inside a `@ChartContentBuilder` function.
 
 ```swift
 struct WeekSelection: ViewModifier {
@@ -150,16 +150,16 @@ struct WeekSelection: ViewModifier {
 
 ## Summary Checklist
 
-- [ ] `import Charts` is present in files using chart types
-- [ ] Deployment target matches the APIs used (`Chart` on iOS 16+, selection and `SectorMark` on iOS 17+, plot types on iOS 18+, `Chart3D` on iOS 26+)
-- [ ] Chart data models use `Identifiable` (or `Chart(data, id:)` is provided)
-- [ ] All chart families are represented with the correct mark type
-- [ ] Axes use `AxisMarks` when default ticks are too dense or unclear
-- [ ] `chartXScale` or `chartYScale` is set when fixed domains matter
-- [ ] Chart-wide modifiers are applied to `Chart`, not individual marks
-- [ ] `foregroundStyle(by:)` used for categorical series (not manual per-mark colors)
-- [ ] Single-value selection uses `chartXSelection(value:)` or `chartYSelection(value:)`
-- [ ] Range selection uses `chartXSelection(range:)` or `chartYSelection(range:)`
-- [ ] `SectorMark` selection uses `chartAngleSelection(value:)`
-- [ ] iOS 17+, iOS 18+, and iOS 26+ APIs are guarded with `#available`
-- [ ] `.value()` labels are descriptive for VoiceOver and Audio Graph accessibility
+- [ ] Include `import Charts` in files that use chart types.
+- [ ] Match the deployment target to the APIs used. Use iOS 16+ (`Chart`), iOS 17+ (`SectorMark`, selection), iOS 18+ (plots), or iOS 26+ (`Chart3D`).
+- [ ] Use `Identifiable` for chart data models, or provide `Chart(data, id:)`.
+- [ ] Represent all chart families with the correct mark type.
+- [ ] Use `AxisMarks` for axes when default ticks are too dense or unclear.
+- [ ] Set `chartXScale` or `chartYScale` when fixed domains matter.
+- [ ] Apply chart-wide modifiers to `Chart`, not to individual marks.
+- [ ] Use `foregroundStyle(by:)` for categorical series instead of manual per-mark colors.
+- [ ] Use `chartXSelection(value:)` or `chartYSelection(value:)` for single-value selection.
+- [ ] Use `chartXSelection(range:)` or `chartYSelection(range:)` for range selection.
+- [ ] Use `chartAngleSelection(value:)` for `SectorMark` selection.
+- [ ] Guard iOS 17+, iOS 18+, and iOS 26+ APIs with `#available`.
+- [ ] Use descriptive `.value()` labels for VoiceOver and Audio Graph accessibility.

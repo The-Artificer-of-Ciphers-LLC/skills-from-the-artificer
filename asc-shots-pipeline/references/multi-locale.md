@@ -1,9 +1,7 @@
 # Multi-locale screenshot capture
 
-Companion to the `asc-shots-pipeline` skill: capturing the same plan across several locales, running
-captures in parallel, and a full capture -> frame -> review -> upload example. Assumes the settings
-file, plan and framing setup from `SKILL.md` already exist. The scripts run in zsh and in the bash
-that ships with macOS.
+Use this guide with `asc-shots-pipeline` to capture one plan across locales, run parallel captures, and run a full pipeline.
+This guide assumes the settings file, plan, and framing setup from `SKILL.md` already exist. The scripts run in zsh and in the bash shell that ships with macOS.
 
 ## Contents
 
@@ -14,10 +12,9 @@ that ships with macOS.
 ## Multi-locale capture (optional)
 
 Do not use `xcrun simctl launch ... -e AppleLanguages` for localization.
-`-e` is an environment variable pattern and does not reliably switch app language.
+`-e` sets an environment variable and does not reliably switch the app language.
 
-For this pipeline, use simulator-wide locale defaults per UDID. This works with
-`asc screenshots capture`, which relaunches the app internally.
+For this pipeline, use simulator-wide locale defaults per UDID. This works with `asc screenshots capture`, which relaunches the app internally.
 
 ```bash
 # "locale:simulator UDID" pairs, one simulator per locale.
@@ -56,10 +53,9 @@ for PAIR in "${SHOTS[@]}"; do
 done
 ```
 
-Add `--wait-for-label "LABEL"` to `asc screenshots capture` to wait for an accessibility label on the
-target screen, so that the capture does not catch a launch or loading screen.
+Add `--wait-for-label "LABEL"` to `asc screenshots capture` to wait for an accessibility label on the target screen. This prevents capturing a launch or loading screen.
 
-If you launch manually (outside `asc screenshots capture`), use app launch arguments:
+If you launch manually outside `asc screenshots capture`, pass app launch arguments:
 
 ```bash
 xcrun simctl launch "$UDID" "com.example.app" -AppleLanguages "(de)" -AppleLocale "de_DE"
@@ -111,7 +107,7 @@ wait
 echo "All captures done. Now framing..."
 ```
 
-Or use `xargs` with `locale:udid` pairs:
+You can also use `xargs` with `locale:udid` pairs:
 
 ```bash
 printf "%s\n" \

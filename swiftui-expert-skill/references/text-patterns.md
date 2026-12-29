@@ -1,17 +1,17 @@
 # SwiftUI Text Patterns Reference
 
-> For broader localization guidance — String Catalogs, `#bundle` for packages, `LocalizedStringResource`, locale-aware formatting, RTL layout, and translator comments — see `references/localization.md`. This file covers only the verbatim-vs-localized decision for a single `Text`.
+> For broader localization guidance, see `references/localization.md`. That file covers String Catalogs, `#bundle` for packages, `LocalizedStringResource`, locale-aware formatting, RTL layout, and translator comments. This file covers only the decision between verbatim and localized strings for a single `Text` view.
 >
-> For rich text — attributed `TextEditor` with `AttributedTextSelection`, `transformAttributes(in:)`, font resolution, formatting definitions, and the Markdown subset `Text` supports — see `references/styled-text-editing.md`.
+> For rich text, see `references/styled-text-editing.md`. That file covers attributed `TextEditor`, `AttributedTextSelection`, `transformAttributes(in:)`, font resolution, formatting definitions, and the supported Markdown subset for `Text`.
 
-## Table of Contents
+## Contents
 
 - [Text Initialization: Verbatim vs Localized](#text-initialization-verbatim-vs-localized)
 - [Selectable Text in SDK 27](#selectable-text-in-sdk-27)
 
 ## Text Initialization: Verbatim vs Localized
 
-**Default: always use `Text("…")`.** Only use `Text(verbatim:)` when explicitly required for a string literal that must not be localized.
+Always use `Text("…")` by default. Use `Text(verbatim:)` only when you must prevent localization for a string literal.
 
 ```swift
 // Localized literal - "Save" is used as the localization key and looked up in the Localizable table (String Catalog or .strings), or shown as is if there is no entry
@@ -38,7 +38,7 @@ Is the string literal intended for localization?
 
 ## Selectable Text in SDK 27
 
-In apps built with the iOS 27 SDK, `Text` with `.textSelection(.enabled)` uses the system text selection UI: people can select part of the text. Before that, iOS only offered a menu for the whole text.
+In apps built with the iOS 27 SDK, `Text` with `.textSelection(.enabled)` uses the system text selection UI. Users can select part of the text. Earlier iOS versions offered a menu only for the full text.
 
-- System selection adds gestures to the `Text`. If a custom gesture on it stops working, attach that gesture with `.highPriorityGesture(_:)`.
-- A custom `TextRenderer` applied with `.textRenderer(_:)` now also takes effect on selectable text. Earlier versions dropped it.
+- System selection adds gestures to the `Text` view. If a custom gesture stops working, attach that gesture with `.highPriorityGesture(_:)`.
+- A custom `TextRenderer` applied with `.textRenderer(_:)` now takes effect on selectable text. Earlier versions ignored it.

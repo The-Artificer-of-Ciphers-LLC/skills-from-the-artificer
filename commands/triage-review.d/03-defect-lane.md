@@ -1,48 +1,44 @@
 # Step 3: defects
 
-**Agents investigate. This session verifies, posts and labels.** An agent never writes to the tracker, so no label can go on before the check.
+**Subagents investigate issues. This session verifies findings, posts comments, and applies labels.** Subagents never write to the tracker, so no label is applied before verification.
 
 ## 1. Investigate
-One issue: do it here. Several: one agent per issue, at most three at once, starting the next as one finishes.
+If there is one issue, investigate it in this session. If there are several issues, start one subagent per issue, at most three concurrently. Start a new subagent as each running subagent finishes.
 
-Each agent's prompt is, in this order:
-1. `$ARTIFICER_DIR/claude-guards/agent-contract.md`, verbatim. Fill in `source_id=triage-<N>` and the `repo_id` from `00-run.json`. Leave out the
-   `REGISTER-WITH-MEMTRACE` line while Memtrace is unavailable.
-2. `03-diagnosis-brief.md`, with every `{{…}}` filled in.
+Build each subagent prompt in this exact order:
+1. Include `$ARTIFICER_DIR/claude-guards/agent-contract.md` verbatim, with `source_id=triage-<N>` and `repo_id` from `00-run.json`. Omit the `REGISTER-WITH-MEMTRACE` line if Memtrace is unavailable.
+2. Include `03-diagnosis-brief.md` with every `{{…}}` placeholder filled in.
 
-Work on small defects here while agents run. When an agent returns nothing usable, do that issue here.
+Process small defects in this session while subagents run. If a subagent returns no usable output, investigate that issue in this session.
 
-## 2. Verify, for every issue, before anything is posted
-The agent's report is a list of claims. Check them yourself:
+## 2. Verify every issue before posting
+Treat the subagent report as a list of claims and verify each claim yourself:
 
-1. **Open each cited `file:line`** on `origin/next`. Does the code do what the diagnosis says?
-2. **Run the reproduction again** on the build from step 0, in `<scratch>/<N>/`. When it cannot be run here (another OS, a live model, a third-party
-   service), follow the failing path through the source from input to symptom, and say that it was read and not run.
-3. **Look for the reason it might be deliberate**: the ADR, `CONTEXT.md` entry or `.out-of-scope/` file for this area. "None found" from an
-   empty or unavailable decision store is not an answer; read the documents.
-4. **Check open PRs** that touch the cited files, and closed issues with the same symptom.
+1. **Open each cited `file:line`** on `origin/next` and verify that the code matches the diagnosis.
+2. **Run the reproduction again** on the build from step 0 in `<scratch>/<N>/`. If you cannot run it locally (different OS, live model, or external service), trace the failing path in the source. State that you read it instead of running it.
+3. **Search for a deliberate design reason** in ADRs, `CONTEXT.md`, or `.out-of-scope/`. Do not accept "none found" from an empty or unavailable decision store; read the documents directly.
+4. **Check open PRs** that modify the cited files and closed issues with the same symptom.
 
-Write what you ran or read, and what you saw, in `20-diagnosis/<N>.md` under `## Verified by the orchestrator`. The gate denies `confirmed-bug` while that
-section is missing or empty. If a check contradicts the diagnosis, correct the diagnosis and check again.
+Write what you ran or read and what you observed in `20-diagnosis/<N>.md` under `## Verified by the orchestrator`. The gate denies `confirmed-bug` if that section is missing or empty. If a check contradicts the diagnosis, correct the diagnosis and verify again.
 
 ## 3. Outcome
 
 | Result | Do |
 |---|---|
-| **Verified** | Post one comment: Diagnosis, then Agent Brief. Add `bug` and `confirmed-bug`, remove `needs-triage`. Leave it open. |
-| **Cannot be reproduced**, or information is missing | Comment naming exactly which steps, version or output are needed. Add `needs-reproduction`, remove `needs-triage`. |
-| **Reproduced, cause not found** | Not `confirmed-bug`. Use `/diagnosing-bugs`. If the cause stays hidden, comment with what was ruled out and which evidence would settle it, and use `needs-reproduction`. |
-| **Already fixed on `next`** | Comment with the commit or PR, checked on the current build. Add `wontfix`, remove `needs-triage`, close as `not planned`. |
-| **By design**, documented | Comment quoting the ADR or document. Add `wontfix`, remove `needs-triage`, close as `not planned`. If the reporter argues the design is wrong, it is an enhancement: step 4. |
-| **An enhancement or feature after all** | Correct the type label and take it to step 4 or 5. |
+| **Verified** | Post one comment with Diagnosis followed by Agent Brief. Add `bug` and `confirmed-bug`, remove `needs-triage`, and leave the issue open. |
+| **Cannot be reproduced**, or missing information | Post a comment naming the exact steps, version, or output needed. Add `needs-reproduction` and remove `needs-triage`. |
+| **Reproduced, cause not found** | Do not apply `confirmed-bug`. Run `/diagnosing-bugs`. If the cause remains unknown, comment with what you ruled out and what evidence is needed, then apply `needs-reproduction`. |
+| **Already fixed on `next`** | Post a comment citing the commit or PR verified on the current build. Add `wontfix`, remove `needs-triage`, and close as `not planned`. |
+| **By design**, documented | Post a comment quoting the ADR or document. Add `wontfix`, remove `needs-triage`, and close as `not planned`. If the reporter argues the design is wrong, move to step 4. |
+| **Enhancement or feature** | Correct the type label and move the issue to step 4 or step 5. |
 
-The diagnosis file is the basis for a close from this lane; without it the gate denies the close.
+The diagnosis file is required to close an issue from this lane; without it, the gate denies the close.
 
-One Bash call per issue, with the literal number, for example:
+Run one Bash call per issue with the literal issue number. For example:
 ```zsh
 gh issue comment 1234 --repo open-gsd/gsd-core --body-file /abs/path/triage/1234/comment.md && gh issue edit 1234 --repo open-gsd/gsd-core --add-label bug --add-label confirmed-bug --remove-label needs-triage
 ```
-Read the labels back afterwards.
+Read the labels back after running the command.
 
 ## The comment
 ```markdown
@@ -66,4 +62,4 @@ Read the labels back afterwards.
 **Acceptance criteria:** <observable, testable results>
 **Out of scope:** <what the fix must not change>
 ```
-The brief has no file paths or line numbers, so it survives refactoring. The Diagnosis carries them.
+Omit file paths and line numbers from the Agent Brief so it remains valid after refactoring. Put file paths and line numbers in the Diagnosis section.

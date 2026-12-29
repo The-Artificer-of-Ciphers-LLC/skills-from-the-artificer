@@ -1,55 +1,53 @@
 # The plan, and the owner's yes
 
 ## 1. One part or several?
-Several, when the issue is called an epic, has sub-issues or lists phases, or when the count from `01-research.md` does not fit one PR that a person can review. Otherwise one part, and most of this file falls away: go to section 4.
+Split the work into parts if the issue is an epic, has sub-issues, lists phases, or exceeds one PR. Otherwise, use one part and skip directly to section 4.
 
 ## 2. Cut the parts
-- **Each part is one issue and one PR, and is useful or harmless on its own.** After each merge, `next` works.
-- Cut where the code is cut: a part whose blast radius reaches into the next part's symbols is cut in the wrong place.
-- What introduces something comes before what uses it. A lint rule or an empty allowlist that forbids the old way comes **last**, after a part that moves every site.
-- Follow the issue's own phases when they still fit. When the site count says that a phase is too big, split it now, in the plan. Late splits were the most frequent plan question in past runs.
-- **`after`** names the parts that must be merged first. Leave it empty wherever that is true: independent parts are built side by side.
-- Large mechanical sweeps: a few big batches with one rule, not many small PRs (owner, 2026-11-22: "lets do all the 60 lines or fewer in one batch").
+- **Make each part one issue and one PR that is useful or harmless alone.** Keep `next` working after each merge.
+- Cut along code boundaries: a part whose blast radius reaches into the next part's symbols is cut in the wrong place.
+- Order dependencies correctly: what introduces a capability comes before what uses it. Place any lint rule or empty allowlist that forbids the old way **last**, after moving every site.
+- Follow the issue's own phases when they still fit. If the site count shows that a phase is too large, split it now in the plan. Rationale: late splits were the most frequent plan question in earlier runs.
+- **`after`** lists the parts that must merge first. Leave `after` empty wherever possible so independent parts build in parallel.
+- Group large mechanical sweeps into a few big batches with one rule instead of many small PRs. Rationale: large mechanical sweeps under one rule belong in a few large batches rather than many small PRs.
 
-**An ADR**, when the feature makes an architectural decision: its own first part, docs only. The rules in `CONTRIBUTING.md` hold: an approved issue before the file, named `docs/adr/<issue>-<slug>.md`, one decision per PR. It closes its own
-sub-issue, never the epic. Amending an accepted ADR has its own lighter way (`docs/contributor-standards.md`). Parts that depend on the decision come `after` it.
+**An ADR**, when the feature makes an architectural decision, forms its own first docs-only part. Follow `CONTRIBUTING.md`: obtain an approved issue first, name the file `docs/adr/<issue>-<slug>.md`, and keep one decision per PR. The ADR PR closes its own sub-issue, never the epic. Amending an accepted ADR follows a lighter process (`docs/contributor-standards.md`). Parts that depend on the decision go `after` it.
 
 ## 3. Coverage
-Call the `adr-phase-coverage` skill with the numbered list of promises and the parts. **Every promise belongs to exactly one part.** Nobody's promise is the one that ships as a lie; two owners build it twice. Fix the plan until that holds.
+Run `adr-phase-coverage` with the numbered promises and parts. Assign each promise to one part so none is missed or duplicated. Revise the plan until coverage is exact.
 
-Then attack the plan once with the `grilling` skill, against yourself: which part will turn out twice as big, what breaks for an existing user in between, what is assumed and not checked?
+Then challenge the plan with the `grilling` skill. Identify which part might double in size, what breaks in between, and what remains unverified.
 
 ## 4. Write it down
-Put the parts into the run file: title, `after`, state `queued`. A part that has no issue yet goes into `planned` (`{"title": "…", "after": ["<title or number>"]}`) until section 6 gives it a number:
-`issues` takes only real issue numbers, and the scripts refuse the whole file otherwise.
+Record the parts in the run file with title, `after`, and state `queued`. Put any part without an issue into `planned` (`{"title": "…", "after": ["<title or number>"]}`) until section 6 assigns its number. `issues` accepts only real issue numbers, and scripts reject the file otherwise.
 
-Show the owner the plan as a table in the chat, in plain words:
+Present the plan to the owner as a plain-language table in chat:
 
 | Part | What a user or maintainer gets | Issue | After | Size (files, sites) | Risk |
 |---|---|---|---|---|---|
 
-Below it, briefly: promises that no part covers and why (normally none), sub-issues to create and labels to set, what was found to be different from what the issue says.
+Below the table, briefly list any uncovered promises and why (normally none), sub-issues to create, labels to set, and differences from the issue text.
 
 ## 5. Ask once
-With `--autonomous`, the plan is approved, including the sub-issues that the epic itself describes. One thing is still asked, now and not at 2 in the morning: a missing `approved-*` label, for the issue or for sub-issues.
-With `--plan-only`, show the plan, set every part to `skipped` ("plan only"), empty `planned`, and go to the cleanup and report in `05-finish.md`.
+With `--autonomous`, the plan counts as approved, including sub-issues that the epic describes. Ask now—not at 2 AM—for any missing `approved-*` label on the issue or sub-issues.
+With `--plan-only`, display the plan, set every part to `skipped` ("plan only"), empty `planned`, and proceed to cleanup and reporting in `05-finish.md`.
 
-1. **The open behaviors** from `01-research.md`, one `AskUserQuestion` each, recommendation first.
-2. **The plan**, last. The question itself names: number of PRs, sub-issues to create, labels to set, and that after this yes the agent pushes, opens and enqueues all of them without asking again, setting `GSD_PR_GATES_OK=1` once tests, reviews and lint are clean.
+1. Ask each **open behavior** from `01-research.md` with one `AskUserQuestion`, placing your recommendation first.
+2. Ask for **plan approval** last. State the PR count, sub-issues to create, and labels to set. State that approval authorizes pushing, opening, and enqueueing all parts without asking again. Note that `GSD_PR_GATES_OK=1` is set after checks pass.
    Options: build it all (recommended) · only part 1 for now · change the plan.
 
-Record the answer in `plan_approved` with the time. A "yes" is a yes for the whole plan, over night and across compactions. Do not ask again at part 2.
+Record the answer and timestamp in `plan_approved`. An approval covers the entire plan overnight and across compactions; do not ask again at part 2.
 
-"Only part 1" → the others become `skipped`, "later, owner". Label refused → the part is `skipped`. No label yet → `needs-decision`.
+If the owner picks "only part 1", mark the others `skipped` ("later, owner"). If a label is refused, mark the part `skipped`. If no label exists yet, mark it `needs-decision`.
 
 ## 6. Create the issues
-Right after the yes, all of them, with `GSD_ISSUE_TRIAGE_OK=1`:
+Immediately after approval, create all planned issues with `GSD_ISSUE_TRIAGE_OK=1`:
 
-- Look for an existing one first (`gh issue list --search`). Duplicates have happened.
-- Fill the matching template in `.github/ISSUE_TEMPLATE/`, every field. Give it its promises, word for word, and its limits.
-- Link it to the epic as a sub-issue, set the labels of the plan, and move it from `planned` to `issues` with its number; correct `after` and `promises`.
+- Search for an existing issue first (`gh issue list --search`) to avoid duplicates.
+- Fill every field of the matching template in `.github/ISSUE_TEMPLATE/`. Copy its promises word for word, and include its limits.
+- Link each issue to the epic as a sub-issue and apply the planned labels. Move it from `planned` to `issues` with its number. Update `after` and `promises` accordingly.
 
-Then the loop: `03-design.md` for the first ready part.
+Start the loop with `03-design.md` for the first ready part.
 
 ## When the plan changes later
-Work shows that a part is wrong, too big or not needed? Stop that part, keep the others going, and ask once with the new cut. Fixing how a part is built is not a change of the plan. Dropping a promise always is.
+If a part is wrong, too big, or unnecessary, pause it and keep others running. Ask once with the new cut. Changing how a part is built is not a plan change; dropping a promise always is.

@@ -7,23 +7,22 @@
 
 **16 specialized Swift agents for Claude Code and VS Code Copilot.**
 
-Built by [Taylor Arndt](https://github.com/taylorarndt) at [Techopolis](https://github.com/Techopolis). Swift 6 strict concurrency, Apple Foundation Models, on-device AI, SwiftUI best practices, and mobile accessibility — enforced on every prompt.
+[Taylor Arndt](https://github.com/taylorarndt) at [Techopolis](https://github.com/Techopolis) built this collection. The agents enforce Swift 6 strict concurrency, Apple Foundation Models, on-device AI, SwiftUI best practices, and mobile accessibility on every prompt.
 
-Agents handle the review workflow. [Marketplace skills](https://github.com/Techopolis/awesome-ios-ai) provide the deep reference knowledge. This keeps agents slim, fast, and focused.
+Agents handle the review workflow. [Marketplace skills](https://github.com/Techopolis/awesome-ios-ai) provide the deep reference knowledge. This design keeps agents slim, fast, and focused.
 
 ## The Problem
 
-AI coding tools write Swift like it is 2020. They use ObservableObject when @Observable exists. They ignore actor isolation. They produce views with no accessibility modifiers. They have never heard of Apple Foundation Models or @Generable.
-
+AI coding tools write outdated Swift code. They use `ObservableObject` when `@Observable` exists. They ignore actor isolation. They produce views without accessibility modifiers. They do not use Apple Foundation Models or `@Generable`.
 
 ## Artificer fork notes
 
-This is the Artificer of Ciphers fork of Techopolis/swift-agents, maintained inside `skills-from-the-artificer/swift-agents/` and mirrored to [The-Artificer-of-Ciphers-LLC/swift-agents](https://github.com/The-Artificer-of-Ciphers-LLC/swift-agents).
+This repository is the Artificer of Ciphers fork of `Techopolis/swift-agents`. We maintain it inside `skills-from-the-artificer/swift-agents/` and mirror it to [The-Artificer-of-Ciphers-LLC/swift-agents](https://github.com/The-Artificer-of-Ciphers-LLC/swift-agents).
 
-- **Claude Code and opencode need different files.** Claude's `tools:` is a list and `name:` is explicit; opencode takes a `permission` map, names the agent from the filename, and passes unknown frontmatter keys through to the provider. `agents/` is canonical; `scripts/build-opencode.sh` generates `opencode/agents/` (identical body, translated frontmatter). Edit `agents/`, then rebuild.
+- **Claude Code and opencode need different files.** Claude uses a `tools:` list and an explicit `name:`. Opencode uses a `permission` map, takes the agent name from the filename, and passes unknown frontmatter keys to the provider. The `agents/` directory is canonical. Run `scripts/build-opencode.sh` to generate `opencode/agents/` with an identical body and translated frontmatter. Edit `agents/`, then rebuild.
 - **`link.sh`** symlinks both sets into `~/.claude/agents` and `~/.config/opencode/agents` instead of copying them.
-- `install.sh` / `update.sh` / `uninstall.sh` now point at this fork. `update.sh` read agents from a `.claude/agents/` path that doesn't exist and would have deleted every installed agent; it now reads `agents/`.
-- The `UserPromptSubmit`/`SubagentStop` hooks in `hooks/hooks.json` are Claude-only; there is no opencode equivalent here yet.
+- `install.sh`, `update.sh`, and `uninstall.sh` target this fork. Rationale: an earlier `update.sh` read agents from a nonexistent `.claude/agents/` path and would have deleted every installed agent; it now reads `agents/`.
+- The `UserPromptSubmit` and `SubagentStop` hooks in `hooks/hooks.json` apply to Claude only. No opencode equivalent exists here yet.
 
 ## Before and After
 
@@ -64,7 +63,7 @@ struct SettingsView: View {
 }
 ```
 
-Modern `@Observable` instead of `ObservableObject`. `NavigationStack` instead of deprecated `NavigationView`. Accessibility labels and hints so VoiceOver users know what the toggle does.
+Use modern `@Observable` instead of `ObservableObject`. Use `NavigationStack` instead of the deprecated `NavigationView`. Add accessibility labels and hints so VoiceOver users know what the toggle does.
 
 ## The Team
 
@@ -89,9 +88,9 @@ Modern `@Observable` instead of `ObservableObject`. `NavigationStack` instead of
 
 ## How It Works
 
-A `UserPromptSubmit` hook fires on every prompt. If the task involves Swift code, the hook delegates to the **swift-lead**. The lead evaluates the task and invokes the relevant specialists. Multiple specialists can review a single task.
+A `UserPromptSubmit` hook runs on every prompt. If the task involves Swift code, the hook delegates to **swift-lead**. The lead evaluates the task and invokes the relevant specialists. Multiple specialists can review a single task.
 
-Agents are slim workflow reviewers (~50-80 lines each). They flag issues and enforce patterns. For deep reference knowledge, they rely on [marketplace skills](https://skills.sh/?q=swift) that load on demand. The installer offers to install companion skills automatically.
+Agents are slim workflow reviewers of approximately 50 to 80 lines each. They flag issues and enforce patterns. They use [marketplace skills](https://skills.sh/?q=swift) that load on demand for deep reference knowledge. The installer offers to install companion skills automatically.
 
 ## Prerequisites
 
@@ -112,7 +111,7 @@ Agents are slim workflow reviewers (~50-80 lines each). They flag issues and enf
 curl -fsSL https://raw.githubusercontent.com/The-Artificer-of-Ciphers-LLC/swift-agents/main/install.sh | bash
 ```
 
-The installer asks which tool(s) and where (project or global). It also offers to install companion skills from the marketplace.
+The installer asks which tools to configure and where to install them (project or global). It also offers to install companion skills from the marketplace.
 
 ### Non-Interactive
 
@@ -138,7 +137,7 @@ curl -fsSL https://raw.githubusercontent.com/The-Artificer-of-Ciphers-LLC/swift-
 
 ### Manual Install
 
-**Project-level** (recommended, travels with the repo):
+**Project-level** (recommended, travels with the repository):
 
 ```bash
 git clone https://github.com/The-Artificer-of-Ciphers-LLC/swift-agents.git
@@ -154,7 +153,7 @@ mkdir -p ~/.claude/hooks
 cp swift-agents/.claude/hooks/hooks.json ~/.claude/hooks/
 ```
 
-Then merge the hook into your `~/.claude/settings.json`:
+Merge the hook into your `~/.claude/settings.json` file:
 
 ```json
 {
@@ -175,7 +174,7 @@ Then merge the hook into your `~/.claude/settings.json`:
 
 ### Updating
 
-If you enabled auto-updates during install, agents update daily at 9:00 AM. To update manually:
+If you enabled automatic updates during installation, the agents update daily at 9:00 AM. To update manually, run one of these commands:
 
 ```bash
 bash update.sh              # Update global install
@@ -192,7 +191,7 @@ bash uninstall.sh --project # Remove from current project
 
 ### Verify
 
-Start Claude Code in your Swift project and type `/agents`. You should see all 16 agents.
+Start Claude Code in your Swift project and type `/agents`. Verify that all 16 agents appear.
 
 ## Usage
 
@@ -200,7 +199,7 @@ Start Claude Code in your Swift project and type `/agents`. You should see all 1
 
 #### Automatic (via hook)
 
-Just write code normally. The hook fires on every prompt and the swift-lead routes to the right specialists.
+Write code normally. The hook runs on every prompt, and `swift-lead` routes the task to the right specialists.
 
 #### Manual (invoke directly)
 
@@ -214,11 +213,11 @@ Just write code normally. The hook fires on every prompt and the swift-lead rout
 
 ### VS Code Copilot
 
-After installing, agents are available in VS Code Copilot's agent mode. Use `@swift-lead`, `@concurrency-specialist`, `@swiftui-specialist`, etc. in Copilot Chat.
+After installation, the agents are available in VS Code Copilot agent mode. Use `@swift-lead`, `@concurrency-specialist`, `@swiftui-specialist`, or other agent names in Copilot Chat.
 
 ## Companion Skills
 
-Agents are slim reviewers. They rely on marketplace skills for deep reference knowledge. The installer offers to install these automatically. You can also install them manually:
+Agents are slim reviewers. They use marketplace skills for deep reference knowledge. The installer offers to install these skills automatically. You can also install them manually:
 
 ```bash
 npx skills add avdlee/swift-concurrency-agent-skill@swift-concurrency -g -y
@@ -227,7 +226,7 @@ npx skills add dimillian/skills@swiftui-ui-patterns -g -y
 npx skills add dimillian/skills@ios-debugger-agent -g -y
 ```
 
-The full companion skills list is maintained at [awesome-ios-ai](https://github.com/Techopolis/awesome-ios-ai).
+The [awesome-ios-ai](https://github.com/Techopolis/awesome-ios-ai) repository maintains the full list of companion skills.
 
 ## Configuration
 
@@ -239,15 +238,15 @@ export SLASH_COMMAND_TOOL_CHAR_BUDGET=50000
 
 ## Contributing
 
-Contributions welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+We welcome contributions. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-Areas where help is especially welcome:
+Help is especially welcome in these areas:
 - Additional Swift Evolution proposals coverage
 - Framework-specific patterns (MapKit, HealthKit, CloudKit)
 - watchOS specialist knowledge
 - Corrections to anything the agents get wrong
 
-Found an agent gap? Use the [Agent Gap](https://github.com/The-Artificer-of-Ciphers-LLC/swift-agents/issues/new?template=agent_gap.yml) issue template.
+If you find an agent gap, use the [Agent Gap](https://github.com/The-Artificer-of-Ciphers-LLC/swift-agents/issues/new?template=agent_gap.yml) issue template.
 
 ## License
 
@@ -255,4 +254,4 @@ MIT
 
 ## About
 
-Built by [Taylor Arndt](https://github.com/taylorarndt), COO at [Techopolis](https://github.com/Techopolis). Developer and accessibility specialist. Part of [awesome-ios-ai](https://github.com/Techopolis/awesome-ios-ai), a community-curated list of AI tools for Swift and iOS development.
+[Taylor Arndt](https://github.com/taylorarndt), COO at [Techopolis](https://github.com/Techopolis), built this project. Taylor is a developer and accessibility specialist. This project is part of [awesome-ios-ai](https://github.com/Techopolis/awesome-ios-ai), a community-curated list of AI tools for Swift and iOS development.

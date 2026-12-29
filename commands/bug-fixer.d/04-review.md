@@ -1,37 +1,34 @@
 # Two reviewers
 
-Nobody approves their own work: the longest run shipped 139 issues without calling either review skill, while some of its review files said otherwise.
+No author approves their own work. (Rationale: an earlier run shipped 139 issues without calling either review skill while some review files claimed otherwise.)
 
-## 1. Start both, at the same time
-Two agents, `subagent_type: "maintainer-reviewer"`, `model: "opus"`, each new to the change (`agents.md` has the brief). Give them the worktree, the commit, the issue and `10-diagnosis.md`. **Do not give them your
-opinion of the fix.**
+## 1. Start both reviewers in parallel
+Start two fresh `maintainer-reviewer` agents with `model: "opus"` (`agents.md` provides the brief). Pass each agent the worktree, the commit, the issue, and `10-diagnosis.md`. **Do not share your opinion of the fix.**
 
-| Reviewer | Skill it calls | Looks for |
+| Reviewer | Skill | Focus |
 |---|---|---|
-| A | `code-review`, fixed point `origin/next` | Standards and Spec: must-haves, wrong logic, broken callers, missed inputs, a new helper beside an existing one, tests that cannot fail, text that is not true |
-| B | `security-review` | Input it now trusts, paths, argv, secrets, prompt text, what a guard newly allows |
+| A | `code-review`, fixed point `origin/next` | Standards and Spec: must-haves, wrong logic, broken callers, missed inputs, duplicate helpers, untestable assertions, false text |
+| B | `security-review` | Newly trusted input, paths, argv, secrets, prompt text, newly permitted guard cases |
 
-They read. They do not run tests, change files or write to GitHub.
+Reviewers only read files. They do not run tests, modify files, or write to GitHub.
 
-Meanwhile run the graph pass yourself on `git diff origin/next...HEAD`: `find_cross_module_issues` and `find_code_review_issues`, and `get_cochange_context` for each changed file: something that always changes with
-it and is not in the diff is a question to answer. Without Memtrace: `codegraph impact` on each changed symbol.
+Meanwhile, run the graph pass yourself on `git diff origin/next...HEAD`: call `find_cross_module_issues`, `find_code_review_issues`, and `get_cochange_context` for each changed file. If a co-changing file is missing from the diff, verify whether it needs an update. Without Memtrace, run `codegraph impact` on each changed symbol.
 
-## 2. Findings
-- **Check each one against the code first.** Reviewers are wrong sometimes. A reviewer's claim is a lead.
-- True, any severity → fix it now, in this PR. Also when it is older than your change. No question.
-- Not true → write down the proof, not the opinion.
-- It means a different behavior than the issue settles → that is a question.
+## 2. Process findings
+- **Verify each finding against the code first.** Reviewers make mistakes; treat each claim as a lead.
+- If a finding is valid at any severity, fix it in this PR even if it predates your change.
+- If a finding is invalid, record the proof rather than an opinion.
+- If a finding requires behavior different from the issue specification, ask the owner.
 
-After fixes, the **same reviewer** looks at the new part only (`SendMessage`, with the new commit and the list of what changed). New logic outside the findings → a new reviewer.
+After fixes, send the **same reviewer** only the new changes via `SendMessage` with the new commit and change list. If you add new logic outside the findings, start a new reviewer.
 
 ## 3. When to stop patching
-Past fixes went through as many as 26 rounds, each closing one more variant of the same hole.
+Rationale: past fixes ran up to 26 rounds, closing one variant at a time.
 
-**When a second round finds the same kind of case again, stop adding cases.** The design is wrong, not the list. Use the `fix-regression-guard` skill and pick another shape: decide by what is allowed instead of
-what is forbidden, use the real parser, move the check to the place that knows the answer, or remove the special case. If the new shape changes behavior the issue settled, ask.
+**If a second round finds the same class of issue, stop adding cases.** The design is flawed rather than the list. Use `fix-regression-guard` and pick a better structure. Use an allowlist, use the real parser, move the check to the owning layer, or remove the special case. If the new structure changes behavior settled by the issue, ask the owner.
 
 ## 4. Write `60-review.json`
-Only what really ran, with who ran it.
+Record only what actually ran and who ran it:
 
 ```json
 { "reviewed_sha": "<40 hex>",
@@ -42,7 +39,6 @@ Only what really ran, with who ran it.
   "graph_pass": { "tool": "memtrace | codegraph", "ran": ["find_cross_module_issues"], "issues": 0 } }
 ```
 
-`disposition` is `fixed <sha>` or `not a defect: <proof>`. `skill_called: false` is allowed when the skill could not run, with the reason beside it. A clean review of an older commit still counts when only docs, the
-changeset or a clean rebase came after it. New code needs a look.
+Set `disposition` to `fixed <sha>` or `not a defect: <proof>`. Use `skill_called: false` only when the skill could not run, and record the reason beside it. A clean review of an older commit still counts if only docs, the changeset, or a clean rebase followed. New code requires a new review.
 
 Next: `05-ship.md`.

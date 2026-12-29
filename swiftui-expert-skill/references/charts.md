@@ -1,6 +1,6 @@
 # SwiftUI Charts Reference
 
-## Table of Contents
+## Contents
 
 - [Overview](#overview)
 - [Availability](#availability)
@@ -18,16 +18,16 @@
 
 ## Overview
 
-Swift Charts is Apple's native charting framework for SwiftUI. Use `Chart` with one or more marks to build bar, line, area, point, rule, rectangle, and sector charts. This reference covers the standard 2D chart APIs, axis customization, built-in selection APIs, annotations, and custom touch handling.
+Swift Charts is the native charting framework from Apple for SwiftUI. Use `Chart` with one or more marks to build bar, line, area, point, rule, rectangle, and sector charts. This reference covers the standard 2D chart APIs, axis customization, built-in selection APIs, annotations, and custom touch handling.
 
 ## Availability
 
 Base `Chart`, custom axes, scales, and most marks require iOS 16 or later.
 
-- `BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RectangleMark`, and `RuleMark` are available on iOS 16+
-- `SectorMark`, built-in selection, and scrollable chart axes require iOS 17+
-- Data-driven plot types such as `BarPlot` and `LinePlot` require iOS 18+
-- `Chart3D` and Z-axis APIs need iOS 26, macOS 26, or visionOS 26, and do not exist on tvOS or watchOS; this reference is primarily about 2D `Chart`, with a dedicated Chart3D section below
+- `BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RectangleMark`, and `RuleMark` support iOS 16+.
+- `SectorMark`, built-in selection, and scrollable chart axes require iOS 17+.
+- Data-driven plot types such as `BarPlot` and `LinePlot` require iOS 18+.
+- `Chart3D` and Z-axis APIs require iOS 26, macOS 26, or visionOS 26, and do not exist on tvOS or watchOS. This reference covers 2D `Chart` primarily, with a dedicated `Chart3D` section below.
 
 ```swift
 if #available(iOS 17, *) {
@@ -37,24 +37,24 @@ if #available(iOS 17, *) {
 }
 ```
 
-With Xcode 27 and a deployment target below the 27 releases, a `Chart` closure with about ten or more `if`/`else if` or `switch` branches can fail to type-check in reasonable time. Move the branches into a function marked `@ChartContentBuilder` that returns `some ChartContent`.
+On Xcode 27 with an earlier deployment target, ten or more conditional branches (`if`, `else if`, or `switch`) in a `Chart` closure can fail to type-check. Move the branches into a function marked `@ChartContentBuilder` that returns `some ChartContent`.
 
 ## Core APIs
 
 ### Import the Framework
 
-Always check that the file imports `Charts` before using `Chart`, `Chart3D`, `BarMark`, `SectorMark`, or `ChartProxy`.
+Always verify that the file imports `Charts` before you use `Chart`, `Chart3D`, `BarMark`, `SectorMark`, or `ChartProxy`.
 
 ```swift
 import SwiftUI
 import Charts
 ```
 
-If chart types are unresolved, the first thing to verify is that `Charts` is imported in that file.
+If chart types fail to resolve, verify first that the file imports `Charts`.
 
 ### Chart Container
 
-`Chart` is the root view. Add one or more marks inside it.
+`Chart` is the root view. Add one or more marks inside `Chart`.
 
 ```swift
 Chart(sales) { item in
@@ -65,9 +65,9 @@ Chart(sales) { item in
 }
 ```
 
-### Data Models Should Be Identifiable
+### Data Models Must Be Identifiable
 
-Prefer `Identifiable` models for chart data so identity stays stable as data changes.
+Prefer `Identifiable` models for chart data so identity stays stable when data changes.
 
 ```swift
 struct SalesPoint: Identifiable {
@@ -77,7 +77,7 @@ struct SalesPoint: Identifiable {
 }
 ```
 
-If your model cannot conform to `Identifiable`, provide an explicit id key path:
+If your model cannot conform to `Identifiable`, provide an explicit `id` key path:
 
 ```swift
 Chart(sales, id: \.month) { item in
@@ -90,7 +90,7 @@ Chart(sales, id: \.month) { item in
 
 ### Plottable Values
 
-Use `.value(_, _)` to describe what each axis value means. Those labels are reused by axes, legends, and accessibility.
+Use `.value(_, _)` to describe what each axis value means. Axes, legends, and accessibility reuse those labels.
 
 ```swift
 LineMark(
@@ -110,7 +110,7 @@ BarMark(
 )
 ```
 
-Stacking via `MarkStackingMethod`: `.standard`, `.normalized`, `.center`, `.unstacked`.
+Configure stacking with `MarkStackingMethod`: `.standard`, `.normalized`, `.center`, or `.unstacked`.
 
 ### LineMark
 
@@ -122,7 +122,7 @@ LineMark(
 .interpolationMethod(.monotone)
 ```
 
-Interpolation methods: `.linear`, `.monotone`, `.cardinal`, `.catmullRom`, `.stepStart`, `.stepCenter`, `.stepEnd`. Cardinal and Catmull-Rom accept optional tension/alpha parameters.
+Interpolation methods include `.linear`, `.monotone`, `.cardinal`, `.catmullRom`, `.stepStart`, `.stepCenter`, and `.stepEnd`. Cardinal and Catmull-Rom accept optional tension or alpha parameters.
 
 ### AreaMark
 
@@ -134,7 +134,7 @@ AreaMark(
 )
 ```
 
-Ranged areas use `yStart`/`yEnd` for bands like min/max or confidence intervals:
+Ranged areas use `yStart` and `yEnd` for bands such as min/max or confidence intervals:
 
 ```swift
 AreaMark(
@@ -173,7 +173,7 @@ RuleMark(y: .value("Goal", 10_000))
 
 ### SectorMark
 
-Use `SectorMark` for pie and donut-style charts. `SectorMark` requires iOS 17 or later.
+Use `SectorMark` for pie and donut charts. `SectorMark` requires iOS 17 or later.
 
 ```swift
 Chart(expenses) { expense in
@@ -186,13 +186,13 @@ Chart(expenses) { expense in
 }
 ```
 
-Use `innerRadius` to turn a pie chart into a donut chart, and `angularInset` to separate slices visually.
+Use `innerRadius` to turn a pie chart into a donut chart. Use `angularInset` to separate slices visually.
 
 ### Plot Types (iOS 18+)
 
 iOS 18 adds data-driven plot wrappers: `AreaPlot`, `BarPlot`, `LinePlot`, `PointPlot`, `RectanglePlot`, `RulePlot`, and `SectorPlot`.
 
-`LinePlot` and `AreaPlot` also accept function closures for plotting mathematical functions without discrete data:
+`LinePlot` and `AreaPlot` also accept function closures to plot mathematical functions without discrete data:
 
 ```swift
 if #available(iOS 18, *) {
@@ -242,13 +242,13 @@ if #available(iOS 26, *) {
 
 Camera and pose configuration:
 
-- **Projection**: `.chart3DCameraProjection(_:)` with `.automatic`, `.orthographic` (precise comparison), or `.perspective` (depth effect). iOS and macOS only; exclude it on visionOS with `#if !os(visionOS)`
-- **Pose presets**: `.chart3DPose(.default)`, `.front`, `.back`, `.left`, `.right`, `.top`, `.bottom`
-- **Custom pose**: `.chart3DPose(Chart3DPose(azimuth: .degrees(45), inclination: .degrees(30)))`
-- **Pose binding**: pass a `Binding<Chart3DPose>` instead, so people can rotate the chart and your code can read or reset the pose
-- **Rendering style**: `.chart3DRenderingStyle(_:)` is visionOS only
+- **Projection**: `.chart3DCameraProjection(_:)` with `.automatic`, `.orthographic`, or `.perspective` (iOS and macOS only; exclude it on visionOS with `#if !os(visionOS)`).
+- **Pose presets**: `.chart3DPose(.default)`, `.front`, `.back`, `.left`, `.right`, `.top`, `.bottom`.
+- **Custom pose**: `.chart3DPose(Chart3DPose(azimuth: .degrees(45), inclination: .degrees(30)))`.
+- **Pose binding**: pass a `Binding<Chart3DPose>` so users can rotate the chart and your code can read or reset the pose.
+- **Rendering style**: `.chart3DRenderingStyle(_:)` for visionOS only.
 
-**Always** gate `Chart3D` with `#available(iOS 26, *)` when the deployment target is lower — it is not available on earlier OS versions.
+If the deployment target is lower than iOS 26, always gate `Chart3D` with `#available(iOS 26, *)`. Earlier OS versions do not support `Chart3D`.
 
 ## Axis Tweaks
 
@@ -310,7 +310,7 @@ AxisTick()
 AxisValueLabel()
 ```
 
-`AxisValueLabel` can be tuned for dense axes:
+Tune `AxisValueLabel` for dense axes:
 
 ```swift
 AxisValueLabel(
@@ -401,12 +401,12 @@ Chart(weeks) { week in
 
 ### Choosing Single vs Range
 
-- Use `value:` bindings when only one point or axis value should be selected.
-- Use `range:` bindings when users should brush a span (for zoom windows, comparisons, or grouped summaries).
+- Use `value:` bindings when users select only one point or axis value.
+- Use `range:` bindings when users brush a span for zoom windows, comparisons, or grouped summaries.
 
 ### Angle Selection
 
-Use `chartAngleSelection(value:)` with `SectorMark` charts. No built-in range overload for angle selection.
+Use `chartAngleSelection(value:)` with `SectorMark` charts. Angle selection has no built-in range overload.
 
 ```swift
 @State private var selectedAmount: Double?
@@ -418,11 +418,11 @@ Chart(expenses) { expense in
 .chartAngleSelection(value: $selectedAmount)
 ```
 
-**Important**: Selection bindings return the plottable axis value, not the full data element. Map back to your model if you need the selected record.
+Important: selection bindings return the plottable axis value, not the full data element. If you need the selected record, map the value back to your model.
 
 ## Annotations
 
-Use `annotation(position:)` on a mark when you need labels, callouts, or highlighted values attached to the plotted content.
+Use `annotation(position:)` on a mark when you need labels, callouts, or highlighted values on the plotted content.
 
 ```swift
 BarMark(
@@ -434,11 +434,11 @@ BarMark(
 }
 ```
 
-This is useful for selected values, thresholds, summaries, and direct labeling. Common positions include `.overlay`, `.top`, `.bottom`, `.leading`, and `.trailing`.
+Use annotations for selected values, thresholds, summaries, and direct labeling. Common positions include `.overlay`, `.top`, `.bottom`, `.leading`, and `.trailing`.
 
 ## ChartProxy and Custom Touch Handling
 
-Use `chartOverlay`/`chartBackground` (iOS 16+) or `chartGesture` (iOS 17+) with `ChartProxy` when built-in selection modifiers are not enough.
+If built-in selection modifiers do not meet your needs, use `chartOverlay`, `chartBackground` (iOS 16+), or `chartGesture` (iOS 17+) with `ChartProxy`.
 
 ```swift
 .chartOverlay { proxy in
@@ -461,18 +461,18 @@ Use `chartOverlay`/`chartBackground` (iOS 16+) or `chartGesture` (iOS 17+) with 
 
 Use `proxy.plotFrame` (iOS 17+) or `proxy.plotAreaFrame` (iOS 16) to get the plot area anchor.
 
-`ChartProxy` gives you lower-level access to:
+`ChartProxy` provides lower-level access to:
 
-- `value(atX:as:)`, `value(atY:as:)`, and `value(at:as:)` for converting gesture coordinates into chart values
-- `position(forX:)`, `position(forY:)`, and `position(for:)` for placing custom overlays or indicators
-- `selectXValue(at:)`, `selectYValue(at:)`, `selectAngleValue(at:)`, `selectXRange(from:to:)`, and `selectYRange(from:to:)` for driving built-in selection from custom gestures
-- `plotFrame` and `plotSize` (iOS 17+), or `plotAreaFrame` and `plotAreaSize` (iOS 16, deprecated in 17), for converting between gesture coordinates and the plot area
+- `value(atX:as:)`, `value(atY:as:)`, and `value(at:as:)` to convert gesture coordinates into chart values
+- `position(forX:)`, `position(forY:)`, and `position(for:)` to place custom overlays or indicators
+- `selectXValue(at:)`, `selectYValue(at:)`, `selectAngleValue(at:)`, `selectXRange(from:to:)`, and `selectYRange(from:to:)` to drive built-in selection from custom gestures
+- `plotFrame` and `plotSize` (iOS 17+), or `plotAreaFrame` and `plotAreaSize` (iOS 16, deprecated in 17), to convert between gesture coordinates and the plot area
 
-`select*` ChartProxy selection methods and `chartGesture` are available on iOS 17+.
+`select*` `ChartProxy` selection methods and `chartGesture` require iOS 17+.
 
 ## Modifier Scope
 
-Apply chart-wide modifiers to the `Chart` container and mark-specific modifiers to the individual mark.
+Apply chart-wide modifiers to the `Chart` container. Apply mark-specific modifiers to the individual mark.
 
 ```swift
 Chart(data) { item in
@@ -503,7 +503,7 @@ Chart(sales) { item in
 }
 ```
 
-**Avoid** applying `.foregroundStyle(.red)` per mark for categorical data — this suppresses the automatic legend, and nothing then says which series is which.
+Do not apply `.foregroundStyle(.red)` per mark for categorical data. Manual per-mark colors suppress the automatic legend and hide which series each color represents.
 
 ### Custom Color Scales
 
@@ -568,7 +568,7 @@ RuleMark(y: .value("Target", 10_000))
 
 ## Animating Chart Data
 
-Chart marks animate automatically when data identity is stable and changes are wrapped in an animation.
+Chart marks animate automatically when data identity stays stable and an animation wraps the changes.
 
 ```swift
 withAnimation(.easeInOut) {
@@ -576,7 +576,7 @@ withAnimation(.easeInOut) {
 }
 ```
 
-**Always** use `Identifiable` models (or explicit `id:`) so Swift Charts can match old and new data points and animate transitions between them.
+Always use `Identifiable` models (or explicit `id:`) so Swift Charts can match old and new data points and animate transitions.
 
 ## Best Practices
 
@@ -591,15 +591,15 @@ withAnimation(.easeInOut) {
 - Use `chartXSelection(range:)` or `chartYSelection(range:)` for brushed selection
 - Gate iOS 17+ APIs such as `SectorMark` and selection with `#available`
 
-### Don't
+### Do Not
 
-- Put chart-wide modifiers such as `chartXAxis` or `chartXSelection` on individual marks
-- Apply manual `.foregroundStyle(.color)` per mark for categorical data — use `foregroundStyle(by:)` instead
-- Rely on unstable identities when chart data can be inserted, removed, or reordered
-- Use string values for naturally numeric or date-based axes unless you want categorical behavior
-- Stack unrelated series by default just because `BarMark` and `AreaMark` allow it
-- Force every tick label to display when collision handling or stride values would be clearer
-- Assume selection returns a model object; it only returns the plottable axis value
-- Forget that range selection is available only for X and Y axes, not angle selection
+- Do not put chart-wide modifiers such as `chartXAxis` or `chartXSelection` on individual marks
+- Do not apply manual `.foregroundStyle(.color)` per mark for categorical data; use `foregroundStyle(by:)` instead
+- Do not rely on unstable identities when your code can insert, remove, or reorder chart data
+- Do not use string values for naturally numeric or date-based axes unless you want categorical behavior
+- Do not stack unrelated series by default just because `BarMark` and `AreaMark` allow stacking
+- Do not force every tick label to display when collision handling or stride values would be clearer
+- Do not assume selection returns a model object; selection returns only the plottable axis value
+- Do not forget that range selection supports only X and Y axes, not angle selection
 
 For chart accessibility (VoiceOver, Audio Graph, `AXChartDescriptorRepresentable`), fallback strategies, WWDC sessions, and a full summary checklist, see `charts-accessibility.md`.

@@ -1,6 +1,6 @@
 # SwiftUI State Management Reference
 
-## Table of Contents
+## Contents
 
 - [Property Wrapper Selection Guide](#property-wrapper-selection-guide)
 - [@State](#state)
@@ -11,7 +11,7 @@
 - [@Binding](#binding)
 - [@FocusState](#focusstate)
 - [@StateObject vs @ObservedObject (Legacy - Pre-iOS 17)](#stateobject-vs-observedobject-legacy---pre-ios-17)
-- [Don't Store Parent-Owned Inputs as @State](#dont-store-parent-owned-inputs-as-state)
+- [Do Not Store Parent-Owned Inputs as @State](#do-not-store-parent-owned-inputs-as-state)
 - [@Bindable (iOS 17+)](#bindable-ios-17)
 - [Passed Value Inputs](#passed-value-inputs)
 - [Isolate Side-Effect-Only Dependencies](#isolate-side-effect-only-dependencies)
@@ -26,7 +26,7 @@
 | Wrapper | Use When | Notes |
 |---------|----------|-------|
 | `@State` | Internal view state that triggers updates | Must be `private` |
-| `@Binding` | Child view needs to modify parent's state | Don't use for read-only |
+| `@Binding` | Child view needs to modify parent state | Do not use for read-only |
 | `@Bindable` | iOS 17+: View receives `@Observable` object and needs bindings | For injected observables |
 | `let` | Read-only value passed from parent | Simplest option |
 
@@ -38,7 +38,7 @@
 
 ## @State
 
-Always mark `@State` properties as `private`. Use for internal view state that triggers UI updates.
+Always mark `@State` properties as `private`. Use `@State` for internal view state that triggers UI updates.
 
 ```swift
 // Correct
@@ -46,13 +46,13 @@ Always mark `@State` properties as `private`. Use for internal view state that t
 @State private var selectedTab = 0
 ```
 
-**Why Private?** Marking state as `private` makes it clear what's created by the view versus what's passed in. It also prevents accidentally passing initial values that will be ignored (see [Don't Store Parent-Owned Inputs as @State](#dont-store-parent-owned-inputs-as-state)).
+**Why Private?** Marking state as `private` clarifies what the view creates versus what the parent passes in. It also prevents you from accidentally passing initial values that SwiftUI ignores (see [Do Not Store Parent-Owned Inputs as @State](#do-not-store-parent-owned-inputs-as-state)).
 
-Cost: with Xcode 26 or earlier, `@State private var store = Store()` builds a new `Store` on every view initialization and discards it. Built with Xcode 27 or later, the `@State` macro evaluates the initial value once, and this back-deploys to iOS 17 and the aligned releases. If the project also builds with an older Xcode, keep initial values cheap or create the object in `.task`. When reviewing existing non-private `@State`, recommend `private` but leave the change to the user unless asked, because it can break callers.
+Cost: with Xcode 26 or earlier, `@State private var store = Store()` builds a new `Store` on every view initialization and discards it. In Xcode 27 or later, the `@State` macro evaluates the initial value once. This behavior back-deploys to iOS 17 and aligned releases. If the project also builds with an older Xcode, keep initial values cheap or create the object in `.task`. When reviewing existing non-private `@State`, recommend `private`. Unless the user asks, do not change it, because changing it can break callers.
 
 ### iOS 17+ with @Observable (Preferred)
 
-**Always prefer `@Observable` over `ObservableObject`.** With iOS 17's `@Observable` macro, use `@State` instead of `@StateObject`:
+**Always prefer `@Observable` over `ObservableObject`.** With the `@Observable` macro in iOS 17+, use `@State` instead of `@StateObject`:
 
 ```swift
 @Observable
@@ -74,13 +74,13 @@ struct MyView: View {
 }
 ```
 
-**Critical**: When a view *owns* an `@Observable` object, always use `@State` -- not `let`. Without `@State`, SwiftUI may recreate the instance when a parent view redraws, losing accumulated state. `@State` tells SwiftUI to preserve the instance across view redraws. Using `@State` also provides bindings directly (no need for `@Bindable`).
+**Critical**: When a view *owns* an `@Observable` object, always use `@State`, not `let`. Without `@State`, SwiftUI can recreate the instance when a parent view redraws and lose accumulated state. `@State` tells SwiftUI to preserve the instance across view redraws. Using `@State` also provides bindings directly without `@Bindable`.
 
-**Note**: You may want to mark `@Observable` classes with `@MainActor` to ensure thread safety with SwiftUI, unless your project or package uses Default Actor Isolation set to `MainActor`—in which case, the explicit attribute is redundant and can be omitted.
+**Note**: Mark `@Observable` classes with `@MainActor` to ensure thread safety with SwiftUI. If your project sets Default Actor Isolation to `MainActor`, you can omit the explicit attribute.
 
 ## SDK 27 `@State` Macro
 
-Xcode 27 and later use a macro for `@State` instead of the property wrapper. Apple's technote TN3211 lists the source incompatibilities. When an initializer intentionally seeds view-owned state, drop the declaration's initial value and assign it in `init`, after all other stored properties:
+Xcode 27 and later use a macro for `@State` instead of the property wrapper. Apple technote TN3211 lists the source incompatibilities. When an initializer intentionally seeds view-owned state, remove the initial value from the declaration. Assign the value in `init` after all other stored properties:
 
 ```swift
 struct CounterView: View {
@@ -94,26 +94,26 @@ struct CounterView: View {
 }
 ```
 
-The error “variable 'self.count' used before being initialized” (or “'self' used in property access '_count' before 'super.init' call”) means that `init` assigned state before the other stored properties. Initialize every non-`@State` property first, then assign the state.
+The error `variable 'self.count' used before being initialized` (or `'self' used in property access '_count' before 'super.init' call`) means that `init` assigned state before other stored properties. Initialize every non-`@State` property first, then assign the state.
 
-If the declaration also has an initial value, reordering does not help. The declaration's value wins and SwiftUI discards the value assigned in `init`; some of these cases no longer compile. Remove the initial value from the declaration. In both cases, later parent arguments do not replace child-owned state.
+If the declaration also has an initial value, reordering does not help. The declaration's value wins, and SwiftUI discards the value assigned in `init`. Some of these cases no longer compile. Remove the initial value from the declaration. In both cases, later parent arguments do not replace child-owned state.
 
 Other source-compatibility failures:
 
-- “Invalid redeclaration of synthesized property”: another property wrapper composed with `@State` is colliding with macro-generated storage. Remove the redundant wrapper or restructure the composition.
+- "Invalid redeclaration of synthesized property": another property wrapper composed with `@State` collides with macro-generated storage. Remove the redundant wrapper or restructure the composition.
 - Missing private memberwise initializer: a view that declares `@State` no longer gets the synthesized private memberwise initializer, so `self.init(...)` in an extension fails. Assign the members directly, or define the initializer explicitly.
-- Generic inference failure (rare): write the state's full type, including its generic arguments.
+- Generic inference failure (rare): write the full type of the state, including its generic arguments.
 
-Keep `@State` private. Use an initializer seed only for intentional one-time ownership; use a plain value or `@Binding` when later parent updates must propagate.
+Keep `@State` private. Use an initializer seed only for intentional one-time ownership. Use a plain value or `@Binding` when later parent updates must propagate.
 
 ## Property Wrappers Inside @Observable Classes
 
-**Critical**: `@AppStorage`, `@SceneStorage`, and `@Query` rely on SwiftUI to install and subscribe to their storage, which only happens when they are stored in a SwiftUI type such as a `View`. **Never put them inside an `@Observable` class** and expect views to update:
+**Critical**: `@AppStorage`, `@SceneStorage`, and `@Query` rely on SwiftUI to install and subscribe to their storage. This only happens when a SwiftUI type such as a `View` stores them. **Never put them inside an `@Observable` class** and expect views to update:
 
-- `@AppStorage` and `@SceneStorage` are `DynamicProperty` wrappers. Inside a class they are plain getters/setters over `UserDefaults` or scene storage. Views that read `model.someAppStorageProperty` will **not** re-render when the value changes, neither after `model.someAppStorageProperty = …` nor after an outside `UserDefaults` write.
-- `@Query` is a SwiftData macro that needs a view's model context. `@ObservationIgnored @Query` inside an `@Observable` class does not compile: `expansion of macro 'ObservationIgnored()' produced an unexpected getter`.
+- `@AppStorage` and `@SceneStorage` are `DynamicProperty` wrappers. Inside a class, they are plain getters and setters over `UserDefaults` or scene storage. Views that read `model.someAppStorageProperty` do **not** re-render when the value changes, neither after `model.someAppStorageProperty = …` nor after an outside `UserDefaults` write.
+- `@Query` is a SwiftData macro that needs a view's model context. `@ObservationIgnored @Query` inside an `@Observable` class does not compile and produces: `expansion of macro 'ObservationIgnored()' produced an unexpected getter`.
 
-`@ObservationIgnored` is still required to make `@AppStorage` and `@SceneStorage` compile inside an `@Observable` class (without it, the `@Observable` macro and the property wrapper both synthesize the same backing storage). It only fixes the compile error. It does not make views update.
+You still need `@ObservationIgnored` to make `@AppStorage` and `@SceneStorage` compile inside an `@Observable` class. Without it, the `@Observable` macro and the property wrapper both synthesize the same backing storage. It only fixes the compile error and does not make views update.
 
 **Correct pattern**: Keep these wrappers in the `View` that reads them.
 
@@ -174,11 +174,11 @@ final class SettingsModel {
 }
 ```
 
-Views update when the model writes the value. They do **not** update when something else writes the same key to `UserDefaults`.
+Views update when the model writes the value. They do **not** update when another caller writes the same key to `UserDefaults`.
 
 ## Make @Observable Property Types Equatable
 
-The `@Observable` macro generates a setter that **skips invalidation when the new value equals the current one** — but only when it can compare them, which means only when the property's type is `Equatable`. Without that conformance, every assignment notifies observing views, even when the value is identical. This is an easy win for properties written frequently with the same value (polling, streaming updates, timers).
+The `@Observable` macro generates a setter that skips invalidation when the new value equals the current value. This works only when the property type conforms to `Equatable`. Without that conformance, every assignment notifies observing views, even when the value is identical. This is an easy optimization for properties written frequently with the same value, such as polling, streaming updates, or timers.
 
 ```swift
 // AVOID: not Equatable — every assignment invalidates, even no-op writes
@@ -188,20 +188,20 @@ struct DeliveryStatus { var stage: Int; var eta: Date }
 struct DeliveryStatus: Equatable { var stage: Int; var eta: Date }
 ```
 
-An enum without associated values is `Equatable` automatically. Structs, and enums with associated values, need the conformance written out. Class references that are not `Equatable` compare by identity. The check covers assignment only: a change made in place, such as `model.items.append(x)`, always notifies.
+An enum without associated values conforms to `Equatable` automatically. Structs and enums with associated values need explicit conformance. Class references that are not `Equatable` compare by identity. The check covers assignment only, so an in-place change such as `model.items.append(x)` always notifies.
 
-This applies to collection properties too: an `Array`/`Set`/`Dictionary` is only `Equatable` when its element type is, so a non-`Equatable` element defeats the short-circuit for the whole collection. (The macro writes the check into your own code, so it applies on every OS that supports `@Observable` when built with a current Xcode.)
+This applies to collection properties too. An `Array`, `Set`, or `Dictionary` is `Equatable` only when its element type is `Equatable`, so a non-`Equatable` element defeats the short-circuit for the whole collection. The macro writes the check into your code, so it applies on every OS that supports `@Observable` when built with a current Xcode.
 
-This is distinct from `Equatable` *views* (see `references/performance-patterns.md`): that conformance lets SwiftUI skip a view's body; this one lets the model skip notifying observers in the first place.
+This is distinct from `Equatable` *views* (see `references/performance-patterns.md`). View conformance lets SwiftUI skip a view body; property conformance lets the model skip notifying observers.
 
 ## @Observable Dependency Granularity
 
-Observation tracks reads at the **property** level, not the field level — so reading any part of a compound property establishes a dependency on the whole thing. Common traps and their fixes:
+Observation tracks reads at the **property** level, not the field level. Reading any part of a compound property establishes a dependency on the whole property. Common traps and their fixes:
 
-- **A computed property establishes dependencies transitively.** `var currentUser: User? { users.first { $0.id == currentID } }` reads `users` in its body, so any view reading `currentUser` depends on the entire `users` array. Renaming the access doesn't change what observation tracks.
-- **A struct-typed stored property drags the whole struct.** A view reading `session.user.name` depends on `session.user`; editing any other field of `user` invalidates it.
-- **An array/collection read drags the whole collection.** Reading one element establishes a dependency on the entire stored collection.
-- **A row that receives the parent model plus an index subscribes too broadly.** The list that owns the `ForEach` legitimately depends on the collection. A row that looks up `state.users[index]` also depends on the entire collection, so editing one element invalidates every row. Pass the element (or the fields the row reads) directly.
+- **A computed property establishes dependencies transitively.** `var currentUser: User? { users.first { $0.id == currentID } }` reads `users` in its body, so any view reading `currentUser` depends on the entire `users` array. Renaming the access does not change what Observation tracks.
+- **A struct-typed stored property drags the whole struct.** A view reading `session.user.name` depends on `session.user`. Editing any other field of `user` invalidates the view.
+- **An array or collection read drags the whole collection.** Reading one element establishes a dependency on the entire stored collection.
+- **A row that receives the parent model plus an index subscribes too broadly.** The list that owns the `ForEach` legitimately depends on the collection. A row that looks up `state.users[index]` also depends on the entire collection, so editing one element invalidates every row. Pass the element or the fields the row reads directly.
 
 ```swift
 // PREFER: cache derived values as stored properties, kept in sync in didSet
@@ -215,11 +215,11 @@ final class AppState {
 }
 ```
 
-For struct-typed properties, expose the fields the views actually read as individual properties on the model (each is then tracked separately). If the struct must remain round-trippable (re-encoded to a payload), keep both: a stored `var user: User` for the original shape and the flattened properties for view consumption, kept in sync in `didSet` on `user`. When many rows each observe several fields of their element, model each element as its own `@Observable` and have the parent **persist** the instances — see the per-item view model pattern in `references/performance-patterns.md`. Reading several already-narrow properties from one model is fine and does not need splitting.
+For struct-typed properties, expose the fields that views actually read as individual properties on the model so Observation tracks each separately. If the struct must remain round-trippable, keep both a stored `var user: User` and the flattened properties. Keep them synchronized in `didSet` on `user`. When many rows observe several fields of an element, model each element as an `@Observable` and persist the instances in the parent. See `references/performance-patterns.md` for the per-item view model pattern. Reading several already-narrow properties from one model is fine and does not need splitting.
 
 ## @Binding
 
-Use only when child view needs to **modify** parent's state. If child only reads the value, use `let` instead.
+Use `@Binding` only when a child view needs to **modify** parent state. If the child only reads the value, use `let` instead.
 
 ```swift
 // Parent
@@ -243,13 +243,13 @@ struct ChildView: View {
 }
 ```
 
-### When NOT to use @Binding
+### When NOT to Use @Binding
 
-- **Don't use `@Binding` for read-only values.** If the child only displays the value and never modifies it, use `let` instead. `@Binding` adds unnecessary overhead and implies a write contract that doesn't exist.
+- **Do not use `@Binding` for read-only values.** If the child only displays the value and never modifies it, use `let` instead. `@Binding` adds unnecessary overhead and implies a write contract that does not exist.
 
 ### Declare a Binding with @Binding, Not a Plain Property
 
-A binding you react to must be `@Binding var x: T`. SwiftUI subscribes only to `DynamicProperty` properties (`@State`, `@Binding`, `@Environment`, …); a binding held in an undecorated property (`let x: Binding<T>`) is just a value it never looks inside, so external changes to the bound value don't re-evaluate the view.
+A binding that a view reacts to must be `@Binding var x: T`. SwiftUI subscribes only to `DynamicProperty` properties (`@State`, `@Binding`, `@Environment`). SwiftUI never inspects a binding held in an undecorated property (`let x: Binding<T>`). As a result, external changes to the bound value do not re-evaluate the view.
 
 ```swift
 struct SelectionBadge: View {
@@ -260,11 +260,11 @@ struct SelectionBadge: View {
 }
 ```
 
-Test this in a Release build too; an extra parent update can hide it in one build and not in another. It bites hardest in `UIViewRepresentable`/`NSViewRepresentable`, where the missing re-evaluation means `updateUIView(_:context:)` never runs (e.g. a presented controller that won't dismiss when its bound item is reset).
+Test this in a Release build as well. An extra parent update can hide the bug in one build and not another. It causes the most trouble in `UIViewRepresentable` or `NSViewRepresentable`, where missing re-evaluation prevents `updateUIView(_:context:)` from running. For example, a presented controller fails to dismiss when its bound item resets.
 
 ### Prefer KeyPath Bindings Over Closure Bindings
 
-When you need a binding into a model, prefer a KeyPath/subscript-based binding over a hand-written `Binding(get:set:)` closure. A closure binding allocates a new closure each time `body` runs and can't be compared, which can trigger unnecessary invalidations.
+When you need a binding into a model, prefer a KeyPath or subscript binding over a hand-written `Binding(get:set:)` closure. A closure binding allocates a new closure each time `body` runs and cannot be compared, which can trigger unnecessary invalidations.
 
 ```swift
 // BAD - closure binding: heap allocation each body pass, defeats comparison
@@ -279,9 +279,9 @@ PlayerScoreRow(player: player, score: binding)
 PlayerScoreRow(player: player, score: $model[scoreFor: player])
 ```
 
-If no suitable subscript exists, add one (a labeled subscript reads as a clean projection into the model). Reserve closure bindings for cases where no key path or subscript can express the transform.
+If no suitable subscript exists, add one. A labeled subscript reads as a clean projection into the model. Reserve closure bindings for cases where no key path or subscript can express the transform.
 
-For an argumentless projection, use a computed property. A marker-enum subscript (`$model[playback: .isPlaying]`) is ceremony around a property that takes no arguments:
+For an argumentless projection, use a computed property. A marker-enum subscript (`$model[playback: .isPlaying]`) adds unnecessary ceremony around a property that takes no arguments:
 
 ```swift
 // AVOID: marker enum dresses up an argumentless projection
@@ -309,7 +309,7 @@ Always mark `@FocusState` as `private`.
 
 **Note**: Always prefer `@Observable` with `@State` for iOS 17+.
 
-The key distinction is **ownership**: `@StateObject` when the view **creates and owns** the object; `@ObservedObject` when the view **receives** it from outside.
+The key distinction is **ownership**: use `@StateObject` when the view **creates and owns** the object, and use `@ObservedObject` when the view **receives** it from outside.
 
 ```swift
 // View creates it → @StateObject
@@ -319,11 +319,11 @@ The key distinction is **ownership**: `@StateObject` when the view **creates and
 @ObservedObject var viewModel: MyViewModel
 ```
 
-**Never** create an `ObservableObject` inline with `@ObservedObject` -- it recreates the instance on every view update.
+**Never** create an `ObservableObject` inline with `@ObservedObject`, because that recreates the instance on every view update.
 
-### @StateObject instantiation in View's initializer
+### @StateObject Instantiation in a View Initializer
 
-Prefer storing the `@StateObject` in the parent view and passing it down. If you must create one in a custom initializer, pass the expression directly to `StateObject(wrappedValue:)` so the `@autoclosure` prevents redundant allocations:
+Prefer storing the `@StateObject` in the parent view and passing it down. If you must create one in a custom initializer, pass the expression directly to `StateObject(wrappedValue:)` so `@autoclosure` prevents redundant allocations:
 
 ```swift
 // Inside a View's init(movie:):
@@ -337,9 +337,9 @@ _viewModel = StateObject(wrappedValue: MovieDetailsViewModel(movie: movie))
 
 **Modern Alternative**: Use `@Observable` with `@State` instead.
 
-## Don't Store Parent-Owned Inputs as @State
+## Do Not Store Parent-Owned Inputs as @State
 
-Do not declare a changing parent-owned input as `@State` or `@StateObject`. State accepts an initial value and then remains owned by the child, so subsequent parent updates are ignored.
+Do not declare a changing parent-owned input as `@State` or `@StateObject`. State accepts an initial value and then remains owned by the child, so SwiftUI ignores subsequent parent updates.
 
 ```swift
 // WRONG - child ignores parent updates
@@ -355,11 +355,11 @@ struct ChildView: View {
 }
 ```
 
-Mark `@State` and `@StateObject` as `private` so they do not appear in a generated initializer. A custom initializer may intentionally seed private, view-owned state once; make that ownership explicit and do not expect later argument changes to replace the state. See [SDK 27 `@State` Macro](#sdk-27-state-macro) for initialization diagnostics.
+Mark `@State` and `@StateObject` as `private` so they do not appear in a generated initializer. A custom initializer can intentionally seed private, view-owned state once. Make that ownership explicit, and do not expect later argument changes to replace the state. See [SDK 27 `@State` Macro](#sdk-27-state-macro) for initialization diagnostics.
 
 ## @Bindable (iOS 17+)
 
-Use when receiving an `@Observable` object from outside and needing bindings:
+Use `@Bindable` when a view receives an `@Observable` object from outside and needs bindings:
 
 ```swift
 @Observable
@@ -390,7 +390,7 @@ struct EditUserView: View {
 
 ## Passed Value Inputs
 
-Use `let` for read-only values passed from a parent. A view can still observe replacement values with `.onChange`; the property does not need to be `var`.
+Use `let` for read-only values passed from a parent. A view can still observe replacement values with `.onChange`, so the property does not need to be `var`.
 
 ```swift
 struct ProfileHeader: View {
@@ -406,7 +406,7 @@ struct ProfileHeader: View {
 }
 ```
 
-### Pass only the fields a view reads
+### Pass Only the Fields a View Reads
 
 SwiftUI compares value-type inputs field by field. A child that accepts an entire struct can re-evaluate when any field changes, even if its body displays only one field. Passing a large value can also make comparison walk nested fields and collections.
 
@@ -430,15 +430,15 @@ struct AvatarBadge: View {
 }
 ```
 
-Forwarding a field to a subview counts as reading it, so don't flag a parent that takes `avatarURL` only to pass it to `AvatarBadge`.
+Forwarding a field to a subview counts as reading it, so do not flag a parent that takes `avatarURL` only to pass it to `AvatarBadge`.
 
-This rule primarily applies to value types. Class references compare by identity; an `@Observable` class additionally tracks the individual properties read during `body`. Compound properties still have broad granularity: reading one element of an observed array or one field of an observed struct establishes a dependency on that whole stored property.
+This rule primarily applies to value types. Class references compare by identity, and an `@Observable` class additionally tracks the individual properties read during `body`. Compound properties still have broad granularity. Reading one element of an observed array or one field of an observed struct depends on the whole stored property.
 
 ## Isolate Side-Effect-Only Dependencies
 
 An `.onChange(of:)` expression reads its value in the enclosing view's body scope. If a dependency exists only to trigger a side effect, every change still re-evaluates that view's body.
 
-For a non-trivial parent, consider moving the dependency and `.onChange` into a focused `ViewModifier`. This gives the side effect its own invalidation boundary:
+For a non-trivial parent, move the dependency and `.onChange` into a focused `ViewModifier`. This gives the side effect its own invalidation boundary:
 
 ```swift
 private struct CounterSyncModifier: ViewModifier {
@@ -453,7 +453,7 @@ private struct CounterSyncModifier: ViewModifier {
 }
 ```
 
-Do not add this indirection when the dependency also affects rendering or the parent body is already trivial; it would not reduce meaningful work.
+If the dependency also affects rendering or the parent body is trivial, do not add this indirection. It does not reduce meaningful work.
 
 ## Environment
 
@@ -484,7 +484,7 @@ Is this value owned by this view?
 
 ## State Privacy Rules
 
-**All view-owned state should be `private`:**
+**Mark all view-owned state as `private`:**
 
 ```swift
 // Correct - clear what's created vs passed
@@ -510,24 +510,24 @@ struct MyView: View {
 
 ## Avoid Nested ObservableObject
 
-**Note**: This limitation only applies to `ObservableObject`. `@Observable` fully supports nested observed objects.
+**Note**: This limitation applies only to `ObservableObject`. `@Observable` fully supports nested observed objects.
 
-SwiftUI can't track changes through nested `ObservableObject` properties. Workaround: pass the nested object directly to child views as `@ObservedObject`. With `@Observable`, nesting works automatically.
+SwiftUI cannot track changes through nested `ObservableObject` properties. As a workaround, pass the nested object directly to child views as `@ObservedObject`. With `@Observable`, nesting works automatically.
 
 ## Key Principles
 
-1. **Always prefer `@Observable` over `ObservableObject`** for new code
-2. **Mark `@Observable` classes with `@MainActor` for thread safety (unless using default actor isolation)**
-3. Use `@State` with `@Observable` classes (not `@StateObject`)
-4. Use `@Bindable` for injected `@Observable` objects that need bindings
-5. **Always mark `@State` and `@StateObject` as `private`**
-6. Do not store changing parent-owned inputs as `@State` or `@StateObject`; use private state only for intentional child ownership
-7. With `@Observable`, nested objects work fine; with `ObservableObject`, pass nested objects directly to child views
-8. **Never put `@AppStorage`, `@SceneStorage`, or `@Query` inside `@Observable` classes** — keep them in the `View`. `@Query` does not compile there. `@AppStorage` and `@SceneStorage` need `@ObservationIgnored` to compile, but then silently fail to update views that read them through the model
-9. **Prefer `Equatable` types for frequently-written `@Observable` properties** so the generated setter skips redundant invalidations
-10. Pass value-type views only the fields they read
-11. Isolate side-effect-only dependencies when they would invalidate an expensive parent
-12. Follow `references/environment-patterns.md` for custom environment and focused values
-13. **Prefer KeyPath/subscript bindings over closure bindings**; use a computed property, not a marker-enum subscript, for argumentless projections
-14. **Declare a binding you react to as `@Binding`, not a plain `Binding`-typed property** — a plain property isn't tracked, so external changes won't re-evaluate the view
-15. Do not pass a parent `@Observable` plus an index into a row; pass the element or the fields the row reads
+1. **Always prefer `@Observable` over `ObservableObject`** for new code.
+2. **Mark `@Observable` classes with `@MainActor` for thread safety** (unless using default actor isolation).
+3. Use `@State` with `@Observable` classes (not `@StateObject`).
+4. Use `@Bindable` for injected `@Observable` objects that need bindings.
+5. **Always mark `@State` and `@StateObject` as `private`.**
+6. Do not store changing parent-owned inputs as `@State` or `@StateObject`; use private state only for intentional child ownership.
+7. With `@Observable`, nested objects work automatically; with `ObservableObject`, pass nested objects directly to child views.
+8. **Never put `@AppStorage`, `@SceneStorage`, or `@Query` inside `@Observable` classes** — keep them in the `View`. `@Query` does not compile there. `@AppStorage` and `@SceneStorage` need `@ObservationIgnored` to compile, and then silently fail to update views that read them through the model.
+9. **Prefer `Equatable` types for frequently written `@Observable` properties** so the generated setter skips redundant invalidations.
+10. Pass value-type views only the fields they read.
+11. Isolate side-effect-only dependencies when they would invalidate an expensive parent.
+12. Follow `references/environment-patterns.md` for custom environment and focused values.
+13. **Prefer KeyPath or subscript bindings over closure bindings**; use a computed property, not a marker-enum subscript, for argumentless projections.
+14. **Declare a binding you react to as `@Binding`, not a plain `Binding` property**. SwiftUI ignores plain properties.
+15. Do not pass a parent `@Observable` plus an index into a row. Pass the element or only the fields the row reads.

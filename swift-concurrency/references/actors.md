@@ -1,8 +1,27 @@
 # Actors
 
-Use this when:
+## Contents
 
-- You need to protect class-based mutable state from concurrent access.
+- [What is an Actor?](#what-is-an-actor)
+- [Actor Isolation](#actor-isolation)
+- [Actors vs Classes](#actors-vs-classes)
+- [Global Actors](#global-actors)
+- [@MainActor Best Practices](#mainactor-best-practices)
+- [Isolated vs Nonisolated](#isolated-vs-nonisolated)
+- [Isolated Deinit (Swift 6.2+)](#isolated-deinit-swift-62)
+- [Global Actor Isolated Conformance (Swift 6.2+)](#global-actor-isolated-conformance-swift-62)
+- [Actor Reentrancy](#actor-reentrancy)
+- [#isolation Macro](#isolation-macro)
+- [Custom Actor Executors](#custom-actor-executors)
+- [Mutex: Alternative to Actors](#mutex-alternative-to-actors)
+- [Common Patterns](#common-patterns)
+- [Best Practices](#best-practices)
+- [Decision Tree](#decision-tree)
+- [Further Learning](#further-learning)
+
+Use this reference when:
+
+- You must protect class-based mutable state from concurrent access.
 - You are choosing between `actor`, `@MainActor`, `nonisolated`, or `Mutex`.
 - You are resolving protocol conformance issues on actor-isolated types.
 
@@ -11,20 +30,9 @@ Skip this file if:
 - You mainly need to make a value safe to transfer across boundaries. Use `sendable.md`.
 - You are debugging execution threads or suspension behavior. Use `threading.md`.
 
-Jump to:
-
-- Actor Isolation
-- Global Actors / @MainActor
-- Isolated vs Nonisolated
-- Actor Reentrancy
-- Isolated Deinit / Isolated Conformances (Swift 6.2+)
-- `#isolation` Macro
-- Mutex: Alternative to Actors
-- Decision Tree
-
 ## What is an Actor?
 
-Actors protect mutable state by ensuring only one task accesses it at a time. They're reference types with automatic synchronization.
+Actors protect mutable state because only one task accesses it at a time. Actors are reference types that provide automatic synchronization.
 
 ```swift
 actor Counter {
@@ -36,13 +44,13 @@ actor Counter {
 }
 ```
 
-**Key guarantee**: Only one task can access mutable state at a time (serialized access).
+**Key guarantee**: Only one task can access mutable state at a time through serialized access.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.1: Understanding actors in Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.1: Understanding actors in Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Actor Isolation
 
-### Enforced by compiler
+### Compiler Enforcement
 
 ```swift
 actor BankAccount {
@@ -58,7 +66,7 @@ account.balance += 1 // ❌ Error: can't mutate from outside
 await account.deposit(1) // ✅ Must use actor's methods
 ```
 
-### Reading properties
+### Reading Properties
 
 ```swift
 let account = BankAccount()
@@ -66,21 +74,21 @@ await account.deposit(100)
 print(await account.balance) // Must await reads too
 ```
 
-Always use `await` when accessing actor properties/methods—you don't know if another task is inside.
+When you access actor properties or methods, always use `await`. Another task might already be inside the actor.
 
 ## Actors vs Classes
 
 ### Similarities
 
-- Reference types (copies share same instance)
-- Can have properties, methods, initializers
+- Reference types where copies share the same instance
+- Support properties, methods, and initializers
 - Can conform to protocols
 
 ### Differences
 
-- **No inheritance** (except `NSObject` for Objective-C interop)
-- **Automatic isolation** (no manual locks needed)
-- **Implicit Sendable** conformance
+- **No inheritance** (except `NSObject` for Objective-C interoperability)
+- **Automatic isolation** (no manual locks required)
+- **Implicit `Sendable` conformance**
 
 ```swift
 // ❌ Can't inherit from actors
@@ -93,11 +101,11 @@ actor Example: NSObject {} // OK for Objective-C
 
 ## Global Actors
 
-Shared isolation domain across types, functions, and properties.
+A global actor provides a shared isolation domain across types, functions, and properties.
 
 ### @MainActor
 
-Ensures execution on main thread:
+The `@MainActor` attribute ensures execution on the main thread:
 
 ```swift
 @MainActor
@@ -114,7 +122,7 @@ func updateUI() {
 var title: String = ""
 ```
 
-### Custom global actors
+### Custom Global Actors
 
 ```swift
 @globalActor
@@ -134,15 +142,15 @@ func applyFilter(_ image: UIImage) -> UIImage {
 }
 ```
 
-**Use private init** to prevent creating multiple executors.
+**Use a private initializer** to prevent code from creating multiple executors.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.2: An introduction to Global Actors](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.2: An introduction to Global Actors](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## @MainActor Best Practices
 
-### When to use
+### When to Use
 
-UI-related code that must run on main thread:
+Use `@MainActor` for UI-related code that must run on the main thread:
 
 ```swift
 @MainActor
@@ -173,7 +181,7 @@ func updateUI() {
 
 ### MainActor.assumeIsolated
 
-**Use sparingly** - assumes you're on main thread, crashes if not:
+**Use `MainActor.assumeIsolated` sparingly.** It assumes execution is on the main thread and crashes if it is not:
 
 ```swift
 func methodB() {
@@ -185,9 +193,9 @@ func methodB() {
 }
 ```
 
-**Prefer**: Explicit `@MainActor` or `await MainActor.run` over `assumeIsolated`.
+**Preferred approach**: Use explicit `@MainActor` or `await MainActor.run` instead of `assumeIsolated`.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.3: When and how to use @MainActor](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.3: When and how to use @MainActor](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Isolated vs Nonisolated
 
@@ -206,9 +214,9 @@ actor BankAccount {
 }
 ```
 
-### Isolated parameters
+### Isolated Parameters
 
-Reduce suspension points by inheriting caller's isolation:
+Reduce suspension points when you inherit the isolation of the caller:
 
 ```swift
 struct Charger {
@@ -223,7 +231,7 @@ struct Charger {
 }
 ```
 
-### Isolated closures
+### Isolated Closures
 
 ```swift
 actor Database {
@@ -245,7 +253,7 @@ try await database.transaction { db in
 }
 ```
 
-### Generic isolated extension
+### Generic Isolated Extension
 
 ```swift
 extension Actor {
@@ -280,7 +288,7 @@ actor BankAccount {
 print(account.details)
 ```
 
-### Protocol conformance
+### Protocol Conformance
 
 ```swift
 extension BankAccount: CustomStringConvertible {
@@ -290,11 +298,11 @@ extension BankAccount: CustomStringConvertible {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.4: Isolated vs. non-isolated access in actors](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.4: Isolated vs. non-isolated access in actors](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Isolated Deinit (Swift 6.2+)
 
-Clean up actor state on deallocation:
+Clean up actor state during deallocation:
 
 ```swift
 actor FileDownloader {
@@ -306,13 +314,13 @@ actor FileDownloader {
 }
 ```
 
-**Requires**: iOS 18.4+, macOS 15.4+
+**Requirements**: iOS 18.4+ or macOS 15.4+.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.5: Using Isolated synchronous deinit](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.5: Using Isolated synchronous deinit](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Global Actor Isolated Conformance (Swift 6.2+)
 
-Protocol conformance respecting actor isolation:
+Define protocol conformances that respect actor isolation:
 
 ```swift
 @MainActor
@@ -328,13 +336,13 @@ extension PersonViewModel: @MainActor Equatable {
 }
 ```
 
-**Enable**: `InferIsolatedConformances` upcoming feature.
+**Enable**: Enable the `InferIsolatedConformances` upcoming feature.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.6: Adding isolated conformance to protocols](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.6: Adding isolated conformance to protocols](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ### `SendableMetatype` Error with Isolated Conformances
 
-Isolated conformances **cannot** satisfy a `SendableMetatype` requirement. This surfaces when you pass `MyClass.self` to a generic function whose type parameter requires `Sendable`.
+Isolated conformances **cannot** satisfy a `SendableMetatype` requirement. This error occurs when you pass `MyClass.self` to a generic function whose type parameter requires `Sendable`.
 
 ```swift
 protocol P {
@@ -360,7 +368,7 @@ func test(c: C) {
 
 **Fix options**:
 
-1. Remove actor isolation from the original conformance if the protocol requirements don't access actor state:
+1. If the protocol requirements do not access actor state, remove actor isolation from the original conformance:
 
 ```swift
 @MainActor
@@ -369,9 +377,9 @@ class C: P {
 }
 ```
 
-2. Avoid passing the metatype across isolation boundaries — call the static method directly rather than routing through the generic function.
+2. Avoid passing the metatype across isolation boundaries. Call the static method directly instead of routing through the generic function.
 
-3. Make the generic function actor-aware so it accepts an isolated conformance (requires changing the callee's signature).
+3. Make the generic function actor-aware so it accepts an isolated conformance. This option requires changing the signature of the callee.
 
 ## Actor Reentrancy
 
@@ -419,13 +427,13 @@ func deposit(amount: Double) async {
 }
 ```
 
-**Rule**: Don't assume state is unchanged after `await`.
+**Rule**: Do not assume state is unchanged after `await`.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.7: Understanding actor reentrancy](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.7: Understanding actor reentrancy](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## #isolation Macro
 
-Inherit caller's isolation for generic code:
+Inherit the isolation of the caller for generic code:
 
 ```swift
 extension Collection where Element: Sendable {
@@ -450,11 +458,11 @@ Task { @MainActor in
 }
 ```
 
-**Benefits**: Avoids unnecessary suspensions, allows non-Sendable data.
+**Benefits**: This pattern avoids unnecessary suspensions and allows non-Sendable data.
 
 ### Task Closures and Isolation Inheritance
 
-When spawning unstructured `Task` closures that need to work with `non-Sendable` types, you must capture the isolation parameter to inherit the caller's isolation context.
+When you spawn unstructured `Task` closures that work with `non-Sendable` types, capture the isolation parameter to inherit the caller isolation context.
 
 **Problem**: `Task` closures are `@Sendable`, which prevents capturing `non-Sendable` types:
 
@@ -466,7 +474,7 @@ func process(delegate: NonSendableDelegate) {
 }
 ```
 
-**Solution**: Use `#isolation` parameter and capture it inside the `Task`:
+**Solution**: Add an `#isolation` parameter and capture it inside the `Task`:
 
 ```swift
 func process(
@@ -480,22 +488,23 @@ func process(
 }
 ```
 
-**Why `_ = isolation` is required**: Per [SE-0420](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0420-inheritance-of-actor-isolation.md), `Task` closures only inherit isolation when "a non-optional binding of an isolated parameter is captured by the closure." The `_ = isolation` statement forces this capture. The capture list syntax `[isolation]` should work but currently does not.
+**Why `_ = isolation` is required**: Per [SE-0420](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0420-inheritance-of-actor-isolation.md), `Task` closures inherit isolation only when the closure captures a non-optional binding of an isolated parameter. The `_ = isolation` statement forces this capture. The capture list syntax `[isolation]` should work, but currently it does not.
 
 **When to use this pattern**:
-- Spawning `Task`s that work with `non-Sendable` delegate objects
-- Fire-and-forget async work that needs access to caller's state
+
+- Spawning `Task` closures that work with `non-Sendable` delegate objects
+- Running fire-and-forget async work that requires access to caller state
 - Bridging callback-based APIs to async streams while keeping delegates alive
 
-**Note**: This pattern keeps the `non-Sendable` value alive and accessible within the `Task`. The `Task` runs on the caller's isolation domain, so no cross-isolation "sending" occurs.
+**Note**: This pattern keeps the `non-Sendable` value alive and accessible within the `Task`. Because the `Task` runs on the caller isolation domain, no cross-isolation sending occurs.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.8: Inheritance of actor isolation using the #isolation macro](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.8: Inheritance of actor isolation using the #isolation macro](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Custom Actor Executors
 
-**Advanced**: Control how actor schedules work.
+**Advanced**: Control how an actor schedules work.
 
-### Serial executor
+### Serial Executor
 
 ```swift
 final class DispatchQueueExecutor: SerialExecutor {
@@ -528,21 +537,21 @@ actor LoggingActor {
 }
 ```
 
-### When to use
+### When to Use
 
-- Integration with legacy DispatchQueue-based code
-- Specific thread requirements (e.g., C++ interop)
-- Custom scheduling logic
+- Integrating with legacy `DispatchQueue`-based code
+- Meeting specific thread requirements (for example, C++ interoperability)
+- Implementing custom scheduling logic
 
-**Default executor is usually sufficient.**
+**The default executor is usually sufficient.**
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.9: Using a custom actor executor](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 5.9: Using a custom actor executor](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Mutex: Alternative to Actors
 
-Synchronous locking without async/await overhead (iOS 18+, macOS 15+).
+Use `Mutex` for synchronous locking without async/await overhead on iOS 18+ and macOS 15+.
 
-### Basic usage
+### Basic Usage
 
 ```swift
 import Synchronization
@@ -560,7 +569,7 @@ final class Counter {
 }
 ```
 
-### Sendable access to non-Sendable types
+### Sendable Access to Non-Sendable Types
 
 ```swift
 final class TouchesCapturer: Sendable {
@@ -574,7 +583,7 @@ final class TouchesCapturer: Sendable {
 }
 ```
 
-### Error handling
+### Error Handling
 
 ```swift
 func decrement() throws {
@@ -591,28 +600,30 @@ func decrement() throws {
 
 | Feature | Mutex | Actor |
 |---------|-------|-------|
-| Synchronous | ✅ | ❌ (requires await) |
-| Async support | ❌ | ✅ |
-| Thread blocking | ✅ | ❌ (cooperative) |
-| Fine-grained locking | ✅ | ❌ (whole actor) |
-| Legacy code integration | ✅ | ❌ |
+| Synchronous | Yes | No (requires `await`) |
+| Async support | No | Yes |
+| Thread blocking | Yes | No (cooperative) |
+| Fine-grained locking | Yes | No (whole actor) |
+| Legacy code integration | Yes | No |
 
-**Use Mutex when**:
-- Need synchronous access
-- Working with legacy non-async APIs
-- Fine-grained locking required
-- Low contention, short critical sections
+**Use `Mutex` when**:
 
-**Use Actor when**:
-- Can adopt async/await
-- Need logical isolation
-- Working in async context
+- You need synchronous access
+- You work with legacy non-async APIs
+- You require fine-grained locking
+- You have low contention and short critical sections
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 5.10: Using a Mutex as an alternative to actors](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+**Use `Actor` when**:
+
+- You can adopt async/await
+- You need logical isolation
+- You work in an async context
+
+> **Course Deep Dive**: [Lesson 5.10: Using a Mutex as an alternative to actors](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Common Patterns
 
-### View model with @MainActor
+### View Model with @MainActor
 
 ```swift
 @MainActor
@@ -625,7 +636,7 @@ final class ContentViewModel: ObservableObject {
 }
 ```
 
-### Background processing with custom actor
+### Background Processing with Custom Actor
 
 ```swift
 @ImageProcessing
@@ -636,7 +647,7 @@ final class ImageProcessor {
 }
 ```
 
-### Mixed isolation
+### Mixed Isolation
 
 ```swift
 actor DataStore {
@@ -653,7 +664,7 @@ actor DataStore {
 }
 ```
 
-### Transaction pattern
+### Transaction Pattern
 
 ```swift
 actor Database {
@@ -669,16 +680,16 @@ actor Database {
 
 ## Best Practices
 
-1. **Prefer actors over manual locks** for async code
-2. **Use @MainActor for UI** - all view models, UI updates
-3. **Minimize work in actors** - keep critical sections short
-4. **Watch for reentrancy** - don't assume state unchanged after await
-5. **Use nonisolated sparingly** - only for truly immutable data
-6. **Avoid assumeIsolated** - prefer explicit isolation
-7. **Custom executors are rare** - default is usually best
-8. **Consider Mutex for sync code** - when async overhead not needed
-9. **Complete actor work before suspending** - prevent reentrancy bugs
-10. **Use isolated parameters** - reduce suspension points
+1. **Prefer actors over manual locks** for async code.
+2. **Use `@MainActor` for UI**, including all view models and UI updates.
+3. **Minimize work in actors** to keep critical sections short.
+4. **Watch for reentrancy**, and do not assume state is unchanged after `await`.
+5. **Use `nonisolated` sparingly**, and apply it only to truly immutable data.
+6. **Avoid `assumeIsolated`**, and prefer explicit isolation.
+7. **Use custom executors rarely**, because the default executor is usually best.
+8. **Consider `Mutex` for synchronous code** when async overhead is not needed.
+9. **Complete actor work before suspending** to prevent reentrancy bugs.
+10. **Use isolated parameters** to reduce suspension points.
 
 ## Decision Tree
 
@@ -698,4 +709,3 @@ Need thread-safe mutable state?
 ## Further Learning
 
 For migration strategies, advanced patterns, and real-world examples, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
-

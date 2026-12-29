@@ -1,6 +1,6 @@
 # Newer Features
 
-What Swift Testing gained in Swift 6.2 to 6.4 and Xcode 27. Each heading names the version it needs.
+This reference describes the features that Swift Testing gained in Swift 6.2 through 6.4 and Xcode 27. Each heading names the required version.
 
 ## Contents
 
@@ -39,18 +39,18 @@ struct AddTransactionUITests {
 }
 ```
 
-- UI tests share one app and one screen, so `.serialized` is right here, not a workaround.
-- Keep existing `XCTestCase` UI tests. Both kinds can live in one target, so move them when you change them anyway.
-- Performance tests with `measure(metrics:)` still need XCTest.
-- On iPhone Duo, `XCUIDevice.shared.hinge?.angle` reads the hinge angle in radians. Setting it needs Xcode 27.3.
+- UI tests share one app and one screen, so `.serialized` is appropriate here, not a workaround.
+- Keep existing `XCTestCase` UI tests. Both kinds can live in one target, so move them only when you change them.
+- Performance tests with `measure(metrics:)` still require XCTest.
+- On iPhone Duo, `XCUIDevice.shared.hinge?.angle` reads the hinge angle in radians. Setting the angle requires Xcode 27.3.
 
 ## VoiceOver in UI tests (Xcode 27, OS 27)
 
-`XCUIVoiceOverService` drives VoiceOver and returns what it says. Get it from `XCUIDevice.shared.voiceOverService`, call `enable()`, step with `moveForward()` and `moveBackward()`, read `currentSpeech()`, and `disable()` at the end. Use it for the few flows where order and wording matter. `performAccessibilityAudit()` is still the cheap first check for a whole screen.
+`XCUIVoiceOverService` drives VoiceOver and returns its speech output. Get it from `XCUIDevice.shared.voiceOverService`. Call `enable()`, step with `moveForward()` and `moveBackward()`, read `currentSpeech()`, and call `disable()` at the end. Use it for the few flows where order and wording matter. `performAccessibilityAudit()` remains the fast first check for a whole screen.
 
 ## Exit tests (Swift 6.2)
 
-Test a `precondition` or `fatalError` in a child process. macOS, Linux and Windows only: not on iOS, tvOS, watchOS or visionOS, so put this logic in a package that also builds for macOS.
+Test a `precondition` or `fatalError` in a child process. Exit tests run only on macOS, Linux, and Windows. They do not run on iOS, tvOS, watchOS, or visionOS. Put this logic in a package that also builds for macOS.
 
 ```swift
 import Testing
@@ -66,11 +66,11 @@ func withdraw(_ amount: Int) {
 }
 ```
 
-The body runs in another process, so it sees none of the test's variables. From Swift 6.3 you can pass `Sendable & Codable` values in a capture list: `{ [amount] in withdraw(amount) }`.
+The body runs in another process, so it sees none of the variables in the test. From Swift 6.3, you can pass `Sendable & Codable` values in a capture list: `{ [amount] in withdraw(amount) }`.
 
 ## Attachments (Swift 6.2)
 
-Record evidence with the result instead of printing it:
+Record evidence with the test result instead of printing it:
 
 ```swift
 import Foundation
@@ -88,14 +88,14 @@ struct Snapshot: Codable, Attachable {
 }
 ```
 
-- `Encodable` types get their conformance for free when `Foundation` is imported. Images need Swift 6.3, `Transferable` types need Swift 6.4 and `CoreTransferable`.
-- With `swift test`, pass `--attachments-path <folder>` to write them to disk. The folder must exist.
-- The `Encodable` conformance comes from a cross-import overlay. Xcode turns it on; if `swift test` on Linux says that the type does not conform to `Attachable`, add `-Xswiftc -Xfrontend -Xswiftc -enable-cross-import-overlays`.
-- Do not attach real account data, tokens or personal details. Result bundles get shared.
+- `Encodable` types get `Attachable` conformance automatically when you import `Foundation`. Images require Swift 6.3. `Transferable` types require Swift 6.4 and `CoreTransferable`.
+- With `swift test`, pass `--attachments-path <folder>` to write attachments to disk. The folder must exist.
+- The `Encodable` conformance comes from a cross-import overlay. Xcode enables it automatically. If `swift test` on Linux reports that the type does not conform to `Attachable`, add `-Xswiftc -Xfrontend -Xswiftc -enable-cross-import-overlays`.
+- Do not attach real account data, tokens, or personal details, because result bundles are often shared.
 
 ## Cancel a running test (Swift 6.3)
 
-`Test.cancel` ends a test as cancelled, not failed. It is the replacement for `throw XCTSkip`:
+`Test.cancel` ends a test as canceled, not failed. It replaces `throw XCTSkip`:
 
 ```swift
 import Testing
@@ -109,7 +109,7 @@ func readsFixture(_ number: Int) throws {
 }
 ```
 
-In a parameterized test only the current case is cancelled. When the condition is known before the test starts, use `.enabled(if:)` instead.
+In a parameterized test, Swift Testing cancels only the current case. When you know the condition before the test starts, use `.enabled(if:)` instead.
 
 ## Repeat tests until they pass or fail (Swift 6.4)
 
@@ -118,11 +118,11 @@ In a parameterized test only the current case is cancelled. When the condition i
 swift test --filter SyncTests --repeat-until fail --maximum-repetitions 50
 ```
 
-Only the test cases that meet the condition run again. `--repeat-until pass` hides flakiness, so do not use it as a fix in CI. In Xcode the same option is "Test Repetition Mode" in the test plan.
+Swift Testing re-runs only the test cases that meet the condition. Do not use `--repeat-until pass` as a fix in CI, because it hides flakiness. In Xcode, select "Test Repetition Mode" in the test plan.
 
 ## Choose what a failure prints (Swift 6.4)
 
-`CustomTestStringConvertible` sets the one-line description. `CustomTestReflectable` sets the members that a failed `#expect` breaks down. Use it to hide noise, or values that must not land in a CI log:
+`CustomTestStringConvertible` sets the one-line description. `CustomTestReflectable` sets the members that a failed `#expect` displays. Use it to hide noise or values that must not appear in a CI log:
 
 ```swift
 import Testing
