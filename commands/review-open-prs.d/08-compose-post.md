@@ -6,7 +6,7 @@
 
 **REVIEW-PASSES LEDGER (BLOCKING — every row is mandatory per hard rule 9):**
 
-Before composing a full-review verdict, build this ledger from tool results of THIS run for THIS head SHA. (The §1.5 conflict-only review uses its own steps.) Include it in the review body as `### Review passes`, one line per row, citing the required evidence. If any row lacks evidence, do not post: run the missing step now, or end this PR with `OUTCOME: blocked` and the failed call verbatim.
+Before composing a full-review verdict, build this ledger from tool results of THIS run for THIS head SHA. (The §1.5 conflict-only review uses its own steps.) Include it in the review body as `### Review passes`, one line per row, citing the required evidence. If any row lacks evidence, do not post. Run the missing step now. Only if the call fails after you attempt it, end this PR with `OUTCOME: blocked` and the failed call verbatim.
    1. Every numbered step of the track (§3A for bug fixes, §3B for features/enhancements), citing its `Skill`, file, or tool result.
    2. `/qa-test-architect` — the `Skill` call and its output.
    3. `/skills-from-the-artificer` — the `Skill` call and the returned `## Laws that apply` block.
@@ -15,7 +15,7 @@ Before composing a full-review verdict, build this ledger from tool results of T
    6. Isolated adversarial pass — the fresh-subagent run and the `FILE:` path it returned.
    7. Deterministic Review Pass (§3D) — the commands run, their results, and `diff: whole, <bytes> of <bytes>` or `diff: CodeGraph, <n> of <n> changed symbols`. Mismatched numbers mean the step did not run.
    8. Every other step the track names (`/diagnose`, `/root-cause-analysis` or manual comparison, `/rubber-duck`, `/codebase-design`, `/writing-documentation-with-diataxis`, ADR and documentation gates).
-   Never include a "not run", "skipped", "not needed", or "covered by" row. Never add an "Other passes" paragraph excusing an omitted pass. Posting without a complete ledger violates hard rule 9.
+   Never include a "not run", "skipped", "not needed", or "covered by" row. Never add an "Other passes" paragraph excusing an omitted pass. Posting without a complete ledger is a violation. Correct it per hard rule 9.
 
 Use this structure:
 1. `AI-assisted review by @trek-e.`
@@ -43,7 +43,7 @@ Under that heading, document target and finding for:
 - The recorded-decision check: what §2 `recall_decision` returned, or that Memtrace was unavailable and what was read instead.
 - Each §3D deterministic check and its result, including any that could not run.
 
-The hook verifies only that a blast-radius call is named; never cite a call that did not run.
+The hook verifies only that a blast-radius call is named. Never cite a call that did not run.
 
 `gh pr review --comment` bypasses this gate, but a comment is never a verdict (hard rule 11). Post a comment only as a stale nudge (§1.8).
 
@@ -52,7 +52,7 @@ The hook extracts the body path via `sed` from the **raw command text** (`.tool_
 
 - Correct: `--body-file /abs/path/review.md` (unquoted literal path)
 - Correct: `--body-file "/abs/path/review.md"` and `'/abs/path/review.md'` (quoted literal paths)
-- Incorrect: `--body-file "$BODY"` · `--body-file $(mktemp)` · `--body-file <(...)` (never expand; always denied)
+- Incorrect: `--body-file "$BODY"` · `--body-file $(mktemp)` · `--body-file <(...)` (never expand, because the hook always denies these)
 
 Write the body to the scratchpad, then paste the literal absolute path into the command:
 

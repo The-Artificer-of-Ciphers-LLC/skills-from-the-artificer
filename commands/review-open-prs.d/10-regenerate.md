@@ -5,9 +5,9 @@
 
 When **only generated files** conflict with `next`, this step merges `next` into the PR branch, regenerates those files, tests with `gsd-test`, and pushes. Never modify any human-authored file.
 
-1. **Select eligible PRs.** Keep each open PR that satisfies all live checks below:
+1. **Select eligible PRs.** From the PRs of this run, keep each open PR that satisfies all live checks below:
    - `gh pr view <PR> --json mergeable,maintainerCanModify,headRefName,headRefOid,headRepository,headRepositoryOwner` returns `CONFLICTING` and `maintainerCanModify: true`.
-   - `git merge-tree --write-tree --name-only origin/next <head sha>` (after fetching both) lists only generated files. A file is generated if a script on `next` rewrites it with `--write` and verifies it with `--check` (for example, `npm run lint:generated-sync` or `scripts/benchmark-compact-content.cjs` for `tests/fixtures/compact-content-benchmark-baseline.json`). Partially generated files qualify only if the conflict lies inside the generated section.
+   - `git merge-tree --write-tree --name-only origin/next <head sha>` (after fetching both) lists only generated files. A file is generated if a script on `next` rewrites it with `--write` and verifies it with `--check` (for example, `npm run lint:generated-sync` or `scripts/benchmark-compact-content.cjs` for `tests/fixtures/compact-content-benchmark-baseline.json`). Partially generated files qualify only if the conflict lies inside the generated section. When in doubt, treat the file as not generated.
    - `git diff --name-only origin/next...<head sha>` touches no `scripts/`, `package.json`, lockfile, `.npmrc`, or `tsconfig*.json`.
    - You read the PR's full code diff. You confirmed nothing executed during generation can spawn processes, use the network, read credentials, or write outside the worktree.
 
@@ -20,23 +20,23 @@ When **only generated files** conflict with `next`, this step merges `next` into
    ```
    - Verify the conflicted files match item 1. If any other file conflicts, run `git merge --abort` and leave the PR to its author.
    - Take `next`'s version of each conflicted file (`git checkout --theirs -- <file>`), and symlink the checkout's `node_modules` into the worktree. Never install PR dependencies. Run `npm run build:lib`, and run each file's generator with `--write`.
-   - Run `npm run lint:generated-sync` and `npm run benchmark:compact-content`. Regenerate any additional generated file they flag; abort and report on any other failure.
-   - Remove the `node_modules` symlink, and stage by explicit path (never `git add -A`). Verify via `git merge-tree --write-tree HEAD^1 HEAD^2` that only generated files differ beyond the auto-merge. Commit as `chore: merge next and regenerate <files>`. Never rebase, squash, or amend author commits.
+   - Run `npm run lint:generated-sync` and `npm run benchmark:compact-content`. Regenerate any additional generated file they flag. Abort and report on any other failure.
+   - Remove the `node_modules` symlink, and stage by explicit path (never `git add -A`). Commit as `chore: merge next and regenerate <files>`. Compare the commit with `git merge-tree --write-tree HEAD^1 HEAD^2` to verify that only generated files differ beyond the auto-merge. Never rebase, squash, or amend author commits.
 3. **Test the merge commit.** Follow `gsd-test-verify` from this worktree using an idle `--bench` without `--base`.
-   This step runs tests because the maintainer pushes this commit; hard rule 3 does not apply. Start detached (`nohup … > <log> 2>&1 &`; `run_in_background` is denied for the test run). Wait for the verdict line with a background `until` loop. PRs may test in parallel on separate idle benches. Check the last-line verdict:
+   This step runs tests because the maintainer pushes this commit. Hard rule 3 does not apply to this run. Start detached (`nohup … > <log> 2>&1 &`), because `run_in_background` is denied for the test run. Wait for the verdict line with a background `until` loop. PRs may test in parallel on separate idle benches. Check the last-line verdict:
    - `passed`: proceed to item 4.
-   - `failed`: do not push; report the failing tests and whether the PR or the merge caused them. Never fix PR code.
-   - `infra_error` or `reaped`: do not push; report the verdict verbatim and stop this section for all remaining PRs.
+   - `failed`: do not push. Report the failing tests and whether the PR or the merge caused them. Never fix PR code.
+   - `infra_error` or `reaped`: do not push. Report the verdict verbatim and stop this section for all remaining PRs.
 4. **Push from the worktree** with literal values:
    ```bash
    cd <worktree> && GIT_TERMINAL_PROMPT=0 git push https://github.com/<head owner>/<head repo>.git HEAD:refs/heads/<head branch>
    ```
-   Never use `--force`. If rejected because the author pushed, drop the work and report it. A guard denial is final; use no override token or alternate command. If `next` moved and the PR conflicts again, report it without retrying.
+   Never use `--force`. If rejected because the author pushed, drop the work and report it. A guard denial is final. Use no override token or alternate command. If `next` moved and the PR conflicts again, report it without retrying.
 5. **Notify the author** in one comment opening with `AI-assisted review by @trek-e.`:
 
    State that `next` was merged, and list regenerated files and the commit SHA. Confirm `gsd-test` passed, and ask them to pull before their next commit. Note if their code is unreviewed yet. If the PR body has `## Self-test report`, explain that `head_sha` now points to their prior commit. The red advisory check requires no action until their next push.
 6. **Clean up** the worktree and `refs/review/<PR>` regardless of outcome (§11 catches any missed items).
-7. **Review pushed PRs.** After the last PR, run `run-queue.cjs run <the pushed PRs>` once so each updated head receives its full review. Do not run §10 again afterward.
+7. **Review pushed PRs.** After the last PR, run `run-queue.cjs run <the pushed PRs>` once so each updated head receives its full review. Leave the ledger to that review. Do not run §10 again afterward.
 
 This maintainer merge commit does not count as author activity for the §1.8 stale clock. It also does not waive findings, §9 CI release, or §9B merge gates.
 

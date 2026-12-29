@@ -11,6 +11,6 @@ Classify `confirmed-bug` as **Bug-Fix Track**, and `approved-feature` or `approv
 
 **Recorded-decision check (both tracks):** Grep `docs/adr/` and `CONTEXT.md` (`DEFECT.*`, `RULESET.*`) for decisions, bans, and conventions governing the changed files. Next, run **one** `mcp__memtrace__recall_decision({query})` call naming the changed area and linked issue. Always use parameter `query`, never `question`. No fallback fully replaces this check. If the change violates a recorded ban, convention, or decision, report a **Blocker** finding regardless of label.
 
-> **Read the returned payload, not just the absence of an error.** An empty `recall_decision` result, a quota-error payload, or an unavailable Memtrace means the check found nothing or did not run. Never write "no recorded decision governs this change" from an empty result; state what the call returned, or state that Memtrace was unavailable and only repository documents were checked.
+> **Read the returned payload, not just the absence of an error.** An empty `recall_decision` result, a quota-error payload, or an unavailable Memtrace means the check found nothing or did not run. Never write "no recorded decision governs this change" from any of these three. State what the call returned, or state that Memtrace was unavailable and only repository documents were checked.
 
 > The §8 posting hook does not require `recall_decision`. Do not call the other Cortex verdict tools (`governing_rules`, `verify_intent`, `get_arc`, `why_is_this_here`, `governing_contracts`).
