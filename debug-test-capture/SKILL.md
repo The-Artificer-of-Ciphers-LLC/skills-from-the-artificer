@@ -1,40 +1,41 @@
 ---
 name: debug-test-capture
-description: "Turns a finished debug session into permanent regression tests. Use right after a bug fix is verified or committed: after a post-fix regression trace comes back clean, after a trace-based debug workflow passes its final gate, or when the user says 'write tests for that fix', 'capture that as a test', 'add a regression test', or 'make sure that doesn't happen again'. The reproduction, root cause and fix are all in context now and are lost once the session ends, so capture them while fresh. Covers regression, boundary and invariant tests."
+description: >-
+  Convert a completed debug session into permanent regression tests. Use immediately after a bug fix is verified or committed, after a post-fix regression trace passes, after a trace-based debug workflow passes its final gate, or when the user asks to write regression tests for a fix. Captures the reproduction case, root cause, and verified fix as regression, boundary, and invariant tests while the debug context is still available.
 ---
 
 # Debug to Test Capture
 
-Every completed debug session contains exactly the information needed to write a good test: a reproduction case, a root cause, and a verified fix. This skill turns that into a permanent regression guard before the debug context evaporates. A bug that was worth debugging will recur without a test, because nothing else remembers why the code looks the way it does.
+Every completed debug session contains the exact information needed to write a test: a reproduction case, a root cause, and a verified fix. This skill converts that context into a permanent regression guard before the session ends. Without a test, a bug can recur because nothing else records why the code works this way.
 
 ## When This Runs
 
-After a debug session completes, specifically when:
+Run this skill after a debug session completes, specifically when one of these events occurs:
 
-- A post-fix regression trace returns a clean verdict
-- Your debug workflow's final verification gate passes
-- A debug workflow marks an issue resolved
-- Any bug fix is committed
+- A post-fix regression trace returns a clean verdict.
+- The final verification gate of a debug workflow passes.
+- A debug workflow marks an issue as resolved.
+- You commit any bug fix.
 
-If you just finished debugging and haven't run this, the debug session is not complete.
+If you finished debugging and have not run this skill, the debug session is incomplete.
 
 ## Step 1: Extract the test signal from the debug session
 
-Read back through the debug work and pull out:
+Review the debug work and extract these five items:
 
-1. **The trigger**: what user action or system state caused the bug? This becomes the arrange phase.
-2. **The root cause**: what was actually wrong? This tells you what the test should assert against.
-3. **The divergence point**: where did actual behavior differ from expected? This becomes the assertion.
-4. **The fix**: what changed? This tells you what condition the test should verify holds.
-5. **The blast radius**: from the regression trace, which adjacent paths were checked? Any without existing tests are candidates.
+1. **The trigger**: identify the user action or system state that caused the bug. This becomes the arrange phase.
+2. **The root cause**: identify what was wrong. This defines what the test must assert against.
+3. **The divergence point**: identify where actual behavior differed from expected behavior. This becomes the assertion.
+4. **The fix**: identify what changed. This defines the condition that the test must verify.
+5. **The blast radius**: identify adjacent paths checked during the regression trace. Any path without existing tests is a test candidate.
 
 ## Step 2: Decide test type and location
 
-Put the test next to the existing tests for that module, and follow the project's naming and layout conventions. If a test file for the module already exists, add to it. If not, create one that matches the neighbors. Look at two or three nearby test files first so the new one reads like it belongs.
+Place the test next to existing tests for that module. Follow the naming and layout conventions of the project. If a test file for the module exists, add the test to it. If no test file exists, create one that matches neighboring test files. Inspect two or three nearby test files first so the new file matches the project style.
 
 ### Test framework
 
-Use the project's current framework. The shape below is Swift Testing; XCTest and other frameworks map the same way (suite maps to test class or describe block, `@Test` to a test method, `#expect` to an assertion).
+Use the current test framework of the project. The example below uses Swift Testing, and XCTest or other frameworks map identically. A suite maps to a test class, `@Test` to a test method, and `#expect` to an assertion.
 
 ```swift
 import Testing
@@ -51,17 +52,17 @@ struct FeatureTests {
 }
 ```
 
-Prefer the newer framework for new tests when the project already uses it; don't mix styles inside one file.
+Prefer the newer framework for new tests when the project already uses it. Do not mix styles inside one file.
 
 ## Step 3: Write the tests
 
-For each debug session, write at minimum these tests.
+For each debug session, write at minimum the tests below.
 
 ### A. The regression test (mandatory)
 
-This test reproduces the exact bug and verifies it's fixed. It should fail if the fix is reverted.
+Write a test that reproduces the exact bug and verifies the fix. The test must fail if someone reverts the fix.
 
-Name it descriptively, so future developers understand what bug it prevents from the name alone:
+Name the test descriptively so future developers understand what bug it prevents:
 
 ```swift
 // GOOD: tells you exactly what went wrong
@@ -75,41 +76,41 @@ Name it descriptively, so future developers understand what bug it prevents from
 @Test("Sync works")
 ```
 
-The test body should:
-- Set up the exact conditions that triggered the bug (not simplified)
-- Execute the operation that was broken
-- Assert the correct behavior, not just "doesn't crash"
+Follow these rules in the test body:
+- Configure the exact conditions that triggered the bug without simplifying them.
+- Execute the operation that previously failed.
+- Assert the correct behavior rather than only asserting that the operation does not crash.
 
 ### B. The boundary test (if applicable)
 
-If the bug involved a threshold, count, or edge case, add tests for the boundaries:
+If the bug involved a threshold, count, or edge case, add tests for these boundaries:
 
 - The value that triggered the bug
 - One below the threshold
 - One above the threshold
-- Zero, empty and nil cases
+- Zero, empty, and nil cases
 
 ### C. The invariant test (if a project rule was violated)
 
-If the bug violated a standing project rule (a documented convention, an architectural constraint), write a test that encodes the invariant so the rule is enforced by the suite instead of by memory:
+If the bug violated a standing project rule (a documented convention or architectural constraint), write a test that enforces the invariant in the test suite:
 
 | Invariant violated | Example invariant test |
 |---|---|
-| Money uses a fixed-point type | Assert monetary fields are the decimal type, not floating point |
+| Money uses a fixed-point type | Assert monetary fields use the decimal type, not floating point |
 | Every persisted field is registered for sync | Assert every model field has a registry entry |
-| Derived totals are kept in sync | Assert the stored total is updated after create/update/delete |
-| Soft deletes | Assert deleted records are excluded from queries |
-| Thread/actor isolation | Assert data access happens on the required actor |
-| Single write path | Assert saves go through the designated coordinator |
+| Derived totals stay synchronized | Assert the stored total updates after create, update, and delete |
+| Soft deletes | Assert queries exclude deleted records |
+| Thread or actor isolation | Assert data access runs on the required actor |
+| Single write path | Assert saves pass through the designated coordinator |
 | Sensitive fields are protected | Assert sensitive fields use the encrypted storage path |
 
-These may already exist in an architecture or invariant test suite. Check first and only add what is missing.
+Check the existing architecture or invariant test suite first, and add only what is missing.
 
 ## Step 4: Verify the tests
 
-1. **Run the new tests.** They must pass against the current (fixed) code.
-2. **Verify regression value.** Ask: "If someone reverts the fix, would this test fail?" If not, the test asserts the wrong thing. Rewrite it. Where practical, actually revert the fix temporarily and watch the test fail.
-3. **Check for flakiness.** If the bug was timing-related, make the test deterministic: use expectations or explicit synchronization, not sleeps.
+1. **Run the new tests.** Verify that they pass against the fixed code.
+2. **Verify regression value.** Ask whether the test would fail if someone reverted the fix. If not, rewrite the test so it asserts the correct condition. When practical, revert the fix temporarily and verify that the test fails.
+3. **Check for flakiness.** If the bug involved timing, make the test deterministic. Use expectations or explicit synchronization instead of sleeps.
 
 ## Step 5: Report
 
@@ -133,15 +134,15 @@ These may already exist in an architecture or invariant test suite. Check first 
 
 **Good debug tests encode the root cause, not the symptom.**
 
-Bad: `#expect(account.total == 100)` checks one specific value and doesn't encode the rule.
+Incorrect: `#expect(account.total == 100)` checks one specific value and does not encode the rule.
 
-Good: `#expect(account.total == items.filter(\.isActive).map(\.amount).reduce(0, +))` encodes the actual rule: the total equals the sum of active items.
+Correct: `#expect(account.total == items.filter(\.isActive).map(\.amount).reduce(0, +))` encodes the rule that the total equals the sum of active items.
 
 **Good debug tests use realistic data volumes.**
 
-If the bug only manifests with 500+ records, the test should use 500+ records. Simplifying to 3 records lets the same bug pass again, which is how a volume-dependent bug survives repeated manual testing.
+If the bug occurs only with 500+ records, use 500+ records in the test. Simplifying to 3 records allows volume-dependent bugs to pass manual and automated checks.
 
-**Good debug tests have comments linking back to the bug.**
+**Good debug tests include comments that link back to the bug.**
 
 ```swift
 @Test("Batch sync yields to the main actor - regression for the import freeze")

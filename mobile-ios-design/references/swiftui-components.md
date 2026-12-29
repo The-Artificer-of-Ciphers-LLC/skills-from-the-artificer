@@ -110,7 +110,7 @@ struct CustomStackView: View {
 }
 ```
 
-`Item.ID` must be `Sendable`. On earlier versions keep these rows in a `List`, with `swipeActions` and `onMove`.
+`Item.ID` must be `Sendable`. On earlier iOS versions, keep these rows in a `List` with `swipeActions` and `onMove`.
 
 ### Search Integration
 
@@ -237,7 +237,7 @@ extension View {
 }
 ```
 
-On iOS 27+, `textInputBorderShape(_:)` changes the shape of the border. Say what to fix in the message ("Use at least 8 characters"), not only that the input is wrong.
+On iOS 27+, `textInputBorderShape(_:)` changes the shape of the border. In the message, state what to fix ("Use at least 8 characters"), not only that the input is invalid.
 
 ## Buttons and Actions
 
@@ -304,7 +304,7 @@ struct MapControls: View {
 }
 ```
 
-Use `.glass` and `.glassProminent` for controls that float over content. Inside lists, forms and cards, keep `.bordered` and `.borderedProminent`. Toolbar buttons get glass from the system, so give them no style.
+Use `.glass` and `.glassProminent` for controls that float over content. Inside lists, forms, and cards, use `.bordered` and `.borderedProminent`. Toolbar buttons receive glass from the system, so apply no button style to them.
 
 ### Menu and Context Menu
 
@@ -328,9 +328,9 @@ Text("Long press me")
     }
 ```
 
-- A context menu is hidden until someone looks for it. Offer the same actions somewhere visible.
+- A context menu stays hidden until the user opens it. Provide the same actions in a visible location.
 - In a toolbar on iOS 27+, use `ToolbarOverflowMenu` instead of an ellipsis `Menu`.
-- iPadOS 27 and macOS 27 hide SF Symbols in the menu bar, and macOS 27 in context menus. See the menu rules in `hig-patterns.md`.
+- iPadOS 27 and macOS 27 hide SF Symbols in the menu bar, and macOS 27 hides them in context menus. Refer to the menu rules in `hig-patterns.md`.
 
 ## Sheets and Modals
 
@@ -388,7 +388,7 @@ struct SettingsSheet: View {
 }
 ```
 
-With the iOS 27 SDK, `controlSize` and button border settings on the presenting view no longer reach the sheet. Set them inside it.
+With the iOS 27 SDK, `controlSize` and button border settings on the presenting view do not apply to the sheet. Set those modifiers inside the sheet.
 
 ### Confirmation Dialog
 
@@ -418,7 +418,7 @@ struct DeleteItemButton: View {
 }
 ```
 
-With an older Xcode, use `isPresented:` with `presenting:`. Attach the dialog to the control that opens it, as here: on iOS 26+ it appears from that control. A button inside `ToolbarOverflowMenu` is the exception; attach that dialog to a view outside the menu.
+With an older Xcode version, use `isPresented:` with `presenting:`. Attach the dialog to the control that opens it because on iOS 26+ the dialog appears from that control. A button inside `ToolbarOverflowMenu` is the exception; attach that dialog to a view outside the menu.
 
 ### Alert
 
@@ -445,7 +445,7 @@ struct SaveView: View {
 }
 ```
 
-Use an alert for something people must know now. Use a confirmation dialog for choices about an action they just started. Name buttons after what they do; keep OK for alerts that only inform.
+Use an alert for information that the user must see immediately. Use a confirmation dialog for choices about an action that the user just started. Name each button after its action; use OK only for informational alerts.
 
 ## Loading and Progress
 
@@ -488,7 +488,7 @@ struct LoadingOverlay: View {
 }
 ```
 
-Prefer to load in place and leave the rest of the screen usable. Use a determinate indicator whenever the amount of work is known.
+Load content in place when possible and keep the rest of the screen usable. If you know the amount of work, use a determinate indicator.
 
 ### Skeleton Loading
 
@@ -511,7 +511,7 @@ struct SkeletonList: View {
 }
 ```
 
-Redacted rows keep the size of the real ones, so the list does not jump when the content arrives.
+Redacted rows keep the size of the real rows, so the list does not shift when content loads.
 
 ## Async Content Loading
 
@@ -537,7 +537,7 @@ AsyncImage(url: imageURL) { phase in
 .clipShape(.rect(cornerRadius: 8))
 ```
 
-On iOS 27 `AsyncImage` follows the server's HTTP cache headers, in every app. Apps built with Xcode 27 can also pass a `URLRequest` with `AsyncImage(request:)`, or a session with `asyncImageURLSession(_:)`, on iOS 27+. Before iOS 27 it keeps nothing between appearances.
+On iOS 27+, `AsyncImage` follows the HTTP cache headers from the server in every app. On iOS 27+, apps built with Xcode 27 can also pass a `URLRequest` with `AsyncImage(request:)` or a session with `asyncImageURLSession(_:)`. Before iOS 27, `AsyncImage` does not cache images between appearances.
 
 ### Task-Based Loading
 
@@ -681,7 +681,7 @@ struct FavoriteButton: View {
 }
 ```
 
-When Reduce Motion is on, avoid repeating, scaling and sliding effects; fade instead.
+When Reduce Motion is enabled, avoid repeating, scaling, and sliding effects; use a fade transition instead.
 
 ## Gestures
 
@@ -750,6 +750,6 @@ struct ZoomableImage: View {
 }
 ```
 
-- Give every gesture another way to do the same thing, such as a button or an accessibility action.
-- With the iOS 27 SDK, `Text` with `.textSelection(.enabled)` has system selection gestures. Add your own with `.highPriorityGesture()` if it must win.
-- Use `Button`, not `onTapGesture`, for anything people tap once.
+- Provide an alternative control for every gesture, such as a button or an accessibility action.
+- With the iOS 27 SDK, `Text` with `.textSelection(.enabled)` includes system selection gestures. If your custom gesture must take precedence, attach it with `.highPriorityGesture()`.
+- Use `Button` instead of `onTapGesture` for single-tap actions.

@@ -1,15 +1,15 @@
 # macOS Views & Components Reference
 
-> macOS-specific SwiftUI views, file operations, drag & drop, and AppKit interop. Covers `HSplitView`, `VSplitView`, `Table`, `PasteButton`, file dialogs, cross-app drag & drop, and `NSViewRepresentable`.
+> macOS-specific SwiftUI views, file operations, drag and drop, and AppKit interop. This reference covers `HSplitView`, `VSplitView`, `Table`, `PasteButton`, file dialogs, cross-app drag and drop, and `NSViewRepresentable`.
 
-## Table of Contents
+## Contents
 
 - [Quick Lookup Table](#quick-lookup-table)
-- [HSplitView & VSplitView (macOS-only)](#hsplitview--vsplitview-macos-only)
+- [HSplitView & VSplitView (macOS-only)](#hsplitview-vsplitview-macos-only)
 - [Table](#table)
-- [PasteButton & Copying](#pastebutton--copying)
+- [PasteButton & Copying](#pastebutton-copying)
 - [File Operations](#file-operations)
-- [Drag, Drop & Pasteboard](#drag-drop--pasteboard)
+- [Drag, Drop & Pasteboard](#drag-drop-pasteboard)
 - [AppKit Interop](#appkit-interop)
 - [macOS 27 SDK Changes](#macos-27-sdk-changes)
 - [Best Practices](#best-practices)
@@ -25,7 +25,7 @@
 | `HSplitView` | macOS 10.15+ | Yes | Horizontal resizable split layout with user-draggable dividers |
 | `VSplitView` | macOS 10.15+ | Yes | Vertical resizable split layout with user-draggable dividers |
 | `Table` | macOS 12.0+ | No | Full multi-column layout with sorting; on iOS compact, columns collapse |
-| `PasteButton` | macOS 10.15+ | No | System button that reads clipboard; does NOT auto-validate on macOS |
+| `PasteButton` | macOS 10.15+ | No | System button that reads clipboard; does not auto-validate on macOS |
 | `copyable(_:)` | macOS 13.0+ (iOS 27.0+) | No | Supplies `Transferable` items for the system Copy command |
 
 ### File Operations
@@ -59,7 +59,7 @@
 
 ## HSplitView & VSplitView (macOS-only)
 
-Resizable split layouts with user-draggable dividers. Use for IDE-style panes where all panels are equal peers. `VSplitView` works identically but splits vertically (use `minHeight` instead).
+`HSplitView` and `VSplitView` create resizable split layouts with user-draggable dividers. Use them for IDE-style panes where all panels are equal peers. `VSplitView` works identically to `HSplitView` but splits vertically. Use `minHeight` instead of `minWidth` for `VSplitView`.
 
 ```swift
 HSplitView {
@@ -73,14 +73,14 @@ HSplitView {
 ```
 
 > **When to use which:**
-> - **`NavigationSplitView`** — sidebar-based navigation (sidebar drives content/detail)
-> - **`HSplitView`/`VSplitView`** — IDE-style layouts where all panes are equal peers
+> - **`NavigationSplitView`**: Sidebar-based navigation where the sidebar drives content or detail.
+> - **`HSplitView` and `VSplitView`**: IDE-style layouts where all panes are equal peers.
 
 ---
 
 ## Table
 
-For `Table` basics (creation, selection, sorting, adaptive compact layout), see `list-patterns.md`. This section covers macOS-specific table styling.
+For `Table` basics (creation, selection, sorting, and adaptive compact layout), see `list-patterns.md`. This section covers macOS-specific table styling.
 
 ### Table styles
 
@@ -103,7 +103,7 @@ Table(people) { /* columns */ }
     .tableColumnHeaders(.hidden)
 ```
 
-`alternatingRowBackgrounds(_:)` and `tableColumnHeaders(_:)` need macOS 14.0+. Apply `.alternatingRowBackgrounds()` as a separate modifier instead of passing `alternatesRowBackgrounds:` to `.bordered` (soft-deprecated).
+`alternatingRowBackgrounds(_:)` and `tableColumnHeaders(_:)` require macOS 14.0+. Apply `.alternatingRowBackgrounds()` as a separate modifier instead of passing `alternatesRowBackgrounds:` to `.bordered`, which is soft-deprecated.
 
 ---
 
@@ -111,7 +111,7 @@ Table(people) { /* columns */ }
 
 ### PasteButton
 
-System button that reads clipboard content via `Transferable`. On macOS, it does NOT auto-validate pasteboard changes (unlike iOS).
+`PasteButton` is a system button that reads clipboard content through `Transferable`. Unlike iOS, macOS does not automatically validate pasteboard changes for `PasteButton`.
 
 ```swift
 struct ClipboardView: View {
@@ -132,7 +132,7 @@ struct ClipboardView: View {
 
 ### Copying
 
-SwiftUI has no copy button. Use `copyable(_:)` so the Copy command (Cmd+C) works on a focused view or list selection, and `NSPasteboard` for a button of your own:
+SwiftUI has no built-in copy button. Use `copyable(_:)` so the Copy command (Cmd+C) works on a focused view or list selection. Use `NSPasteboard` for a custom copy button:
 
 ```swift
 struct CopyableContent: View {
@@ -152,7 +152,7 @@ struct CopyableContent: View {
 }
 ```
 
-`cuttable(for:action:)` and `pasteDestination(for:action:validator:)` cover the Cut and Paste commands. All three need macOS 13.0+ or iOS 27.0+.
+`cuttable(for:action:)` and `pasteDestination(for:action:validator:)` support the Cut and Paste commands. All three modifiers require macOS 13.0+ or iOS 27.0+.
 
 ---
 
@@ -160,7 +160,7 @@ struct CopyableContent: View {
 
 ### fileImporter
 
-On macOS, presents a native `NSOpenPanel` with column/list/gallery view, sidebar favorites, tags, and QuickLook.
+On macOS, `fileImporter` presents a native `NSOpenPanel` with column, list, and gallery views, sidebar favorites, tags, and QuickLook.
 
 ```swift
 .fileImporter(
@@ -176,11 +176,11 @@ On macOS, presents a native `NSOpenPanel` with column/list/gallery view, sidebar
 }
 ```
 
-> **Important:** Always call `startAccessingSecurityScopedResource()` on returned URLs, and `stopAccessingSecurityScopedResource()` when done. The URLs are security-scoped, so access can fail without this. To keep access after a relaunch, save a security-scoped bookmark.
+> **Important:** Always call `startAccessingSecurityScopedResource()` on returned URLs, and call `stopAccessingSecurityScopedResource()` when done. The returned URLs are security-scoped, so file access can fail without these calls. To keep access after a relaunch, save a security-scoped bookmark.
 
 ### fileExporter
 
-On macOS, presents a native `NSSavePanel` with format dropdown and tags. The sample below works with a `FileDocument`, or on macOS 27.0+ with a `WritableDocument` (see `document-apps.md`). For a plain `Transferable` value, use `fileExporter(isPresented:item:contentTypes:defaultFilename:onCompletion:onCancellation:)` (macOS 14.0+).
+On macOS, `fileExporter` presents a native `NSSavePanel` with a format dropdown and tags. The sample below works with `FileDocument`, or with `WritableDocument` on macOS 27.0+ (see `document-apps.md`). For a plain `Transferable` value, use `fileExporter(isPresented:item:contentTypes:defaultFilename:onCompletion:onCancellation:)` on macOS 14.0+.
 
 ```swift
 .fileExporter(
@@ -223,7 +223,7 @@ Customize text in file dialogs with these modifiers:
 
 ## Drag, Drop & Pasteboard
 
-On macOS, drag and drop works **across applications** (e.g., drag from your app to Finder, Mail, or other apps).
+On macOS, drag and drop works **across applications**, such as dragging from your app to Finder or Mail.
 
 ### Modern approach (Transferable)
 
@@ -257,9 +257,9 @@ struct DropZone: View {
 }
 ```
 
-The drop closure above takes a `DropSession` and returns nothing; it needs macOS 26.0+ or iOS 26.0+. For older targets use `dropDestination(for:action:isTargeted:)`, whose closure takes a location and returns a `Bool`; it is soft-deprecated.
+The drop closure above takes a `DropSession` and returns nothing. It requires macOS 26.0+ or iOS 26.0+. For older targets, use `dropDestination(for:action:isTargeted:)`, which is soft-deprecated. Its closure takes a location and returns a `Bool`.
 
-With the 27.3 SDKs, `draggable(_:)` has an overload for items that are also `Identifiable` (available on iOS 27.3 and macOS 27.3). It stores the item's ID in the drag session, so a drop in the same app can read it with `draggedItemIDs(for:)`.
+In the 27.3 SDKs, `draggable(_:)` provides an overload for items that also conform to `Identifiable` on iOS 27.3 and macOS 27.3. It stores the item ID in the drag session so a drop in the same app can read it with `draggedItemIDs(for:)`.
 
 ### Legacy approach (NSItemProvider)
 
@@ -284,7 +284,7 @@ Text("Drop files here")
 
 ### NSViewRepresentable (macOS-only)
 
-Wraps an AppKit `NSView` for use in SwiftUI. Implement `makeNSView(context:)` and `updateNSView(_:context:)`. SwiftUI can call the update method often, so change the view only when the value differs:
+`NSViewRepresentable` wraps an AppKit `NSView` for use in SwiftUI. Implement `makeNSView(context:)` and `updateNSView(_:context:)`. SwiftUI can call the update method often, so update the view only when the value differs:
 
 ```swift
 struct LevelIndicator: NSViewRepresentable {
@@ -300,7 +300,7 @@ For web content on macOS 26.0+, use the native `WebView` instead of wrapping `WK
 
 ### NSViewRepresentable with Coordinator
 
-Use a Coordinator to forward delegate/target-action callbacks to SwiftUI.
+Use a Coordinator to forward delegate or target-action callbacks to SwiftUI.
 
 ```swift
 struct SearchField: NSViewRepresentable {
@@ -329,11 +329,11 @@ struct SearchField: NSViewRepresentable {
 }
 ```
 
-> **Warning:** Never set `frame`/`bounds` directly on the managed `NSView` — SwiftUI owns the layout.
+> **Warning:** Never set `frame` or `bounds` directly on the managed `NSView`. SwiftUI owns the layout.
 
 ### NSViewControllerRepresentable (macOS-only)
 
-Wraps an AppKit `NSViewController` for use in SwiftUI.
+`NSViewControllerRepresentable` wraps an AppKit `NSViewController` for use in SwiftUI.
 
 ```swift
 struct MapViewWrapper: NSViewControllerRepresentable {
@@ -349,7 +349,7 @@ struct MapViewWrapper: NSViewControllerRepresentable {
 
 ### NSHostingController & NSHostingView (macOS-only)
 
-Host SwiftUI content inside AppKit (reverse direction — AppKit app embedding SwiftUI views).
+`NSHostingController` and `NSHostingView` host SwiftUI content inside AppKit so an AppKit app can embed SwiftUI views.
 
 ```swift
 // Host SwiftUI as a view controller
@@ -365,7 +365,7 @@ someNSView.addSubview(hostingView)
 
 ## macOS 27 SDK Changes
 
-These apply to apps built with the macOS 27 SDK. Check code that depends on the old behavior.
+These changes apply to apps built with the macOS 27 SDK. Check code that depends on the previous behavior.
 
 - Bordered `Menu` and `Picker` buttons no longer use `NSPopUpButton`, and `Slider` no longer uses `NSSlider`. Code that searches the view hierarchy for those AppKit classes stops working.
 - `.pickerStyle(.tabs)` is for pickers that switch content; keep `.segmented` for choosing a value. A `TabView` in an inspector or sidebar uses the tabs style automatically.
@@ -377,10 +377,10 @@ These apply to apps built with the macOS 27 SDK. Check code that depends on the 
 
 ## Best Practices
 
-- **Use `NavigationSplitView`** for sidebar-driven navigation — reserve `HSplitView`/`VSplitView` for IDE-style equal peer panes
-- **Make `Table` adaptive** — handle compact size classes by showing combined info in the first column
-- **Always call `startAccessingSecurityScopedResource()`** on URLs from `fileImporter` — they are security-scoped
-- **Use `Transferable`** for drag & drop (modern) — fall back to `NSItemProvider` only for legacy compatibility
-- **Use `NSViewRepresentable` with Coordinator** when you need delegate callbacks from AppKit views
-- **Never set `frame`/`bounds`** directly on views managed by `NSViewRepresentable` — SwiftUI owns the layout
-- **Prefer native SwiftUI** over AppKit interop when possible — only use `NSViewRepresentable` for features SwiftUI doesn't provide
+- **Use `NavigationSplitView`** for sidebar-driven navigation, and reserve `HSplitView` and `VSplitView` for IDE-style equal peer panes.
+- **Make `Table` adaptive** by handling compact size classes and showing combined information in the first column.
+- **Always call `startAccessingSecurityScopedResource()`** on URLs from `fileImporter` because they are security-scoped.
+- **Use `Transferable`** for modern drag and drop, and fall back to `NSItemProvider` only for legacy compatibility.
+- **Use `NSViewRepresentable` with Coordinator** when you need delegate callbacks from AppKit views.
+- **Never set `frame` or `bounds`** directly on views managed by `NSViewRepresentable` because SwiftUI owns the layout.
+- **Prefer native SwiftUI** over AppKit interop when possible, and use `NSViewRepresentable` only for features SwiftUI does not provide.

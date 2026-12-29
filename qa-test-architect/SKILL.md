@@ -10,53 +10,38 @@ description: >-
 
 # QA Test Architect
 
-Build tests that prevent defects, target high-risk areas, and balance automation cost
-against payoff.
+Build tests that prevent defects, target high-risk areas, and balance automation cost against payoff.
 
-**Never skip the pipeline.** On any "generate tests / write a test / review for
-testability" request, run Steps 1→4 before writing code.
+**Never skip the pipeline.** Before you write code for any test request, run Steps 1 to 4.
 
-## Step 1 — Risk & strategy assessment
+## Step 1 — Risk and Strategy Assessment
+
 Output a short summary first:
-- **80/20 risk zone** — the ~20% of the code handling the most critical data or
-  highest-traffic logic (money, auth, state mutations, persistence, concurrency,
-  external I/O). Concentrate effort there.
-- **Automation suitability** — unit (pure logic, small surface), integration (modules
-  plus real I/O seams), or manual/exploratory (UX edges, multi-system, hard to automate).
-  Pick the cheapest level that proves the behavior.
+- **80/20 risk zone:** Focus on the ~20% of code that handles critical data or high-traffic logic (money, auth, state mutations, persistence, concurrency, external I/O).
+- **Automation suitability:** Choose unit tests, integration tests (with real I/O seams), or manual checks (UX edges, multi-system flows). Pick the cheapest level that proves the behavior.
 
-## Step 2 — Test-case design (enforce all four)
-1. **Happy path** — the ideal functional flow.
-2. **Boundary value analysis** — min, max, just-inside, just-outside; empty/zero,
-   overflow, off-by-one, time/window edges.
-3. **Negative path** — bad input, thrown errors, timeouts, dependency/network failure,
-   malformed or absent data.
-4. **Independence** — no shared global state, no execution-order dependence; each test
-   sets up and tears down its own world.
+## Step 2 — Test-Case Design (Enforce All Four)
 
-## Step 3 — Implement & document
-- Use the project's **existing** framework and conventions — match the surrounding tests;
-  don't introduce a new runner.
-- **Descriptive names** stating *what* is tested + *expected outcome*
-  (e.g. `rejectsTransferWhenBalanceBelowAmount`).
-- **Isolated fixtures, not a persistent/shared database** — in-memory or per-test data.
-  Isolate only the I/O seams (network, clock, filesystem, external services); exercise the
-  **real unit under test** rather than stubbing its own logic.
-- Tests are authoritative — when a test fails, fix the code, never weaken the test.
+1. **Happy path:** Test the ideal functional flow.
+2. **Boundary value testing:** Test min, max, just-inside, just-outside, empty/zero, overflow, off-by-one, and time or window edges.
+3. **Negative path:** Test bad input, thrown errors, timeouts, dependency or network failures, and malformed or absent data.
+4. **Independence:** Avoid shared global state and execution-order dependence. Make each test prepare and clean up its own state.
 
-## Step 4 — Verify the run (do not trust a green checkmark)
-A passing-looking run is not proof. Always confirm:
-- A runner can **exit 0 even when tests fail**, or when a bad filter selected nothing.
-  Read the actual result — require **executed-count > 0** and failures = 0, and check the
-  count matches what you intended to run.
-- **Filters/selectors silently match zero tests** when the path, name, or pattern is wrong
-  — confirm your selection actually ran the target.
-- **Red before green** — for a new behavior or regression, see the test fail before the
-  fix and pass after.
-- **IDE/editor diagnostics after edits can be stale index**, not ground truth — confirm
-  with a real build/compile and the actual test run.
+## Step 3 — Implement and Document
 
-## Adapt to the stack
-Before writing, detect the project's test framework, fixture/mock helpers, and run command
-(read existing tests and CI config). If the project ships its own QA skill, its
-stack-specific guidance takes precedence over this generic version.
+- Use the project's **existing** test framework and conventions. Match surrounding tests and do not introduce a new runner.
+- Write **descriptive names** that state *what* is tested and the *expected outcome* (for example, `rejectsTransferWhenBalanceBelowAmount`).
+- Use **isolated fixtures** (in-memory or per-test data) instead of a persistent or shared database. Isolate only I/O seams (network, clock, filesystem, external services). Exercise the **real unit under test** rather than stubbing its own logic.
+- Treat tests as authoritative. When a test fails, fix the code and never weaken the test.
+
+## Step 4 — Verify the Run (Do Not Trust a Green Checkmark)
+
+A passing exit status is not proof. Always confirm these four checks:
+- Read the test output because a runner can **exit 0 even when tests fail** or a filter selects nothing. Require **executed-count > 0** and `failures = 0`, and verify that the count matches your target.
+- Confirm that **filters and selectors** ran the target tests. A wrong path, name, or pattern silently matches zero tests.
+- Verify **red before green** for new behavior or regressions. Observe the test fail before the fix and pass after the fix.
+- Confirm results with a **real build and test run**. IDE diagnostics after edits can reflect a stale index.
+
+## Adapt to the Stack
+
+Before you write tests, read existing tests and CI config to detect the project's test framework, fixture or mock helpers, and run command. If the project ships its own QA skill, follow its stack-specific guidance instead of this generic version.

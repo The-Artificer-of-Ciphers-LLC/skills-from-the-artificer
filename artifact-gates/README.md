@@ -1,12 +1,13 @@
 # artifact-gates
 
-> A step that produces no artifact cannot be enforced, and will be skipped.
+> You cannot enforce a step that produces no artifact, so agents will skip it.
 
-Turns the blocking steps of a workflow directive into **preconditions**: each step writes a file,
-and the next action is denied until that file exists. Ships a config-driven PreToolUse hook, two
-example contracts, and an 81-case behavioral test suite. Runs in Claude Code, Codex and Antigravity.
+This tool turns blocking workflow steps into **preconditions**. Each step writes a file, and the
+hook denies the next action until that file exists. The package includes a config-driven `PreToolUse`
+hook, two example contracts, and an 81-case behavioral test suite. It runs in Claude Code, Codex,
+and Antigravity.
 
-Full rationale, contract schema, and design guidance: [`SKILL.md`](SKILL.md).
+See [`SKILL.md`](SKILL.md) for the full rationale, contract schema, and design guidance.
 
 ## What you get
 
@@ -21,16 +22,19 @@ artifact-gates/
 
 ## Install
 
-Three steps. The skill alone is inert — the hook is what enforces anything.
+Complete these three steps. The skill file alone does not enforce anything; the hook enforces the
+rules.
 
 ### 1. Install the skill
+
+Run the installer command:
 
 ```bash
 npx skills add The-Artificer-of-Ciphers-LLC/skills-from-the-artificer -g --skill artifact-gates \
   -a claude-code -a codex -a antigravity
 ```
 
-Or manually:
+Or copy the skill file manually:
 
 ```bash
 mkdir -p ~/.claude/skills/artifact-gates
@@ -38,6 +42,8 @@ cp SKILL.md ~/.claude/skills/artifact-gates/
 ```
 
 ### 2. Install the hook
+
+Copy `hooks/artifact-gate.cjs` into your hooks directory:
 
 ```bash
 mkdir -p ~/.claude/hooks
@@ -48,8 +54,8 @@ cp hooks/artifact-gate.cjs ~/.claude/hooks/
 
 #### Claude Code: `settings.json`
 
-Both matchers are required — one gates file edits, the other gates commands. Use
-`~/.claude/settings.json` for all projects, or `<repo>/.claude/settings.json` for one.
+Add both matchers to `~/.claude/settings.json` for all projects, or to `<repo>/.claude/settings.json`
+for one project. One matcher gates file edits, and the other gates commands.
 
 ```json
 {
@@ -68,13 +74,15 @@ Both matchers are required — one gates file edits, the other gates commands. U
 }
 ```
 
-> Some Claude Code versions do not expand `~` in hook commands. If the gate seems inert, use the
-> absolute path (`/Users/you/.claude/hooks/artifact-gate.cjs`) — and see *Verify the install* below,
-> because a hook that silently does nothing is the one failure this whole tool exists to prevent.
+> Some Claude Code versions do not expand `~` in hook commands. If the gate does nothing, use the
+> absolute path (`/Users/you/.claude/hooks/artifact-gate.cjs`) and run the *Verify the install*
+> steps below.
 
 Restart Claude Code.
 
 #### Codex: `~/.codex/hooks.json`, or `.codex/hooks.json` in one repo
+
+Add this configuration to `~/.codex/hooks.json` or `.codex/hooks.json`:
 
 ```json
 {
@@ -89,10 +97,12 @@ Restart Claude Code.
 }
 ```
 
-Then open `/hooks` in Codex and trust it. Codex skips a new or edited hook until you do. Edits arrive as patches, and
-one patch can touch several files; the gate checks each of them.
+Open `/hooks` in Codex and trust the hook. Codex skips new or edited hooks until you trust them.
+Codex sends edits as patches that can touch multiple files, and the gate checks every file.
 
 #### Antigravity: `~/.gemini/config/hooks.json`, or `.agents/hooks.json` in one repo
+
+Add this configuration to `~/.gemini/config/hooks.json` or `.agents/hooks.json`:
 
 ```json
 {
@@ -107,66 +117,67 @@ one patch can touch several files; the gate checks each of them.
 }
 ```
 
-The Codex and Antigravity formats are tested here with the payloads in each tool's documentation, not in a live
-session. Trigger a gate once on purpose before you rely on it.
+We tested the Codex and Antigravity formats against documented payloads rather than live sessions.
+Trigger a gate intentionally once before you rely on it.
 
 ### 4. Adopt it in a repo
+
+Copy `contracts/minimal.json` to your repository root as `.artifact-gate.json`:
 
 ```bash
 cp contracts/minimal.json /path/to/repo/.artifact-gate.json
 ```
 
-Nothing is enforced yet. A family activates only when its **arm file** exists, so ordinary work in
-the repo is untouched until a directive run starts one:
+Nothing is enforced yet because a family activates only when its **arm file** exists. Ordinary work
+in the repo stays untouched until a directive run creates the arm file:
 
 ```bash
 mkdir -p .workflow/$(git rev-parse --abbrev-ref HEAD | tr -c 'A-Za-z0-9._-' '-')
 echo '{"started":"'"$(date -u +%FT%TZ)"'"}' > .workflow/<slug>/00-run.json
 ```
 
-From that point, editing `src/**` requires `10-design.md`, editing tests requires
+After you create the arm file, editing `src/**` requires `10-design.md`, editing tests requires
 `20-test-matrix.md`, and `git push` requires `30-review.json`.
 
-Add `.workflow/` (or whatever `dir` you chose) to `.gitignore` if the artifacts are working
-records rather than something you want reviewed. Committing them is also a legitimate choice —
-they make a PR's reasoning auditable.
+Add `.workflow/` (or your chosen `dir`) to `.gitignore` if you treat artifacts as local working
+records. You can also commit them so reviewers can audit a pull request's reasoning.
 
 ## Verify the install
 
-Run the suite against the shipped engine — it uses a throwaway git repo and touches nothing else:
+Run the test suite against the engine (it uses a temporary git repo and changes nothing else):
 
 ```bash
 bash test/gate-test.sh
 ```
 
-Expect `PASS=81 FAIL=0`. Then confirm the hook is actually wired into *your* session by arming a
-family and trying a gated edit — a hook registered with a wrong path fails open silently, and it
-looks exactly like a hook that is working and has nothing to complain about.
+Verify that the output reports `PASS=81 FAIL=0`. Then arm a family in your session and attempt a
+gated edit to confirm that the hook works. A hook with a wrong path fails open silently and looks
+like a passing hook.
 
 ## Writing your own contract
 
-Read [`SKILL.md`](SKILL.md) — particularly the three questions, which decide where the gates go.
-The short version:
+Read [`SKILL.md`](SKILL.md), especially the three design questions that place gates correctly:
 
-1. **What does this workflow actually skip?** Go look at a real run. Do not copy someone else's
-   artifact set; you will end up guarding things that were never at risk.
-2. **What is the highest-consequence action?** Gate that one, not the convenient one.
-3. **Would someone switch this off within a week?** If yes it is too broad. A disabled gate
-   enforces nothing.
+1. **What does this workflow actually skip?** Inspect a real run instead of copying another
+   workflow's artifacts.
+2. **What is the highest-consequence action?** Gate that action rather than a convenient one.
+3. **Would someone disable this gate within a week?** If yes, narrow its scope, because a disabled
+   gate enforces nothing.
 
-`contracts/full-example.json` shows the harder cases: per-issue artifacts keyed by a value captured
-out of the command, a repo-scoped family with an explicit disarm, and content assertions that turn
-merge policy — *admin-merge may bypass a missing reviewer, never a red CI or a conflict* — into
-something checked rather than remembered.
+`contracts/full-example.json` shows advanced patterns. It includes per-issue artifacts keyed from
+commands, a repo-scoped family with a disarm, and merge-policy content assertions.
 
 ## Uninstall
+
+Remove the skill and hook files, then delete the two `PreToolUse` entries from `settings.json`:
 
 ```bash
 rm -rf ~/.claude/skills/artifact-gates ~/.claude/hooks/artifact-gate.cjs
 # then remove the two PreToolUse entries from settings.json
 ```
 
-Per-repo, deleting `.artifact-gate.json` is enough — with no contract the hook allows everything.
+To disable enforcement in one repository, delete `.artifact-gate.json`. Without a contract file, the
+hook allows every action.
 
 ## License
 

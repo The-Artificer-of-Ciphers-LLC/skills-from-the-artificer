@@ -2,27 +2,30 @@
 
 ### 1. Preconditions
 **[BLOCKING]**
-1. **Base state — detect only; never rebase-push.** Fetch `origin/next`. If the PR branch is behind, record how far,
-   and whether it conflicts (`git merge-tree`). `next` uses a merge queue, so being BEHIND is never a finding, a blocker,
-   or a reason to rebase. Only a true content conflict is reportable (§1.5). A review session never pushes to a
-   contributor's branch; the queue session does so only per §10.
+1. **Check base state without rebasing or pushing.** Fetch `origin/next`. If the PR branch is behind, record the commit count and check for conflicts with `git merge-tree`. Because `next` uses a merge queue, being behind is never a finding, a blocker, or a reason to rebase. Report only a true content conflict (§1.5). A review session never pushes to a contributor's branch; the queue session pushes only per §10.
 
-2. Read `CONTEXT.md` directly but **not linearly** — it is a machine-greppable predicate fact-store (`CLASS.subkey=value`, one fact per line) at ~300 KB, so a linear read is ~200 K tokens of mostly-irrelevant predicates. Per `CLAUDE.md` → CODE DISCOVERY, `CONTEXT.md` is `grep` territory: read its heading structure, then grep the predicates governing the surfaces this PR touches (`RULESET.TESTS.*`, `RULESET.CONTRIB.*`, `RULESET.PR-SCOPE.*`, and any `DEFECT.*` in the diff's area). Never delegate it — `META.RULE.brief-must-cite-doc` needs verbatim IDs you read yourself. Read `CONTRIBUTING.md` sections "Pull Request Guidelines" + "CHANGELOG Entries" fresh. Precedence: `META.RULE.canonical-source-precedence=CONTRIBUTING.md > docs/adr/* > CONTEXT.md > agent memory`.
-3. Review related open issues to ensure alignment. Address overlaps.
-4. `gh pr view $PR --json author,title,body,labels,headRefName,headRefOid,baseRefName,mergeable` — confirm author is NOT in `OWNER_LOGINS`/`OWNER_NAMES`. If it is, HALT. Keep `headRefName` + `headRefOid`; §1.6b needs both.
-5. **Merge Conflict Gate:** **First apply the §1.8 stale clock:** a PR the clock nudges or closes is handled there and no new review is posted — a fresh review would restart the clock on an abandoned PR. Only then verify mergeable state (pre and post-rebase). If `CONFLICTING`, post a request-changes review (formal `--request-changes` with the §8.1 `### Graph Evidence` section — never a plain `--comment`) highlighting the exact conflicts for author resolution, then HALT. **Repeat conflict (owner ruling 2026-12-24):** when the last review posted on this PR was also conflict-only, do not HALT. Run every remaining step on the conflicted head, and post one full review (§8, with the full `### Review passes` ledger) that carries the conflict as a Blocker beside the other findings. Review everything since the last review that read the code, not only since `lastReviewedSha`. The verdict is still request-changes: a conflicting PR is never approved. If only generated files conflict, say in the review that the maintainer may merge `next` and regenerate them (§10), and that the author is free to do it first. `BEHIND` with no conflict is NOT this gate (§1.1).
-6. **CI Status Gate — TWO checks, both required.**
-   **⚠️ `statusCheckRollup` / `gh pr checks` CANNOT see a run that never started.** GitHub gates fork and first-time-contributor `pull_request` workflows at `action_required` pending maintainer approval. Those runs are **absent from the rollup entirely** — not pending, not failing, just missing — so a PR whose whole test matrix is unapproved reports **all-green with exit 0**. (Verified on PR #2412: `gh pr checks` → 8 checks, all pass, exit 0, while `Tests`, `Security Scan`, `Docs Required`, `Changeset Required`, and `Validate Branch Name` all sat at `action_required` for that exact head SHA. This is what made a batch of PRs look green.)
-   - **6a. Rollup check** — `gh pr view $PR --json statusCheckRollup,mergeable,mergeStateStatus`. Any `FAILURE`/`ERROR` → post failure logs, request changes, HALT. **Two exceptions.** (1) A red `Self-test report` whose only complaint is a stale `head_sha`, when the head is a §10 merge commit and the report names that commit's first parent. The maintainer's push caused it, so it is not a finding and does not make CI red. (2) **Honest skip (owner ruling 2026-12-24):** a red `Self-test report` whose reason is `fail_suite_not_passed` and whose only problem is the suite result, when the report names the current head, `full_suite.result` is `skipped` (not `failed`), and the author says why the suite could not run. It is not a finding and does not block an approval or a merge, provided every other check is green and this repo's own full `Tests` run passed on this head. A missing, malformed, stale or false report still blocks. `Reviewed or maintainer` only waits for the approval and is not a CI failure either.
-     **⚠️ Deduplicate to latest-per-name before believing a `FAILURE`.** The rollup returns *every* check run for the SHA, including superseded ones, so a check that failed and was later re-run green appears **twice** — once red, once green — and the red entry is indistinguishable from a live failure. (Verified on PR #2436: four runs named `Pull request template format`, the two older ones `failure`, the newest `success`. Taking the rollup at face value would have requested changes on an already-fixed check.) Always collapse by name, newest `started_at` wins:
+2. **Read `CONTEXT.md` via grep, never linearly.**
+
+   It is a ~300 KB predicate fact-store (`CLASS.subkey=value`, one per line) using ~200 K tokens. Per `CLAUDE.md`, read its heading structure first. Then grep predicates for touched surfaces (`RULESET.TESTS.*`, `RULESET.CONTRIB.*`, `RULESET.PR-SCOPE.*`, and `DEFECT.*`). Do not delegate this step, because `META.RULE.brief-must-cite-doc` requires verbatim IDs you read yourself. Read `CONTRIBUTING.md` sections "Pull Request Guidelines" and "CHANGELOG Entries" fresh. Follow `META.RULE.canonical-source-precedence=CONTRIBUTING.md > docs/adr/* > CONTEXT.md > agent memory`.
+3. **Review related open issues** to confirm alignment and address overlaps.
+4. **Verify PR metadata and author.** Run `gh pr view $PR --json author,title,body,labels,headRefName,headRefOid,baseRefName,mergeable`. Confirm that the author is not in `OWNER_LOGINS` or `OWNER_NAMES`; if so, HALT. Retain `headRefName` and `headRefOid` for §1.6b.
+5. **Merge Conflict Gate:** Apply the §1.8 stale clock first. If the clock nudges or closes the PR, handle it there. Post no new review so the clock does not reset. Otherwise, verify mergeable state before and after rebase. If `CONFLICTING`, post a formal `--request-changes` review (including `### Graph Evidence` per §8.1, never `--comment`). List the exact conflicts, then HALT. **Repeat conflict (owner ruling):** if the previous review was also conflict-only, do not HALT. Run all remaining steps on the conflicted head. Post one full review (§8, with `### Review passes`) listing the conflict as a Blocker. Review everything since the last code review, not only since `lastReviewedSha`. Always request changes on a conflicting PR. If only generated files conflict, note that the maintainer may merge `next` and regenerate them (§10). The author may also regenerate them first. `BEHIND` without conflicts does not trigger this gate (§1.1).
+6. **CI Status Gate — run both checks.**
+   **Warning:** `statusCheckRollup` and `gh pr checks` omit unapproved `action_required` runs on fork and first-time-contributor PRs. Because missing runs do not fail, an unapproved PR can report all-green with exit 0. (Rationale: PR #2412 reported 8 passing checks while `Tests`, `Security Scan`, `Docs Required`, `Changeset Required`, and `Validate Branch Name` sat at `action_required`.)
+   - **6a. Rollup check:** Run `gh pr view $PR --json statusCheckRollup,mergeable,mergeStateStatus`. On `FAILURE` or `ERROR`, post failure logs, request changes, and HALT. Two exceptions apply:
+     (1) A red `Self-test report` citing only a stale `head_sha` when the head is a §10 merge commit. The report must name that commit's first parent. The maintainer push caused it, so it is not a finding.
+     (2) **Honest skip (owner ruling):** a red `Self-test report` with reason `fail_suite_not_passed` when it names the current head. `full_suite.result` must be `skipped`, and the author must explain why. This is not a finding if all other checks and this repo's `Tests` run passed on this head. Missing, malformed, stale, or false reports still block. `Reviewed or maintainer` waits for approval and is not a CI failure.
+
+     **Deduplicate by check name before trusting a `FAILURE`.**
+     The rollup includes superseded runs, so a check that failed and later passed appears twice. Rationale: PR #2436 had older `failure` runs beside a newer `success` run. Collapse by name so the newest `started_at` wins:
      ```bash
      gh api "repos/open-gsd/gsd-core/commits/$SHA/check-runs?per_page=100" --paginate \
        --jq '.check_runs[]|[.name,(.conclusion//.status),.started_at]|@tsv' \
      | sort -t$'\t' -k1,1 -k3,3r \
      | awk -F'\t' '!seen[$1]++ && $2!="success" && $2!="skipped" {print $2"  "$1}'
      ```
-     Empty output = genuinely green. Only a name whose *newest* run is non-success is a real failure.
-   - **6b. Pending-approval queue check** — never skip, even when 6a is fully green:
+     Empty output confirms green CI. Only a check whose newest run failed is a real failure.
+   - **6b. Pending-approval queue check:** Run this check always, even when 6a is green:
      ```bash
      gh pr view $PR --json headRefName,headRefOid -q '.headRefName + " " + .headRefOid'
      # then, with BR=<headRefName> SHA=<headRefOid>:
@@ -30,47 +33,36 @@
        | jq -r --arg sha "$SHA" '[.workflow_runs[] | select(.head_sha==$sha)] as $p
            | "pending=\($p|length)", ($p[] | "  \(.id)\t\(.name)")'
      ```
-     Two mechanics that bite: **scope by `head_sha`** — the branch filter alone returns every historical push's runs (45 on #2412 vs the 5 that are live), and **pipe to real `jq`** — `gh api --jq` rejects `--arg` (`accepts 1 arg(s), received 4`).
-   - **6c. Record the pending run IDs — do NOT release them here.** Releasing costs real CI minutes on a fork PR, and at precondition time you have no verdict to justify spending them: §1 runs *before* the substance review in §§3–7. Capture `pending`, the run IDs, and their names into the run's notes (they go in the ledger), then continue the review. The release decision belongs to **§9**, after findings are known.
-     > This ordering is load-bearing. The earlier form of this step read "if the verdict is otherwise clean, approve the runs" — a verdict §1 cannot have. Following it literally means either releasing CI blind on every fork PR, or quietly deferring anyway with no step that owns the decision.
-   - **6d.** A PR whose tests never executed is **not approvable** and **never merged** (§9B) under §8's zero-tolerance policy. "Rollup was green" is not evidence tests ran. `pending > 0` does **not** by itself justify request-changes either — it is a maintainer-side gate, not a contributor defect. Judge the substance on the diff, then let §9 decide the release.
-7. **Activity State:** read the conversation per *Follow-ups* in the core file. If the ledger's head matches and nothing
-   from anyone else is newer than its `reviewedAt`, this PR is "nothing new" (core step 2): apply §1.8 and end this PR. Measure
-   from your last real review or comment, not from a broadcast notice posted to every PR (e.g. the merge-queue
-   heads-up). A follow-up that needs the maintainer's decision goes in the report under `QUESTIONS FOR @trek-e`; the
-   review still covers everything that does not depend on it.
-8. **Stale clock (Warden ADR 0002).** It runs only on a PR awaiting its author after the maintainer responded or a
-   review was posted; a PR nobody answered is review work, never stale. Measure from that response or review to the
-   author's latest commit, comment or reply.
-   - Past each of `NUDGE_HOURS` with no author activity, and not yet nudged for that mark (ledger `nudges`): post one
-     `--comment` that opens with `AI-assisted review by @trek-e.`, lists the open findings in one line each, and says
-     the PR is closed after `CLOSE_DAYS` days without activity. Record the time in `nudges`.
-     The second nudge is due 24 hours after the first at the earliest, also when the first one came late.
-   - `CLOSE_DAYS` after the **first nudge since that review**, with no author activity in between. No nudge, no close: a PR that was
-     never nudged gets the nudge now, however old the review is (owner ruling 2026-12-22, after three PRs were closed unwarned and
-     reopened). Then: if `AUTONOMOUS` = `true`, close it with: *"AI-assisted review by @trek-e. Closing this PR as
-     stale: there has been no activity for 5 days since the reminder. If the linked issue is still open, it goes back to
-     the queue, and anyone can pick up from this branch with a Co-authored-by credit. Feel free to reopen when you can
-     continue."* If `AUTONOMOUS` = `false`, put the recommended close in the report and post nothing. Then HALT.
-9. Extract linked issue. Per `CI.GATE.issue-link-required` — if missing, post request-changes review and HALT.
-10. `gh issue view <N> --json labels,title,body,state,stateReason,closedByPullRequestsReferences` for classification.
-    - **10b. Closed-Issue Gate.** A PR whose linked issue is already `state: CLOSED` is reviewing work against a resolved target. The substantive review is wasted: the fix shipped, the labels reflect a decided outcome, and `Fixes #N`/`Closes #N` in the PR body is now an inert keyword that strands the PR open (nothing left to auto-close). Reject and close:
+     Scope by `head_sha` so historical pushes are excluded, and pipe to `jq` because `gh api --jq` rejects `--arg`.
+   - **6c. Record pending run IDs without releasing them.** Releasing spends CI minutes before substance review (§§3–7) produces a verdict. Record `pending`, the run IDs, and their names in the run notes for the ledger, then continue. Section 9 decides the release after findings are known.
+   - **6d.** Under §8's zero-tolerance policy, never approve or merge (§9B) a PR whose tests never executed. A green rollup does not prove tests ran. However, `pending > 0` is a maintainer gate and does not by itself justify requesting changes. Judge the diff first, then let §9 decide the release.
+7. **Activity State:** Read the conversation per *Follow-ups* in the core file. If the ledger's head matches and no external activity is newer than `reviewedAt`, apply §1.8 and end this PR. Measure from your last real review or comment, not from a broadcast notice. Place maintainer-decision follow-ups under `QUESTIONS FOR @trek-e` in the report, and review everything else.
+8. **Stale clock (Warden ADR 0002):**
+
+   Apply this clock only to a PR awaiting its author after a maintainer response or review. Never mark an unanswered PR as stale. Measure from that response or review to the author's latest commit, comment, or reply.
+   - If past a `NUDGE_HOURS` mark with no author activity and no prior nudge for that mark (ledger `nudges`), post one `--comment`. Open with `AI-assisted review by @trek-e.` and summarize open findings in one line each. State that the PR closes after `CLOSE_DAYS` days of inactivity. Record the time in `nudges`. Send the second nudge at least 24 hours after the first, even if the first was late.
+   - Close `CLOSE_DAYS` days after the **first nudge since that review** if no author activity occurred. Never close without a prior nudge; if unnudged, post the nudge now regardless of age. (Rationale: owner ruling after three PRs were closed without warning.) If `AUTONOMOUS` is `true`, close with the following comment:
+     > "AI-assisted review by @trek-e. Closing this PR as stale: there has been no activity for 5 days since the reminder. If the linked issue is still open, it goes back to the queue, and anyone can pick up from this branch with a Co-authored-by credit. Feel free to reopen when you can continue."
+     If `AUTONOMOUS` is `false`, recommend closing in the report without posting. Then HALT.
+9. **Extract the linked issue.** Per `CI.GATE.issue-link-required`, if the linked issue is missing, post a request-changes review and HALT.
+10. **Inspect the linked issue** with `gh issue view <N> --json labels,title,body,state,stateReason,closedByPullRequestsReferences` for classification.
+    - **10b. Closed-Issue Gate.** Reject and close a PR targeting an already `CLOSED` issue. The work is resolved and closing keywords cannot auto-close it:
       ```bash
       STATE=$(gh issue view <N> --json state -q '.state')
       # if STATE == CLOSED:
       gh pr close $PR --comment "Closing: linked issue #<N> is already CLOSED (<stateReason>) — the work this PR targets has been resolved. A PR against a closed issue cannot be reviewed for fit or merged. If this is genuinely new coverage or a follow-up, please open a fresh issue describing the gap first, then re-open or file a new PR referencing it."
       ```
-      Record `OUTCOME: closed` with "linked issue already closed" in the report and HALT. **Two narrow exceptions** where a closed linked issue is acceptable and the PR proceeds to review:
-      1. **Test/docs-only PR** (`test(...)`, `docs(...)` conventional type) that adds regression coverage or documentation for the *already-shipped* fix, AND the PR body does **not** carry a closing keyword (`Fixes`/`Closes`/`Resolves #N`) against the closed issue. If it does carry the keyword, that is a Minor finding (drop the keyword); carry on with the full review.
-      2. **The PR explicitly supersedes/reopens** — body names the prior fix PR and states it was incomplete/incorrect, with evidence (e.g. the prior fix's test now fails). Verify the claim; if unfounded, close per above.
-      The close rationale goes in the `gh pr close` comment, which needs no `### Graph Evidence` section.
-11. Work in the step 3 worktree, which is the PR's head with the latest `next` fetched beside it (indexed once, per *Memtrace first*). Do not `gh pr checkout`: it needs a local branch that an interrupted review may still hold. Then, for the PR as a whole:
-	- `detect_changes` with the saved diff — the changed symbols and what they reach. One call; everything below works from its list.
-	- `get_impact` — blast radius: affected symbols and files, and the risk rating. Ask for each changed symbol that is exported or used outside its own file, the riskiest first. Capture this for the review body; it is the line §8.1 requires.
-	- `get_symbol_context` — callers, callees and role, where `get_impact` has not already said it. When the diff changes an interface, base class, export surface or type, use `analyze_relationships` to check every implementer and consumer moved with it, plus a grep for the name in tests and docs.
-	- Fallback when Memtrace is unavailable: `codegraph impact`, `codegraph callers`, `codegraph callees` on the same symbols.
-11b. **Risk-tier the PR before deciding how hard to review it.** Tier from this PR's own diff and the §1.11 results; there is no sweep baseline any more.
-	- **Full tier** if any of these holds: the blast radius reaches files outside the changed files' own directory; `get_impact` rates it high or critical; the diff changes an exported symbol, a shared constant or parser, a shipped `gsd-core/workflows/*` or `commands/*` file, CI config, or a security-sensitive path (auth, tokens, shell exec, file writes outside the repo); or the diff is over 300 changed lines of non-test source.
+      Record `OUTCOME: closed` with "linked issue already closed" in the report and HALT. **Two exceptions** allow review to proceed:
+      1. **Test/docs-only PR** (`test(...)` or `docs(...)` type) adding coverage or docs for the shipped fix, without a closing keyword (`Fixes`/`Closes`/`Resolves #N`). If it includes a closing keyword, flag a Minor finding to remove it and continue the full review.
+      2. **Explicit superseding PR** whose body names the prior fix PR and gives evidence that it failed or was incomplete. Verify the claim; if unfounded, close the PR as above.
+      The close comment needs no `### Graph Evidence` section.
+11. **Analyze the PR in the step 3 worktree** (the PR head with latest `next` fetched beside it). Index it once per *Memtrace first*. Do not run `gh pr checkout`, which holds a local branch if interrupted. Run these checks for the PR:
+	- Run `detect_changes` with the saved diff to list changed symbols and their reach.
+	- Run `get_impact` on each changed exported or cross-file symbol, starting with the riskiest. Capture blast radius and risk rating for §8.1.
+	- Run `get_symbol_context` for callers, callees, and role where `get_impact` omitted them. If the diff changes an interface, base class, export surface, or type, run `analyze_relationships` to check implementers and consumers. Also grep tests and docs for the name.
+	- If Memtrace is unavailable, run `codegraph impact`, `codegraph callers`, and `codegraph callees` on the same symbols.
+11b. **Assign a risk tier** from the PR's diff and §1.11 results (no sweep baseline is used):
+	- **Full tier** if blast radius leaves the changed files' directory or `get_impact` rates risk high or critical. It is also Full tier if non-test source changes exceed 300 lines. Finally, it is Full tier if the diff modifies an exported symbol, shared constant, parser, `gsd-core/workflows/*`, `commands/*`, CI config, or security-sensitive path.
 	- **Light tier** otherwise.
-	- The tier sets how deep the reading goes, never which steps run (hard rule 9). Record it and why in the review body: a one-line diff to a chokepoint and a 400-line diff to a leaf module are not the same review.
+	- The tier adjusts reading depth only and never skips steps (hard rule 9). Record the tier and reason in the review body.
 12. *(Retired for the Warden MVP: no fleet intent. The Warden's ledger and per-item lock claim the PR.)*

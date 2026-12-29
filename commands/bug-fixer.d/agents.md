@@ -1,29 +1,27 @@
 # Agents
 
-You diagnose, decide, read the diffs and ship. Agents write code, review and look things up. They start without your context, so the brief is all they know.
+You diagnose, decide, read diffs, and ship. Agents write code, review, and look up details. Because agents start without your context, the brief supplies everything they know.
 
 | Work | `subagent_type` | `model` |
 |---|---|---|
-| tests, fix, regeneration, rebase | `general-purpose` | `sonnet` |
-| review | `maintainer-reviewer` | `opus` |
-| lookups, long logs | `general-purpose` | `haiku` |
+| Tests, fix, regeneration, rebase | `general-purpose` | `sonnet` |
+| Review | `maintainer-reviewer` | `opus` |
+| Lookups, long logs | `general-purpose` | `haiku` |
 
-Always set `model`; a call without it is denied. No agent for something you can do in a few calls.
+Always set `model`, because a call without it is denied. Do not start an agent for work you can finish in a few calls.
 
-**The brief** goes into `SCRATCH/<N>/brief-<what>.md`; the prompt is one line that names it. It holds:
+**Write the brief** into `SCRATCH/<N>/brief-<what>.md` and pass a one-line prompt naming it. Include:
 
-1. `$ARTIFICER_DIR/claude-guards/agent-contract.md`, copied word for word, with its `REGISTER-WITH-MEMTRACE: source_id=<what>-<N> repo_id=<id>` line filled in. Memtrace unavailable → leave that line out.
-   Otherwise also give it its own fleet id, `agent-<N>-<what>`: the contract asks for it.
-2. The worktree (absolute path), the commit, and that all work stays there. If it changes files: "Change source only with the Edit tool. If a hook denies a call, do what it says, or stop and report it. Do not reword the command."
-3. **TASKS**, numbered. For a fix: which file and function, what must be true afterwards, which tests, and the commands to run at the end with the result they must have. For a review: what to judge, not what you expect it to find.
-4. What it must not do: tests with `npm test` or `node --test`, pushes, anything on GitHub, other files.
-5. **RETURN**: at most 30 lines. For a fix: commit, exit codes, `git status`, what was not run. For a review: commit, findings with severity, `file:line` and a concrete way it goes wrong, what was not checked.
+1. `$ARTIFICER_DIR/claude-guards/agent-contract.md` copied verbatim, with `REGISTER-WITH-MEMTRACE: source_id=<what>-<N> repo_id=<id>` filled in. If Memtrace is unavailable, omit that line. Otherwise, also assign a unique fleet ID, `agent-<N>-<what>`, as required by the contract.
+2. The absolute worktree path, the commit, and the rule that all work stays there. For file changes, include: "Change source only with the Edit tool. If a hook denies a call, do what it says, or stop and report it. Do not reword the command."
+3. **TASKS** (numbered). For a fix, specify the file, function, postconditions, tests, and end commands with expected results. For a review, specify what to evaluate, not what you expect to find.
+4. Prohibited actions: `npm test`, `node --test`, pushes, GitHub writes, and edits to other files.
+5. **RETURN** (at most 30 lines). For a fix: commit, exit codes, `git status`, and anything not run. For a review: commit, findings with severity, `file:line`, concrete failure mode, and anything not checked.
 
-Then:
+Follow these rules:
 
-- **One writer per worktree.** A reader beside it is fine when it reads a commit.
-- Independent agents start in one message.
-- A follow-up on the same piece goes to the same agent (`SendMessage`); it still has the context. Something new gets a new agent.
-- Do not wait for one, and do not ask it how it is going. It wakes you.
-- **Its report is a claim.** Before you act: read the diff, or run the one command that proves the point. With Memtrace, `fleet_get_episode` with the id in its first line must answer `found: true`. No diff, no id, no
-  output → the work was not done.
+- **One writer per worktree.** A reader may run beside it when reading a commit.
+- Start independent agents in one message.
+- Send follow-ups on the same work to the same agent via `SendMessage`. Start a new agent for new work.
+- Do not poll or ask an agent for status; it wakes you when finished.
+- **Treat an agent report as a claim.** Before acting, read the diff or run the proving command. With Memtrace, `fleet_get_episode` with the ID in its first line must return `found: true`. Without a diff, ID, or output, the work was not done.

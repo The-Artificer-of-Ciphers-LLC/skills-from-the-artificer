@@ -1,76 +1,74 @@
 # Failing test first, the fix, the test machines
 
 ## 1. The test matrix
-Write `50-test-matrix.md` before any test, with the `qa-test-architect` skill when the input space is not obvious.
+Write `50-test-matrix.md` before writing any test. Use the `qa-test-architect` skill when the input space is not obvious.
 
 `| # | Input class | Category | Expected | Test name | RED proven (sha) | Covered? |`
 
-- **Row 1 is the regression test**: the reproduction, through the path that production uses.
-- One row for each must-have that can be tested, and one for each item under *Not the bug*.
-- Limits: one below, at, one above. Parsers, budgets and two-way mappings: at least one `fast-check` property.
-- The rows that people forget: valid JSON that is not an object, an empty file, CRLF, the second occurrence, the default-argument caller, Windows paths.
+- **Row 1 is the regression test:** Use the reproduction through the production path.
+- Add one row for each testable must-have and one row for each item under *Not the bug*.
+- Test boundary limits: one below, at, and one above. For parsers, budgets, and two-way mappings, add at least one `fast-check` property.
+- Include commonly missed cases: valid non-object JSON, an empty file, CRLF, a second occurrence, a default-argument caller, and Windows paths.
 
-Test rules are in `TESTING-STANDARDS.md` and `CONTRIBUTING.md`. What bites most:
-- test behavior, never source text (`readFileSync` + `includes`);
-- no elapsed time and no longer timeout: wait for a signal, inject the clock;
-- make file errors with a patched `fs` method, restored in `finally`, not `chmod` (root ignores it);
-- a bare `return` counts as a pass. Use `t.skip()`.
+Follow the test rules in `TESTING-STANDARDS.md` and `CONTRIBUTING.md`:
+- Test behavior, never source text (`readFileSync` + `includes`).
+- Avoid elapsed-time waits and longer timeouts; wait for a signal and inject the clock.
+- Simulate file errors by patching an `fs` method and restoring it in `finally`, not with `chmod` (which root ignores).
+- Do not use a bare `return` to skip a test because it counts as a pass; use `t.skip()`.
 
-## 2. Write it
-Give the work to an agent (`agents.md`) with the diagnosis and the matrix. One agent writes per worktree. In order:
+## 2. Write the test and fix
+Assign the work to an agent (`agents.md`) with the diagnosis and the matrix. Use one writer agent per worktree in this order:
 
-1. The tests of row 1 and the must-haves. **Commit.** That commit is the RED sha.
-2. The fix, at the seam that the diagnosis names. **Commit.**
-3. Everything the change drags along: generated files, baselines, docs, changeset with `pr: 0` (`changeset-author` skill). List in *Before the test run*.
+1. Write the tests for row 1 and the must-haves, then **commit**. This commit is the RED SHA.
+2. Write the fix at the seam named in the diagnosis, then **commit**.
+3. Update everything the change affects: generated files, baselines, docs, and a changeset with `pr: 0` (`changeset-author` skill). See *Before the test run*.
 
-Then read the diff yourself, in full: `git diff origin/next...HEAD`. An agent's report is a claim. Check that each hunk serves the diagnosis and that nothing is larger than it must be.
+Read the full diff yourself with `git diff origin/next...HEAD`. Treat an agent report as a claim. Verify that every hunk serves the diagnosis and stays minimal.
 
-**Everything else you find gets one of two ends:**
-- **fixed here** (the default): old bugs next to it, a bad test, a wrong comment;
-- **its own issue**, when it is separate, large and older than your change, so that it would bury this fix. Filing is a question. After the yes, its number goes into `findings_not_fixed`.
+**Handle every other finding in one of two ways:**
+- **Fix it here (default):** Fix adjacent old bugs, bad tests, and wrong comments in this PR.
+- **File a separate issue:** If the finding is separate, large, and older, ask to file an issue. After approval, record its number in `findings_not_fixed`.
 
 ## 3. Before the test run
-A run takes long, and these are known to fail it. Do them all first, in one command where you can:
+Test runs take a long time, and these checks catch common failures. Run them first, combined in one command where possible:
 
-- `npm run build:lib`, then `npm run lint:ci`. **Check the exit code**, not the text. (`lint` is a different, smaller set.) With odd results, delete `node_modules/.cache/eslint` first.
-- Shipped text, a workflow or an agent file changed → `node scripts/benchmark-compact-content.cjs --write`, the size baseline, and the `Emitted-Drift-Ack-Growth` trailer the lint asks for.
-- A new test file → the tier lists for platform and macOS.
-- `GITHUB_BASE_REF=next node scripts/changeset/lint.cjs`. Without the variable it passes without looking at your branch. Its only complaint may be `pr: 0`.
-- `npm run regen:derived` when a lint names a generated file.
-- New shipped files, hooks or platform code → the `ci-preflight` skill.
-- `git diff --stat origin/next...HEAD` shows only your files, and `git status` is clean. **The run tests commits, not the working tree.**
+- Run `npm run build:lib`, then `npm run lint:ci`, and **check the exit code** rather than the text (`lint` runs a smaller set). If you get odd results, delete `node_modules/.cache/eslint` first.
+- If shipped text, a workflow, or an agent file changed, run `node scripts/benchmark-compact-content.cjs --write`, update the size baseline, and add the `Emitted-Drift-Ack-Growth` trailer required by lint.
+- If you added a test file, update the tier lists for platform and macOS.
+- Run `GITHUB_BASE_REF=next node scripts/changeset/lint.cjs`. Without `GITHUB_BASE_REF`, it passes without checking your branch. Its only allowed complaint is `pr: 0`.
+- Run `npm run regen:derived` if a lint names a generated file.
+- If you added shipped files, hooks, or platform code, run the `ci-preflight` skill.
+- Verify that `git diff --stat origin/next...HEAD` lists only your files and `git status` is clean. **The runner tests commits, not the working tree.**
 
-A size or drift limit is raised with a reason, as its ADR says. Never split a string or hide a word to get past a check.
+Raise a size or drift limit only with a reason as described in its ADR. Never split a string or hide a word to bypass a check.
 
-## 4. Run
-Read the `gsd-test-verify` skill once per run of this command. Two points here are newer than its text: `--bench` is required, and `run_in_background` is denied. In short:
+## 4. Run the tests
+Read the `gsd-test-verify` skill once per run of this command. Note two newer requirements: `--bench` is required, and `run_in_background` is denied.
 
-1. `git rev-parse HEAD` in its own call.
-2. From the issue's worktree, with that commit written out:
+1. Run `git rev-parse HEAD` in its own call.
+2. From the issue worktree, run with the literal commit SHA:
    ```bash
    nohup node <MAIN>/.claude/hooks/gsd-verify-and-record.cjs --head <40 hex> --bench plex2 > <SCRATCH>/<N>/green.log 2>&1 &
    ```
-   No `--base` (it would use the old local `next`), no `timeout`, no `run_in_background`, no pipe.
-3. Give the log to `bug-watch.cjs wait` and work on something else.
+   Omit `--base` (which uses the old local `next`), `timeout`, `run_in_background`, and pipes.
+3. Pass the log to `bug-watch.cjs wait` and work on another task.
 
-- **Two machines, two runs.** A worktree can have one run per machine, so the RED commit can run on one while the fixed commit runs on the other. Keep both machines busy; a run for another issue goes to whichever is free.
-  Free means that none of your runs is on it. Load average says nothing: it counts tasks that wait for the disk, and it led to the slower machine twice.
-- **RED must fail for the right reason**: row 1 fails, with the assertion you wrote, and nothing else does. Put the sha in the matrix. If it passes, the test does not show the bug.
-- **The review can run at the same time** as the GREEN run when a machine is free (`04-review.md`). When it changes code, end the old run at once: `gsd-test-verify`, step 7. Only a run you started, by exact pid.
-  Then stop the waiter that watches its log and start one without it. `LOG … quiet for 60 minutes` means: look whether that run is still alive.
-- `npm test` and `node --test` are blocked here. `gsd-test` is the only runner.
+- **Use both machines:** A worktree allows one run per machine, so run the RED commit on one machine and the fixed commit on the other. Keep both machines busy by assigning another issue to a free machine. A machine is free when none of your runs is on it. Ignore load average, which counts disk-wait tasks and previously misrouted runs to the slower machine.
+- **Verify RED fails for the right reason:** Row 1 must fail with your assertion, and all other tests must pass. Record the SHA in the matrix. If RED passes, the test does not demonstrate the bug.
+- **Run review in parallel:** Start the review (`04-review.md`) during the GREEN run when a machine is free. If review changes code, stop the old run immediately (`gsd-test-verify` step 7, exact PID). Stop the waiter, then start a new waiter without that log. If `LOG … quiet for 60 minutes` appears, check whether that run is still alive.
+- Do not use `npm test` or `node --test`, because they are blocked here. `gsd-test` is the only allowed runner.
 
 ## 5. Read the verdict
-The last line with `"type":"verdict"` counts, and it must name your commit.
+The last line containing `"type":"verdict"` is authoritative and must name your commit.
 
-| Outcome | Do |
+| Outcome | Action |
 |---|---|
-| `passed`, and the log says `recorded pass` | Add a journal entry for this commit (`<MAIN>/.claude/hooks/gsd-journal.sh add`, text on stdin with the lines `**Decision:**`, `**Evidence:**`, `**Gates:**`, `**Open:**`), then the next section. |
-| `failed` | Read every failure. Yours → fix it. Looks like it is not yours → prove that (`06-queue.md`, *Proof of a cause*) and fix the cause here anyway. |
-| `infra_error`, `reaped` | Read why. Machine full or slow → `bench-orphan-sweep` skill: only the owner develops here, so containers that are days old are orphans; remove them by exact name. Cause removed → a new run is right. No cause found, or the same again → `needs-decision` with the verdict line word for word. |
+| `passed`, and the log contains `recorded pass` | Add a journal entry for this commit (`<MAIN>/.claude/hooks/gsd-journal.sh add` with `**Decision:**`, `**Evidence:**`, `**Gates:**`, and `**Open:**` lines on stdin), then proceed. |
+| `failed` | Inspect every failure. Fix your own failures. If a failure appears unrelated, prove the cause (`06-queue.md`, *Proof of a cause*) and still fix it here. |
+| `infra_error`, `reaped` | Inspect the reason. If the machine is full or slow, run the `bench-orphan-sweep` skill to remove multi-day-old orphan containers by exact name. Once the cause is removed, start a new run. If no cause is found or it repeats, set state to `needs-decision` with the verbatim verdict line. |
 
-**A failure that is gone in the next run is not solved.** It is a race, a shared temp folder, load order or a wall-clock limit. Find it and fix the test or the code.
+**A failure that disappears on the next run is not solved.** It indicates a race, shared temp folder, load order issue, or wall-clock limit. Find and fix the test or code.
 
-**Any new commit needs its own pass**, except when only docs or the changeset changed: the same command then carries the pass over in seconds.
+**Every new commit requires its own pass**, except when only docs or the changeset changed. In that case, the same verify command carries the pass over in seconds.
 
-Next: `04-review.md`, or `05-ship.md` when the review is already clean.
+Next: `04-review.md`, or `05-ship.md` if the review is already clean.

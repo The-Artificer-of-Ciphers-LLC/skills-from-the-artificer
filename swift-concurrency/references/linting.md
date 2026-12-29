@@ -1,50 +1,54 @@
 # Linting & Concurrency
 
-Use this when:
+Use this reference when:
 
-- SwiftLint flags `async_without_await` or other concurrency-related warnings.
-- You need to decide whether to suppress, fix, or reconfigure a concurrency lint rule.
+- SwiftLint flags `async_without_await` or other concurrency warnings.
+- You must decide whether to suppress, fix, or reconfigure a concurrency lint rule.
 
 Skip this file if:
 
 - The issue is a compiler diagnostic, not a lint rule. Use `actors.md`, `sendable.md`, or `threading.md`.
 
-Jump to:
+## Contents
 
-- SwiftLint Concurrency Rules Overview
-- `async_without_await` Rule
-- Suppression Strategies
+- [SwiftLint Concurrency Rules Overview](#swiftlint-concurrency-rules-overview)
+- [SwiftLint: `async_without_await`](#swiftlint-async_without_await)
+- [Compiler Warnings: Sendable & Isolation](#compiler-warnings-sendable-isolation)
+- [Suppression Strategies](#suppression-strategies)
 
 ## SwiftLint Concurrency Rules Overview
 
-SwiftLint provides several rules targeting async/await and concurrency patterns. Understanding when to fix vs. suppress is critical.
+SwiftLint provides several rules for `async`/`await` and concurrency patterns. Knowing when to fix or suppress a rule is critical.
 
 | Rule | Default | Purpose |
 |------|---------|---------|
 | `async_without_await` | warning | Flags `async` functions that never await |
 | `unowned_variable_capture` | warning | Warns about `unowned` in closures (risky in async) |
-| `class_delegate_protocol` | warning | Ensures delegates are class-bound (AnyObject) |
-| `weak_delegate` | warning | Delegates should be weak to avoid retain cycles |
+| `class_delegate_protocol` | warning | Ensures delegates are class-bound (`AnyObject`) |
+| `weak_delegate` | warning | Warns that delegates should be weak to avoid retain cycles |
 
 ## SwiftLint: `async_without_await`
 
-- **Intent**: A declaration should not be `async` if it never awaits.
-- **Never "fix"** by inserting fake suspension (e.g. `await Task.yield()`, `await Task { ... }.value`). Those mask the real issue and add meaningless suspension points.
-- **Legit use of `Task.yield()`**: OK in tests or scheduling control when you truly need a yield; not as a lint workaround.
+- **Intent**: A declaration must not be `async` if it never awaits.
+- **Never fix with fake suspension**: Do not insert `await Task.yield()` or `await Task { ... }.value`. They mask the real issue and add meaningless suspension points.
+- **Legitimate `Task.yield()`**: Use `Task.yield()` in tests or scheduling control when you truly need a yield, not as a lint workaround.
 
 ### Diagnose why the declaration is `async`
-1) **Protocol requirement** — the protocol method/property is `async`.
-2) **Override requirement** — base class API is `async`.
-3) **`@concurrent` requirement** — stays `async` even without `await`.
-4) **Accidental/legacy `async`** — no caller needs async semantics.
 
-### Preferred fixes (order)
-1) **Remove `async`** (and adjust call sites) when no async semantics are needed.
-2) If `async` is required (protocol/override/@concurrent):
-   - Re-evaluate the upstream API if you own it (can it be non-async?).
-   - If you cannot change it, keep `async` and **narrowly suppress the rule** where appropriate (common for mocks/stubs/overrides).
+1. **Protocol requirement**: The protocol method or property is `async`.
+2. **Override requirement**: The base class API is `async`.
+3. **`@concurrent` requirement**: The declaration stays `async` even without `await`.
+4. **Accidental or legacy `async`**: No caller needs async semantics.
+
+### Preferred fixes (in order)
+
+1. Remove `async` and update call sites when no caller needs async semantics.
+2. If a protocol, override, or `@concurrent` requires `async`:
+   - Re-evaluate the upstream API if you own it to see if it can be non-async.
+   - If you cannot change the upstream API, keep `async` and narrowly suppress the rule where appropriate (common for mocks, stubs, and overrides).
 
 ### Suppression examples (keep scope tight)
+
 ```swift
 // swiftlint:disable:next async_without_await
 func fetch() async { perform() }
@@ -56,18 +60,20 @@ func makeMock() async { perform() }
 ```
 
 ### Quick checklist
-- [ ] Confirm if `async` is truly required (protocol/override/@concurrent).
+
+- [ ] Confirm whether `async` is required by a protocol, override, or `@concurrent`.
 - [ ] If not required, remove `async` and update callers.
 - [ ] If required, prefer localized suppression over dummy awaits.
 - [ ] Avoid adding new suspension points without intent.
 
 ## Compiler Warnings: Sendable & Isolation
 
-The Swift compiler generates concurrency-related warnings based on strict concurrency checking level.
+The Swift compiler generates concurrency warnings based on the strict concurrency checking level.
 
 ### Common Warning Patterns
 
 **"Capture of non-sendable type"**
+
 ```swift
 // Warning: Capture of 'self' with non-sendable type 'MyClass' in a `@Sendable` closure
 Task {
@@ -76,25 +82,29 @@ Task {
 ```
 
 **Fixes (in order of preference):**
-1. Make the type `Sendable` if it's truly thread-safe
-2. Use `@MainActor` isolation if it's UI-related
-3. Capture only Sendable values instead of `self`
-4. Use `@unchecked Sendable` with documented safety invariant (last resort)
+
+1. Make the type `Sendable` if it is truly thread-safe.
+2. Use `@MainActor` isolation if the type is UI-related.
+3. Capture only `Sendable` values instead of `self`.
+4. Use `@unchecked Sendable` with a documented safety invariant as a last resort.
 
 **"Non-sendable result returned"**
+
 ```swift
 // Warning: Non-sendable type 'MyResult' returned by implicitly async call
 let result = await actor.getData() // Returns non-Sendable type
 ```
 
 **Fixes:**
-1. Make the return type Sendable
-2. Return Sendable projections (IDs, copies of data)
-3. Keep processing within the actor's isolation
+
+1. Make the return type `Sendable`.
+2. Return `Sendable` projections such as IDs or copies of data.
+3. Keep processing within the isolation of the actor.
 
 ### Actor Isolation Warnings
 
 **"Main actor-isolated property accessed from non-isolated context"**
+
 ```swift
 // Warning: Main actor-isolated property 'title' cannot be referenced from a non-isolated context
 func updateTitle() {
@@ -103,23 +113,26 @@ func updateTitle() {
 ```
 
 **Fixes:**
-1. Mark the calling function `@MainActor`
-2. Use `await MainActor.run { }` for one-off access
-3. Reconsider if the property truly needs @MainActor isolation
+
+1. Mark the calling function `@MainActor`.
+2. Use `await MainActor.run { }` for one-off access.
+3. Reconsider whether the property truly needs `@MainActor` isolation.
 
 ## Suppression Strategies
 
 ### When to Suppress vs. Fix
 
 **Fix when:**
-- The warning identifies a real data race risk
-- The fix is straightforward (add Sendable, adjust isolation)
-- The code is new or actively maintained
+
+- The warning identifies a real data race risk.
+- The fix is straightforward, such as adding `Sendable` or adjusting isolation.
+- The code is new or actively maintained.
 
 **Suppress when:**
-- Protocol/inheritance requires the signature
-- Third-party code forces the pattern
-- Migration is in progress (with tracked ticket)
+
+- Protocol or inheritance requirements force the signature.
+- Third-party code forces the pattern.
+- Migration is in progress with a tracked ticket.
 
 ### Suppression Annotations
 
@@ -140,10 +153,11 @@ struct LegacyWrapper: @unchecked Sendable {
 
 ### Documentation Requirements
 
-When using suppression annotations, document:
-1. **Why** the suppression is needed
+When you use suppression annotations, document these details:
+
+1. **Why** you need the suppression
 2. **What** invariant makes it safe
-3. **When** it can be removed (link to migration ticket)
+3. **When** you can remove it (link to a migration ticket)
 
 ```swift
 /// Thread-safe: Internal lock protects all mutations.

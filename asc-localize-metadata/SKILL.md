@@ -1,44 +1,44 @@
 ---
 name: asc-localize-metadata
-description: Automatically translate and sync App Store metadata (description, keywords, what's new, subtitle) to multiple languages using LLM translation and asc CLI. Use when asked to localize an app's App Store listing, translate app descriptions, or add new languages to App Store Connect.
+description: Translate and sync App Store metadata (description, keywords, whatsNew, and subtitle) to multiple languages with LLM translation and the asc CLI. Use when a user asks to localize an App Store listing, translate app descriptions, or add languages to App Store Connect.
 ---
 
 # asc localize metadata
 
-Use this skill to pull English (or any source locale) App Store metadata, translate it with LLM, and push translations back to App Store Connect — all automated.
+Use this skill to download App Store metadata, translate it with an LLM, and upload the translations.
 
 ## Command discovery and output conventions
 
-- Always confirm flags with `--help` for the exact `asc` version:
+- Always verify flags with `--help` for your installed `asc` version:
   - `asc localizations --help`
   - `asc localizations download --help`
   - `asc localizations upload --help`
   - `asc apps info edit --help`
 - Prefer explicit long flags (`--app`, `--version`, `--version-id`, `--type`, `--app-info`).
-- Output is a table in a terminal and JSON in a pipe or CI. Pass `--output json` when parsing and `--output table` for human verification steps.
-- Prefer deterministic ID-based operations. Do not "pick the first row" via `head -1` unless the user explicitly agrees.
+- Output defaults to a table in a terminal and JSON in a pipe or CI. Pass `--output json` when parsing and `--output table` for human verification.
+- Prefer deterministic ID-based operations. Do not pick the first row with `head -1` unless the user explicitly agrees.
 
 ## Preconditions
-- Auth configured (`asc auth login` or `ASC_*` env vars)
-- Know your app ID (`asc apps list` to find it)
-- At least one locale (typically en-US) already has metadata in App Store Connect
+- Authentication is configured (`asc auth login` or `ASC_*` environment variables).
+- You know the app ID (run `asc apps list` to find it).
+- At least one locale (typically `en-US`) already has metadata in App Store Connect.
 
 ## Agent Behavior
 
-1. **Always start by reading the source locale** — never translate from memory or assumptions.
-2. **Check existing localizations first** — don't overwrite existing translations unless the user asks to update them.
-3. **Version vs app-info is different** — version fields live under `--version "VERSION_ID"`; subtitle/name/privacy live under `--app ... --type app-info`.
-4. **Prefer deterministic IDs** — do not select IDs via `head -1` unless explicitly requested; use `--output table` for selection or `asc-id-resolver`.
-5. **Validate character limits** before uploading. Count characters for each field. If over limit, re-translate shorter.
-6. **Keywords are special** — do not literally translate. Research locale-appropriate search terms. Think like a user searching the App Store in that language.
-7. **Show the user translations before uploading** — present a summary table of all fields × locales for approval. Do not push without confirmation.
-8. **Process one locale at a time** if translating many languages — easier to review and catch errors.
-9. **If upload fails** for a locale, log the error, continue with other locales, report all failures at the end.
-10. **For updates to existing localizations** — download current, show diff of what will change, get approval, then upload.
+1. **Always start by reading the source locale.** Never translate from memory or assumptions.
+2. **Check existing localizations first.** Do not overwrite existing translations unless the user asks to update them.
+3. **Keep version and app-info fields separate.** Version fields use `--version "VERSION_ID"`; subtitle, name, and privacy fields use `--app ... --type app-info`.
+4. **Prefer deterministic IDs.** Do not select IDs with `head -1` unless requested; use `--output table` or `asc-id-resolver`.
+5. **Validate character limits before upload.** Count characters for each field. If a field exceeds its limit, re-translate it shorter.
+6. **Research keywords instead of translating literally:** choose search terms that local users enter in the App Store.
+7. **Show translations before upload.** Present a summary table of all fields and locales for approval. Do not upload without confirmation.
+8. **Process one locale at a time** when translating many languages to simplify review and error detection.
+9. **Continue after single-locale upload failures.** Log the error, continue with the remaining locales, and report all failures at the end.
+10. **Show a diff before updating existing localizations.** Download the current text, show the diff, obtain approval, and then upload.
 
 ## Supported Locales
 
-App Store Connect locales for version and app-info localizations:
+App Store Connect supports these locales for version and app-info localizations:
 ```
 ar-SA, bn-BD, ca, cs, da, de-DE, el, en-AU, en-CA, en-GB,
 en-US, es-ES, es-MX, fi, fr-CA, fr-FR, gu-IN, he, hi, hr,
@@ -55,7 +55,7 @@ Fields: `description`, `keywords`, `whatsNew`, `supportUrl`, `marketingUrl`, `pr
 ### App Info Localizations (app-level, persistent)
 Fields: `name`, `subtitle`, `privacyPolicyUrl`, `privacyChoicesUrl`, `privacyPolicyText`
 
-## Character Limits (enforce before upload!)
+## Character Limits (enforce before upload)
 
 | Field | Limit |
 |-------|-------|
@@ -63,12 +63,12 @@ Fields: `name`, `subtitle`, `privacyPolicyUrl`, `privacyChoicesUrl`, `privacyPol
 | Subtitle | 30 |
 | Keywords | 100 (comma-separated) |
 | Description | 4000 |
-| What's New | 4000 |
+| `whatsNew` | 4000 |
 | Promotional Text | 170 |
 
-**Keywords:** Apple's reference gives the limit as 100 bytes, while `asc` counts characters. In non-Latin scripts one character takes 2 to 4 bytes, so keep the byte count under 100 when a keyword list is refused.
+**Keywords:** Apple's reference sets the limit at 100 bytes, while `asc` counts characters. In non-Latin scripts, one character takes 2 to 4 bytes, so keep the byte count under 100 if App Store Connect rejects a keyword list.
 
-**Always validate** translated text fits within limits before uploading. Truncated text looks unprofessional. If translation exceeds the limit, shorten it — do not truncate mid-sentence.
+**Always verify** that translated text fits within limits before you upload. If a translation exceeds the limit, shorten it instead of truncating mid-sentence.
 
 ## Workflow
 
@@ -88,9 +88,9 @@ asc apps info list --app "APP_ID" --output table
 ```
 
 Notes:
-- Version-localization fields (description, keywords, whatsNew, etc.) are per-version.
-- App-info fields (name, subtitle, privacy URLs/text) are app-level and use `--type app-info`.
-- If you only have names (app name, version string) and need IDs deterministically, use `asc-id-resolver`.
+- Version-localization fields (`description`, `keywords`, `whatsNew`, etc.) belong to a specific version.
+- App-info fields (`name`, `subtitle`, and privacy URLs or text) belong to the app level and use `--type app-info`.
+- If you have only names (app name or version string), use `asc-id-resolver` to find IDs deterministically.
 
 ### Step 2: Download source locale
 
@@ -104,7 +104,7 @@ asc localizations download --version "VERSION_ID" --path "./localizations"
 asc localizations download --app "APP_ID" --type app-info --app-info "APP_INFO_ID" --path "./app-info-localizations"
 ```
 
-This creates files like `./localizations/en-US.strings` and `./app-info-localizations/en-US.strings`. If download is unavailable, read fields individually:
+These commands create files such as `./localizations/en-US.strings` and `./app-info-localizations/en-US.strings`. If download is unavailable, list fields individually:
 
 ```bash
 # List version localizations to see existing locales and their content
@@ -113,20 +113,20 @@ asc localizations list --version "VERSION_ID" --output table
 
 ### Step 3: Translate with LLM
 
-For each target locale, translate the source text. Follow these rules:
+Translate the source text for each target locale and follow these rules:
 
 #### Translation Guidelines
-- **Tone & Register**: Always use formal, polite language. Use formal "you" forms where the language distinguishes them (Russian: «вы», German: «Sie», French: «vous», Spanish: «usted», Dutch: «u», Italian: «Lei», Portuguese: «você» formal, etc.). App Store descriptions are professional marketing copy — never use casual or informal register.
-- **description**: Translate naturally, adapt tone to local market. Keep formatting (line breaks, bullet points, emoji). Stay within 4000 chars.
-- **keywords**: Do NOT literally translate. Research what users in that locale would search for. Comma-separated, max 100 chars total. No duplicates, no app name (Apple adds it automatically).
-- **whatsNew**: Translate release notes. Keep it concise. Max 4000 chars.
-- **promotionalText**: Translate marketing hook. Max 170 chars. This can be updated without a new version.
-- **subtitle**: Translate or adapt tagline. Max 30 chars — this is very tight, may need creative adaptation.
-- **name**: Usually keep the original app name. Only translate if the user explicitly asks. Max 30 chars.
+- **Tone and Register**: Always use formal, polite language. Use formal "you" forms when a language distinguishes register (for example, Russian «вы», German «Sie», and French «vous»). App Store descriptions are professional marketing copy; never use casual or informal register.
+- **description**: Translate naturally and adapt the tone to the local market. Keep line breaks, bullet points, and emoji, and stay within 4000 characters.
+- **keywords**: Do not translate literally. Research local search terms and separate them with commas. Stay within 100 characters. Omit duplicates and the app name.
+- **whatsNew**: Translate release notes concisely within 4000 characters.
+- **promotionalText**: Translate the marketing hook within 170 characters. You can update this field without a new version.
+- **subtitle**: Translate or adapt the tagline within 30 characters.
+- **name**: Keep the original app name unless the user explicitly asks to translate it. Stay within 30 characters.
 
 #### LLM Translation Prompt Template
 
-For each target locale, use this approach:
+Use this prompt template for each target locale:
 
 ```
 Translate the following App Store metadata from {source_locale} to {target_locale}.
@@ -163,7 +163,7 @@ subtitle: {subtitle}
 
 #### Option A: Via .strings files (bulk)
 
-Create a `.strings` file per locale in the appropriate directory.
+Create one `.strings` file per locale in the target directory.
 
 Version localization example:
 
@@ -259,9 +259,9 @@ asc localizations list --app "$APP_ID" --type app-info --app-info "$APP_INFO_ID"
 ```
 
 ## Notes
-- Version localizations are tied to a specific version. Create the version first if it doesn't exist.
-- `promotionalText` can be updated anytime without a new version submission.
-- `whatsNew` is only relevant for updates, not the first version.
-- Use `asc-id-resolver` skill if you only have app/version names instead of IDs.
-- Use `asc-metadata-sync` skill for non-translation metadata operations.
-- For subscription/IAP display name localization, use `asc-subscription-localization` skill instead.
+- Version localizations belong to a specific version. If the version does not exist, create it first.
+- You can update `promotionalText` at any time without a new version submission.
+- `whatsNew` applies only to app updates, not to the first version.
+- Use the `asc-id-resolver` skill if you have app or version names instead of IDs.
+- Use the `asc-metadata-sync` skill for non-translation metadata operations.
+- For subscription or IAP display name localization, use the `asc-subscription-localization` skill instead.

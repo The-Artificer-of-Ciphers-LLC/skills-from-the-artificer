@@ -1,8 +1,6 @@
 # Swift MCP Server Templates
 
-Complete file templates for the `swift-mcp-server-generator` skill. Copy the section you need and
-rename `MyMCPServer` and `my-mcp-server`. The templates use the MCP Swift SDK 1.x
-(`modelcontextprotocol/swift-sdk`), which needs Swift 6.2.3 or later and macOS 15 or later, or Linux.
+This reference provides complete file templates for the `swift-mcp-server-generator` skill. Copy the section you need, and rename `MyMCPServer` and `my-mcp-server`. The templates use MCP Swift SDK 1.x (`modelcontextprotocol/swift-sdk`). SDK 1.x requires Swift 6.2.3 or later on macOS 15 or later, or on Linux.
 
 ## Contents
 
@@ -54,8 +52,7 @@ let package = Package(
 
 ## main.swift Template
 
-`addTool` and the other `add...` methods are the high-level API of SDK 1.x. Code written for 0.x used
-`withMethodHandler`, which is gone: the low-level form is now `setHandler(for:_:)`.
+The `addTool` method and the other `add...` methods form the high-level API of SDK 1.x. SDK 1.x removed the `withMethodHandler` method from SDK 0.x. Use `setHandler(for:_:)` for low-level handling.
 
 ```swift
 import Foundation
@@ -287,8 +284,7 @@ func registerPrompts(on server: Server) async {
 
 ## ServerTests.swift Template
 
-The tests talk to the server through a client in the same process, so they cover the schemas and the
-argument decoding as well as the handlers.
+The tests connect a client to the server in the same process. This setup tests the schemas, argument decoding, and handlers together.
 
 ```swift
 import MCP

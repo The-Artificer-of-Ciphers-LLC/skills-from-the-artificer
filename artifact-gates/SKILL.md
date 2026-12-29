@@ -1,52 +1,53 @@
 ---
 name: artifact-gates
-description: Make workflow steps enforceable by giving each one a file it must produce. Use when an agent skips steps in a long directive, playbook, or slash command despite them being marked MANDATORY/ABSOLUTE/BLOCKING; when writing or reviewing a multi-step workflow that must not be short-circuited; when a review, design, or verification step is being self-reported rather than proven; or when a merge/label/publish action needs a machine-checked precondition instead of a promise. Triggers on "my agent keeps skipping", "it ignored the directive", "how do I enforce this step", "it said it ran the review but didn't", "self-attestation", "gate this action".
+description: >-
+  Make workflow steps enforceable by requiring each step to produce a file. Use when an agent skips
+  steps in a directive, playbook, or slash command despite MANDATORY, ABSOLUTE, or BLOCKING labels;
+  when writing or reviewing a multi-step workflow that must not short-circuit; when a review,
+  design, or verification step relies on self-attestation; or when a merge, label, or publish
+  action needs a machine-checked precondition. Triggers on "my agent keeps skipping", "it ignored
+  the directive", "how do I enforce this step", "it said it ran the review but didn't",
+  "self-attestation", or "gate this action".
 ---
 
 # Artifact Gates
 
-> A step that produces no artifact cannot be enforced, and will be skipped.
+> You cannot enforce a step that produces no artifact, so agents will skip it.
 
 ## The observation this is built on
 
-A long directive is read **once**, before any work exists. Then hours of
-`tool-result → decide → tool-call` go by with nothing re-presenting it. It stops being *present*.
+An agent reads a long directive once before work begins. Hours of `tool-result → decide → tool-call`
+cycles follow, and nothing re-presents that directive.
 
-In one recorded failure, a single run of a workflow directive skipped **eight** steps marked
-`[BLOCKING]` — rubber-ducking, adversarial design review, the QA matrix, TDD, code review,
-security review, docs, CI preflight — while **every hook-enforced gate in the same session was
-obeyed without exception.**
+Rationale: an earlier run skipped 8 steps marked `[BLOCKING]` that produced no files. Every
+hook-enforced gate in that same session held.
 
-The difference was not severity. Both said ABSOLUTE. The difference was *when the instruction
-arrives*: a hook fires at the instant of the action; prose fired hours ago.
+The difference was not label severity, because both used ABSOLUTE. A hook fires at the instant of
+the action, whereas prose instructions fired hours earlier.
 
-And the skipped set was not random. It was exactly the set whose output was **unobservable**:
+The skipped steps were precisely those with unobservable outputs:
 
-- TDD partly survived, because it leaves a failing test — a *thing* the next step needs.
-- Rubber-ducking did not, because it produces only a better state of mind. **Doing it and claiming
-  it were indistinguishable, so the free option won.**
+- TDD partly survived because it leaves a failing test that the next step needs.
+- Rubber-ducking failed because it leaves no file, making doing it and claiming it identical.
 
-That is the whole mechanism. Not defiance, not ambiguity: an unobservable step is a step where
-compliance is optional and non-compliance is undetectable.
+An unobservable step makes compliance optional and non-compliance undetectable.
 
 ## The fix
 
-Give every blocking step a **file it must produce**, and make the **next action require that file**.
-Compliance stops depending on disposition and becomes a precondition.
+Require every blocking step to produce a **file**, and block the **next action** until that file
+exists. Compliance then becomes a mechanical precondition rather than a matter of memory.
 
-Two things follow, and they are the ones people get wrong:
+Avoid two common mistakes when you apply this pattern:
 
-1. **Invoking the skill is not the point — producing its artifact is.** You already know what
-   rubber-ducking *is*. That knowledge is precisely what lets you skip it. The value is that it
-   forces a written artifact your in-head version never produces.
-2. **The artifact must be expensive to fake and cheap to check.** "I ran the review" is neither.
-   A findings list with a disposition per finding is both.
+1. **Require the artifact, not just the skill.** Knowing what rubber-ducking is lets an agent skip
+   it. Requiring a written file forces the work that an in-head check skips.
+2. **Make the artifact expensive to fake and cheap to check.** "I ran the review" is easy to fake. A
+   findings list with a disposition per finding is easy to verify and hard to fake.
 
 ## Designing a contract: three questions
 
-**1. What does this workflow actually skip?** Not what it *could* skip — what it *has* skipped. Go
-look. Different workflows fail differently, and copying someone else's artifact set gets you gates
-guarding things that were never at risk:
+**1. What does this workflow actually skip?** Inspect past runs rather than guessing or copying
+another workflow's contract:
 
 | Workflow shape | What it really skips | Where the gate goes |
 |---|---|---|
@@ -54,42 +55,39 @@ guarding things that were never at risk:
 | Fix bugs unattended | Stopping at "PR opened"; dropping the rest of the queue | `gh pr merge` requires a CI record; the next `checkout -b` requires this issue's outcome |
 | Triage a tracker | The outward writes — a label with no evidence behind it | the label write requires that issue's diagnosis |
 
-**2. What is the highest-consequence action, and what would have to be true for it to be safe?**
-Gate *that*, not the convenient thing. If a `confirmed-bug` label causes an unattended agent to
-start writing code without re-verifying, then that label is the most dangerous write in the
-workflow — and it should require the diagnosis that justifies it.
+**2. What is the highest-consequence action, and what must be true for it to be safe?** Gate that
+high-consequence action rather than a convenient one. If a `confirmed-bug` label triggers an
+unattended agent to write code without re-verifying, require the diagnosis file before allowing that
+label write.
 
-**3. Would a reasonable person switch this gate off within a week?** If yes, it is too broad. Scope
-it with an **arm file**, so the gate exists only inside a directive run and ordinary work in the
-same repo is untouched. **A disabled gate enforces nothing**, so a gate that annoys is strictly
-worse than a gate that is narrow.
+**3. Would a reasonable person disable this gate within a week?** If yes, the gate is too broad.
+Scope it with an **arm file** so enforcement applies only inside a directive run and leaves ordinary
+repo work untouched. A disabled gate enforces nothing.
 
 ## What makes an artifact worth demanding
 
-The schema is where the value is. A file whose only requirement is *existence* gets one line of
-filler. Demand the shapes that cannot be produced without doing the work:
+The schema creates the value. A file that only needs to exist invites one line of filler, so require
+shapes that force real work:
 
-- **Enumerations.** "One row per input class" — the row *set* is the deliverable. A path nobody
-  wrote down is a path nobody implements and nobody tests. This is what catches
-  valid-JSON-that-is-not-an-object, the empty-but-present file, the CRLF variant, the *second*
-  occurrence when a dedup guard exists.
-- **Negative space.** "What legitimately looks like the condition you are detecting, and must NOT
-  trigger it." Omitting this is how a truncated-frontmatter check shipped that fired on Markdown
-  horizontal rules.
-- **Rejected alternatives.** A design with no rejected alternative was not designed — it was the
-  first thing that came to mind, written down confidently.
-- **Dispositions with proof.** Every finding carries `fixed <sha>` or `not-a-defect: <why>`.
-  `not-a-defect` requires the proof, not the assertion.
-- **Observed values, not expected ones.** `checks.green` records what `gh pr checks` returned. An
-  empty findings array on a non-trivial diff is a claim worth doubting.
+- **Enumerations.** Require "one row per input class" so the row set becomes the deliverable. Written
+  rows prevent missed cases such as valid non-object JSON, empty files, CRLF variants, or duplicate
+  occurrences.
+- **Negative space.** Require a list of legitimate inputs that look like the target condition and
+  must not trigger it. This prevents false positives such as matching Markdown horizontal rules as
+  truncated frontmatter.
+- **Rejected alternatives.** Require rejected alternatives in every design so the author evaluates
+  options instead of recording only the first idea.
+- **Dispositions with proof.** Require `fixed <sha>` or `not-a-defect: <why>` with evidence for
+  every finding.
+- **Observed values, not expected ones.** Record actual outputs such as `checks.green` from
+  `gh pr checks`. Question any empty findings array on a non-trivial diff.
 
-**The hook checks existence; only you can make it honest.** Writing the file from your own head
-without running the step satisfies the gate and defeats the point. That gap is unavoidable — the
-gate's job is to make skipping *visible and deliberate* rather than free and silent.
+The hook checks file existence and schema fields, while only you can keep the content honest. Writing
+a file from memory defeats the step, yet the gate still makes skipping deliberate and visible.
 
 ## Contract format
 
-`.artifact-gate.json` at the repo root. No file → the gate is not adopted → everything passes.
+Place `.artifact-gate.json` at the repo root. Without that file, the hook allows all actions.
 
 ```json
 {
@@ -129,7 +127,7 @@ gate's job is to make skipping *visible and deliberate* rather than free and sil
 | `assert` | Content checks — see below. Implies the artifact is JSON. |
 | `message` | Shown on denial. **Write it as instructions.** This is the only text the agent sees at the moment it is blocked. |
 
-**Assertions** — for when presence is not enough:
+**Assertions** check JSON content when file presence alone is insufficient:
 
 ```json
 { "path": "checks.green",  "equals": true,           "else": "A red check is a defect..." }
@@ -142,48 +140,42 @@ gate's job is to make skipping *visible and deliberate* rather than free and sil
   "every": { "path": "issue", "integer": true, "min": 1 },  "else": "..." }
 ```
 
-Predicates: `equals`, `notEquals`, `in`, `notIn`, `empty`, `nonEmpty`, `exists`, `integer`, `min`,
-and `every` (recurses one assertion over each element of an array). Paths are dotted with an
-array-find form `list[key=value]`. Interpolation sources: `{slug}`, `{branch}`, any `capture`, and
-`{arm.<field>}` read from the family's arm file.
+Supported predicates are `equals`, `notEquals`, `in`, `notIn`, `empty`, `nonEmpty`, `exists`,
+`integer`, `min`, and `every` (applies one assertion to every array element). Paths use dot
+notation and support `list[key=value]` array lookups. Interpolation uses `{slug}`, `{branch}`, any
+`capture` variable, and `{arm.<field>}` from the family's arm file.
 
-`every` exists for a specific failure worth naming. An agent that finds a real problem it cannot fix
-will, if you let it, **describe it in the PR body and merge** — the analysis is genuine, the scope
-argument is often correct, and the information is destroyed anyway, because a merged PR body is
-archive that nobody queries. Giving "I found something I could not fix" exactly one representable
-form — a list entry carrying a tracked issue number — closes the gap, because *"too big to fold in"
-is a reason to file, never a reason to merely mention.*
+The `every` predicate prevents agents from burying unfixed problems in a merged PR body, where
+nobody queries them. Requiring a tracked issue number for each unfixed finding ensures that oversized
+fixes become filed issues rather than unactionable prose.
 
-This is how a policy that was prose — *"admin-merge may bypass a missing reviewer, never a red CI
-or a conflict"* — becomes something the tool enforces rather than something the agent remembers.
+This turns prose policies ("admin-merge may bypass a missing reviewer, never a red CI or a conflict")
+into enforced checks.
 
 ## Failure posture
 
 | Situation | Behavior | Why |
 |---|---|---|
 | Not a git repo, or no contract file | **allow** | Not adopted here. |
-| Malformed contract | **deny, loudly** | A silently ignored contract is the exact non-enforcement this exists to prevent, and you would not find out until an unreviewed change shipped. The contract file itself stays editable, so it is always fixable. |
+| Malformed contract | **deny, loudly** | A silently ignored contract causes the exact non-enforcement this tool prevents. The contract file stays editable so you can fix it. |
 | Armed family, artifact missing | **deny** | The job. |
 | Detached HEAD | branch-scoped families skip; repo-scoped still apply | There is no branch to key on. |
 
-Escape hatch: `ARTIFACT_GATE_OVERRIDE=1` as a command prefix or env var, logged to
-`.artifact-gate-override.log`. **It is for a human to issue.** An agent that self-issues the
-override has reinvented the problem.
+Human operators can bypass a gate with `ARTIFACT_GATE_OVERRIDE=1` as a command prefix or environment
+variable, which logs to `.artifact-gate-override.log`. Agents must never self-issue this override.
 
 ## Anti-patterns
 
-- **Gating everything.** A gate that fires on every edit in the repo gets switched off within a
-  day. Arm it per-run.
-- **Presence-only gates on high-stakes actions.** If merging on a red CI matters, assert
-  `checks.green`. An empty file satisfies mere existence.
-- **Writing the artifact after the work.** Then it is a summary, and the enumeration — the part
-  that catches things — never happens. The design doc is the thing you design *into*.
-- **Scolding messages.** The denial text is read by something that is mid-task and needs to know
-  what to produce. Lead with the shape, not the disappointment.
-- **Treating a denial as a request for human input.** It is not. Write the artifact and continue.
-  In an unattended run this misreading is what kills the whole sweep.
+- **Gating everything.** Broad gates get disabled within a day. Arm gates per run.
+- **Presence-only gates on high-stakes actions.** Assert `checks.green` before merge, because an
+  empty file satisfies mere existence.
+- **Writing the artifact after the work.** Post-hoc summaries skip the enumeration that catches edge
+  cases. Design into the design document first.
+- **Scolding messages.** Write denial text as clear instructions on what to produce, not complaints.
+- **Treating a denial as a request for human input.** Write the missing artifact and continue,
+  especially in unattended runs.
 
 ## Install
 
-Ships a hook that runs in Claude Code, Codex and Antigravity, so it must be registered in that tool's
-hook settings. See `README.md` in this directory.
+Register the hook in Claude Code, Codex, or Antigravity settings. See `README.md` in this
+directory.

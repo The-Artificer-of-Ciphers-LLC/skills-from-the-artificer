@@ -1,31 +1,39 @@
 # Performance
 
-Use this when:
+Use this reference when:
 
-- Async code is slower than expected or causing UI hangs.
+- Async code runs slower than expected or causes UI hangs.
 - You need to choose between synchronous, asynchronous, and parallel execution.
-- You are profiling concurrency overhead with Instruments.
+- You profile concurrency overhead with Instruments.
 
 Skip this file if:
 
-- The issue is a compiler diagnostic about isolation or Sendable. Use `actors.md` or `sendable.md`.
+- The issue is a compiler diagnostic about isolation or `Sendable`. Use `actors.md` or `sendable.md`.
 - You mainly need to fix a memory leak. Use `memory-management.md`.
 
-Jump to:
+## Contents
 
-- Core Principles
-- Common Performance Issues
-- Using Xcode Instruments
-- Suspension Points / Reducing Suspensions
-- Choosing Execution Style
-- Parallelism Costs
-- Optimization Checklist
+- [Core Principles](#core-principles)
+- [Common Performance Issues](#common-performance-issues)
+- [Using Xcode Instruments](#using-xcode-instruments)
+- [Identifying Issues](#identifying-issues)
+- [Suspension Points](#suspension-points)
+- [Reducing Suspensions](#reducing-suspensions)
+- [Analyzing Suspensions in Instruments](#analyzing-suspensions-in-instruments)
+- [Choosing Execution Style](#choosing-execution-style)
+- [Parallelism Costs](#parallelism-costs)
+- [UX-Driven Decisions](#ux-driven-decisions)
+- [Optimization Checklist](#optimization-checklist)
+- [Common Patterns](#common-patterns)
+- [Best Practices](#best-practices)
+- [Debugging Performance](#debugging-performance)
+- [Further Learning](#further-learning)
 
 ## Core Principles
 
 ### Measurement is essential
 
-Can't improve what you don't measure. Establish baseline before optimizing.
+You cannot improve what you do not measure. Establish a baseline before you optimize.
 
 ### Start simple, optimize later
 
@@ -33,40 +41,40 @@ Can't improve what you don't measure. Establish baseline before optimizing.
 Synchronous → Asynchronous → Parallel
 ```
 
-Move right only when proven necessary.
+Move right only when profiling proves it is necessary.
 
 ### Three phases of concurrency
 
-1. **No concurrency** - Synchronous method
-2. **Suspend without parallelism** - Asynchronous method
-3. **Advanced concurrency** - Parallel execution
+1. **No concurrency**: A synchronous method.
+2. **Suspend without parallelism**: An asynchronous method.
+3. **Advanced concurrency**: Parallel execution.
 
 ## Common Performance Issues
 
 ### UI hangs
 
-Too much work on main thread causes interface freezes.
+Too much work on the main thread causes interface freezes.
 
 ### Poor parallelization
 
-Heavy work funneled into single task instead of parallel execution.
+Funneling heavy work into a single task prevents parallel execution.
 
 ### Actor contention
 
-Tasks waiting on busy actor, causing unnecessary suspensions.
+Tasks that wait on a busy actor cause unnecessary suspensions.
 
 ## Using Xcode Instruments
 
 ### Swift Concurrency template
 
-Profile with CMD + I → Select "Swift Concurrency" template.
+Press CMD + I, then select the "Swift Concurrency" template.
 
 **Instruments included**:
-- **Swift Tasks**: Track running, alive, total tasks
-- **Swift Actors**: Show actor execution and queue size
-- **Swift Executors** (Xcode 27): Tracks for the cooperative pool, the main actor and custom executors. Names need an OS 27 target; older systems show "Unknown executor"
+- **Swift Tasks**: Tracks running, alive, and total tasks.
+- **Swift Actors**: Shows actor execution and queue size.
+- **Swift Executors** (Xcode 27): Shows tracks for the cooperative pool, the main actor, and custom executors. Names require an OS 27 target; older systems show "Unknown executor".
 
-**Since Xcode 27**: tasks are grouped into Task Collections by name or place of creation, so give tasks a `name:`. Record Time Profiler alongside to get a "Profile" detail with the call tree of the time a task was running. In LLDB, `language swift task tree` prints the current tasks. Since Xcode 27.3, `xctrace show` prints the Task Forest of a trace as text.
+Since Xcode 27, Instruments groups tasks into Task Collections by name or place of creation. Assign a `name:` to your tasks. Record Time Profiler alongside Swift Concurrency to get a "Profile" detail with the call tree for task run time. In LLDB, `language swift task tree` prints the current tasks. Since Xcode 27.3, `xctrace show` prints the Task Forest of a trace as text.
 
 ### Key metrics
 
@@ -88,10 +96,10 @@ Main Thread:
 
 ### Task states
 
-- **Creating**: Task being initialized
-- **Running**: Actively executing
-- **Suspended**: Waiting (at await)
-- **Ending**: Completing
+- **Creating**: The task is initializing.
+- **Running**: The task is actively executing.
+- **Suspended**: The task is waiting at an `await`.
+- **Ending**: The task is completing.
 
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 10.1: Using Xcode Instruments to find performance bottlenecks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
@@ -112,7 +120,7 @@ func generateWallpapers() {
 }
 ```
 
-**Instruments shows**: Long main thread hang, no parallelism.
+**Instruments shows**: A long main thread hang with no parallelism.
 
 ### Solution: Move to background
 
@@ -149,7 +157,7 @@ for _ in 0..<100 {
 }
 ```
 
-**Instruments shows**: Actor queue never exceeds 1, no parallelism.
+**Instruments shows**: An actor queue size that never exceeds 1, with no parallelism.
 
 ### Solution: Remove unnecessary actor
 
@@ -174,17 +182,17 @@ for i in 0..<100 {
 
 ### What creates suspension
 
-Every `await` is potential suspension point:
+Every `await` is a potential suspension point:
 
 ```swift
 let data = await fetchData() // May suspend
 ```
 
-**Not guaranteed** - if isolation matches, may not suspend.
+Suspension is not guaranteed. If isolation matches, the call may not suspend.
 
 ### Suspension surface area
 
-Code between suspension points. Larger = harder to reason about:
+The suspension surface area is the code between suspension points. A larger area makes it harder to reason about:
 - Actor invariants
 - Performance
 - Thread hops
@@ -193,10 +201,10 @@ Code between suspension points. Larger = harder to reason about:
 
 ### Goal
 
-- Do work before crossing isolation
-- Cross once
-- Finish job
-- Only cross again when necessary
+- Complete work before you cross isolation.
+- Cross isolation once.
+- Finish the job.
+- Cross isolation again only when necessary.
 
 ## Reducing Suspensions
 
@@ -218,7 +226,7 @@ func process(_ image: CGImage) async {
 }
 ```
 
-**Rule**: If method doesn't need to suspend, don't mark async.
+**Rule**: If a method does not need to suspend, do not mark it as `async`.
 
 ### 2. Prevent actor reentrancy
 
@@ -276,7 +284,7 @@ if Task.isCancelled {
 
 ### 5. Match Task entry isolation to its synchronous prefix
 
-For unstructured `Task { ... }`, decide startup isolation from the synchronous prefix (everything before the first `await`). If that prefix needs main-actor access, keep inherited `@MainActor` entry. If the prefix does not need main actor, use `Task { @concurrent in ... }` and hop back with `MainActor.run` only when UI-owned mutation is required. A trivial non-main line (such as `print`) does **not** justify `@concurrent` when main-actor work already exists in the same prefix.
+For unstructured `Task { ... }`, determine startup isolation from the synchronous prefix (everything before the first `await`). If that prefix needs main-actor access, keep inherited `@MainActor` entry. If the prefix does not need the main actor, use `Task { @concurrent in ... }`. Hop back with `MainActor.run` only when UI-owned mutation is necessary. A trivial non-main line (such as `print`) does **not** justify `@concurrent` when main-actor work already exists in the same prefix.
 
 ```swift
 // ❌ Synchronous prefix is empty; first work hops away
@@ -316,7 +324,7 @@ registrationRetryTask = Task { @MainActor [weak self] in
 }
 ```
 
-The delay itself is not UI work. Starting on `@MainActor` can add an avoidable executor wait before reaching `Task.sleep`, especially when scheduled from another executor or while the main actor is busy.
+The delay itself is not UI work. Starting on `@MainActor` can add an avoidable executor wait before reaching `Task.sleep`. This wait is especially noticeable when you schedule the task from another executor or while the main actor is busy.
 
 ```swift
 // ✅ Sleep off-main, hop back only for the UI-owned work
@@ -335,7 +343,7 @@ registrationRetryTask = Task { @concurrent [weak self] in
 }
 ```
 
-Use this rule for any unstructured task: delayed retries, backoff, timer-like work, off-main computation, and actor hops. The key check is always “what runs before the first `await`?”, not “what does the task eventually do?”.
+Use this rule for any unstructured task: delayed retries, backoff, timer-like work, off-main computation, and actor hops. Always check what runs before the first `await`, not what the task eventually does.
 
 ### 6. Embrace parallelism
 
@@ -361,17 +369,17 @@ await withTaskGroup(of: Image.self) { group in
 
 ### View task states
 
-1. Select Swift Tasks instrument
-2. Switch to "Task States" view
-3. Look for Suspended states
-4. Check suspension duration
+1. Select the Swift Tasks instrument.
+2. Switch to the "Task States" view.
+3. Look for Suspended states.
+4. Check the suspension duration.
 
 ### Navigate to code
 
-1. Click task state (Running/Suspended)
-2. Open Extended Detail
-3. Click related method
-4. Use "Open in Source Viewer"
+1. Click a task state (Running or Suspended).
+2. Open Extended Detail.
+3. Click the related method.
+4. Use "Open in Source Viewer".
 
 ### Predict suspensions
 
@@ -413,14 +421,14 @@ Task { @concurrent in
 
 ### Decision checklist
 
-**Use async/parallel if**:
-- [ ] Blocks main actor visibly (>16ms)
-- [ ] Scales with data (N items → N cost)
-- [ ] Involves I/O (network, disk)
-- [ ] Benefits from combining operations
-- [ ] Called frequently
+**Use async or parallel execution if**:
+- [ ] The work blocks the main actor visibly (>16ms).
+- [ ] The work scales with data (N items result in N cost).
+- [ ] The work involves I/O (network or disk).
+- [ ] The task benefits from combining operations.
+- [ ] The code runs frequently.
 
-**2+ checks** → async/parallel justified.
+If two or more items apply, async or parallel execution is justified.
 
 ### Start synchronous
 
@@ -431,10 +439,10 @@ func processData(_ data: Data) -> Result {
 }
 ```
 
-**Only move to async if**:
-- Instruments show main thread hang
-- User reports sluggishness
-- Work scales with input size
+**Move to async only if**:
+- Instruments shows a main thread hang.
+- Users report sluggishness.
+- Work scales with input size.
 
 ### When to use async
 
@@ -492,7 +500,7 @@ for i in 0..<1000 {
 // Creates 1000 tasks for trivial work
 ```
 
-**Better**: Batch work or use fewer tasks.
+**Better**: Batch the work or use fewer tasks.
 
 ## UX-Driven Decisions
 
@@ -512,7 +520,7 @@ func process() async {
 }
 ```
 
-**Perception**: Smooth feels faster than raw speed.
+**Perception**: Smooth animations feel faster than raw speed.
 
 ### Progress indication
 
@@ -531,23 +539,23 @@ func loadItems() async {
 }
 ```
 
-Background work + progress = feels faster.
+Background work with progress updates feels faster.
 
 ## Optimization Checklist
 
-Before optimizing, ask:
+Before you optimize, answer these questions:
 
-- [ ] Have I profiled with Instruments?
-- [ ] Is main thread actually blocked?
-- [ ] Can this be synchronous?
-- [ ] Am I over-parallelizing?
+- [ ] Did you profile with Instruments?
+- [ ] Is the main thread actually blocked?
+- [ ] Can this work be synchronous?
+- [ ] Are you over-parallelizing?
 - [ ] Is actor contention the issue?
-- [ ] Are suspensions necessary?
-- [ ] Does UX require background work?
-- [ ] Will this scale with data?
+- [ ] Are the suspensions necessary?
+- [ ] Does the UX require background work?
+- [ ] Will this code scale with data?
 
-Anti-patterns to avoid with unstructured tasks:
-- Starting on inherited `@MainActor` when nothing in the synchronous prefix (before first `await`) needs main actor.
+Avoid these anti-patterns with unstructured tasks:
+- Starting on inherited `@MainActor` when nothing in the synchronous prefix (before the first `await`) needs the main actor.
 - Moving trivial non-main lines off `@MainActor` when the same synchronous prefix already includes required main-actor mutation.
 
 ## Common Patterns
@@ -625,29 +633,29 @@ actor Store {
 
 ## Best Practices
 
-1. **Profile before optimizing** - measure baseline
-2. **Start synchronous** - add async only when needed
-3. **Use Instruments regularly** - catch issues early
-4. **Name tasks** - easier debugging in Instruments
-5. **Check suspension count** - reduce unnecessary awaits
-6. **Avoid premature parallelism** - has costs
-7. **Consider UX** - smooth > fast
-8. **Batch actor work** - reduce contention
-9. **Test on real devices** - simulators lie
-10. **Monitor in production** - real usage patterns differ
+1. **Profile before you optimize**: Measure a baseline first.
+2. **Start synchronous**: Add `async` only when needed.
+3. **Use Instruments regularly**: Catch issues early.
+4. **Name tasks**: Make debugging in Instruments easier.
+5. **Check suspension count**: Reduce unnecessary `await` calls.
+6. **Avoid premature parallelism**: Parallelism has costs.
+7. **Consider UX**: Smooth feels better than fast.
+8. **Batch actor work**: Reduce actor contention.
+9. **Test on real devices**: Simulators do not show real performance.
+10. **Monitor in production**: Real usage patterns differ.
 
 ## Debugging Performance
 
 ### Instruments workflow
 
-1. Profile with Swift Concurrency template
-2. Identify main thread hangs
-3. Check task parallelism
-4. Analyze actor queue sizes
-5. Review suspension points
-6. Navigate to problematic code
-7. Apply optimizations
-8. Re-profile to verify
+1. Profile with the Swift Concurrency template.
+2. Identify main thread hangs.
+3. Check task parallelism.
+4. Analyze actor queue sizes.
+5. Review suspension points.
+6. Navigate to problematic code.
+7. Apply optimizations.
+8. Re-profile to verify the results.
 
 ### Red flags in Instruments
 
@@ -660,4 +668,3 @@ actor Store {
 ## Further Learning
 
 For real-world optimization examples, profiling techniques, and advanced performance patterns, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
-

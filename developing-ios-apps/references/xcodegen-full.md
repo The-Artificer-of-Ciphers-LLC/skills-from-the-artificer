@@ -126,17 +126,17 @@ targets:
 
 | Type | Description |
 |------|-------------|
-| `application` | iOS/macOS app |
+| `application` | iOS or macOS app |
 | `framework` | Dynamic framework |
 | `framework.static` | Static framework |
 | `library.static` | Static library |
 | `bundle.unit-test` | Unit test bundle |
 | `bundle.ui-testing` | UI test bundle |
-| `app-extension` | App extension, widgets included (set `NSExtensionPointIdentifier` to `com.apple.widgetkit-extension`) |
+| `app-extension` | App extension and widgets (set `NSExtensionPointIdentifier` to `com.apple.widgetkit-extension`) |
 | `extensionkit-extension` | ExtensionKit extension |
 | `tool` | Command-line tool |
 
-A watchOS app is `type: application` with `platform: watchOS`. `application.watchapp2` with `watchkit2-extension` is the older two-target form.
+A watchOS app uses `type: application` with `platform: watchOS`. The older two-target form uses `application.watchapp2` with `watchkit2-extension`.
 
 ## Build Settings Reference
 
@@ -186,7 +186,7 @@ settings:
 
 ## Info.plist Keys
 
-Common keys to add:
+Add these common keys to `Info.plist`:
 
 ```xml
 <!-- Required for apps built with the iOS 27 SDK (or another UILaunch... key) -->

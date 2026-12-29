@@ -1,30 +1,38 @@
 # Async Sequences and Streams
 
-Use this when:
+Use this guide when:
 
-- You need to iterate over values that arrive over time.
-- You are bridging callback-based or delegate-based APIs to async/await.
-- You need to choose between `AsyncSequence`, `AsyncStream`, or a regular async method.
+- You must iterate over values that arrive over time.
+- You bridge callback-based or delegate-based APIs to async/await.
+- You must choose between `AsyncSequence`, `AsyncStream`, or a regular async method.
 
 Skip this file if:
 
-- You need time-based operators like debounce, throttle, or merge. Use `async-algorithms.md`.
+- You need time-based operators such as debounce, throttle, or merge. Use `async-algorithms.md`.
 - You are choosing between `Task`, `async let`, or task groups. Use `tasks.md`.
 
-Jump to:
+## Contents
 
-- AsyncSequence Protocol
-- AsyncStream / AsyncThrowingStream
-- Bridging Callbacks and Delegates
-- Stream Lifecycle and Cleanup
-- Buffer Policies
-- Standard Library Integration
-- Limitations
-- When to Use AsyncAlgorithms
+- [AsyncSequence](#asyncsequence)
+- [AsyncStream](#asyncstream)
+- [Bridging Closures to Streams](#bridging-closures-to-streams)
+- [Bridging Delegates](#bridging-delegates)
+- [Stream Lifecycle](#stream-lifecycle)
+- [Buffer Policies](#buffer-policies)
+- [Repeated Async Calls](#repeated-async-calls)
+- [Standard Library Integration](#standard-library-integration)
+- [Limitations](#limitations)
+- [Decision Guide](#decision-guide)
+- [When to Use AsyncAlgorithms vs Standard Library](#when-to-use-asyncalgorithms-vs-standard-library)
+- [Common Patterns](#common-patterns)
+- [Best Practices](#best-practices)
+- [Debugging](#debugging)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Further Learning](#further-learning)
 
 ## AsyncSequence
 
-Protocol for asynchronous iteration over values that become available over time.
+This protocol supports asynchronous iteration over values that become available over time.
 
 ### Basic usage
 
@@ -34,7 +42,7 @@ for await value in someAsyncSequence {
 }
 ```
 
-**Key difference from Sequence**: Values may not all be available immediately.
+**Key difference from Sequence**: All values are not always available immediately.
 
 ### Custom implementation
 
@@ -67,7 +75,7 @@ for await count in Counter(limit: 5) {
 
 ### Standard operators
 
-Same functional operators as regular sequences:
+An `AsyncSequence` supports the same functional operators as regular sequences:
 
 ```swift
 // Filter
@@ -103,11 +111,11 @@ mutating func next() async -> Int? {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 6.1: Working with asynchronous sequences](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: For more details, see [Lesson 6.1: Working with asynchronous sequences](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference).
 
 ## AsyncStream
 
-Convenient way to create async sequences without implementing protocols.
+Use `AsyncStream` to create async sequences without implementing protocols.
 
 ### Basic creation
 
@@ -126,7 +134,7 @@ for await value in stream {
 
 ### AsyncThrowingStream
 
-For streams that can fail:
+Use `AsyncThrowingStream` for streams that can fail:
 
 ```swift
 let throwingStream = AsyncThrowingStream<Int, Error> { continuation in
@@ -144,7 +152,7 @@ do {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 6.2: Using AsyncStream and AsyncThrowingStream in your code](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: For more details, see [Lesson 6.2: Using AsyncStream and AsyncThrowingStream in your code](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference).
 
 ## Bridging Closures to Streams
 
@@ -273,14 +281,14 @@ AsyncThrowingStream<Int, Error> { continuation in
 
 **Termination reasons**:
 - `.finished` - Normal completion
-- `.finished(Error?)` - Completed with error (throwing stream)
+- `.finished(Error?)` - Completed with an error (throwing stream)
 - `.cancelled` - Task canceled
 
 ### Cancellation
 
 Streams cancel when:
-- Enclosing task cancels
-- Stream goes out of scope
+- The enclosing task cancels.
+- The stream goes out of scope.
 
 ```swift
 let task = Task {
@@ -292,15 +300,15 @@ let task = Task {
 task.cancel() // Triggers onTermination with .cancelled
 ```
 
-**No explicit cancel method** - rely on task cancellation.
+**No explicit cancel method**: Rely on task cancellation.
 
 ## Buffer Policies
 
-Control what happens to values when no one is awaiting:
+Buffer policies control what happens to values when no consumer is awaiting:
 
 ### .unbounded (default)
 
-Buffers all values until consumed:
+This policy buffers all values until a consumer reads them:
 
 ```swift
 let stream = AsyncStream<Int> { continuation in
@@ -317,7 +325,7 @@ for await value in stream {
 
 ### .bufferingNewest(n)
 
-Keeps only the newest N values:
+This policy keeps only the newest N values:
 
 ```swift
 let stream = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
@@ -334,7 +342,7 @@ for await value in stream {
 
 ### .bufferingOldest(n)
 
-Keeps only the oldest N values:
+This policy keeps only the oldest N values:
 
 ```swift
 let stream = AsyncStream(bufferingPolicy: .bufferingOldest(1)) { continuation in
@@ -351,7 +359,7 @@ for await value in stream {
 
 ### .bufferingNewest(0)
 
-Only receives values emitted after iteration starts:
+This policy receives only values emitted after iteration starts:
 
 ```swift
 let stream = AsyncStream(bufferingPolicy: .bufferingNewest(0)) { continuation in
@@ -371,7 +379,7 @@ for await value in stream {
 }
 ```
 
-**Use case**: Location updates, file system changes - only care about latest.
+**Use case**: Use this policy for location updates or file system changes when you need only the latest value.
 
 ## Repeated Async Calls
 
@@ -443,7 +451,7 @@ await withTaskGroup(of: Image.self) { group in
 
 ### Single consumer only
 
-Unlike Combine, streams support one consumer at a time:
+Unlike Combine, streams support only one consumer at a time:
 
 ```swift
 let stream = AsyncStream { continuation in
@@ -470,11 +478,11 @@ Task {
 // Consumer 2: 3
 ```
 
-**Solution**: Create separate streams or use third-party libraries (AsyncExtensions).
+**Solution**: Create separate streams or use third-party libraries such as AsyncExtensions.
 
 ### No values after termination
 
-Once finished, stream won't emit new values:
+After a stream finishes, it does not emit new values:
 
 ```swift
 let stream = AsyncStream<Int> { continuation in
@@ -491,20 +499,20 @@ for await value in stream {
 
 ### Use AsyncSequence when:
 
-- Implementing standard library-style protocols
-- Need fine-grained control over iteration
-- Building reusable sequence types
-- Working with existing sequence protocols
+- You implement standard library-style protocols.
+- You need fine-grained control over iteration.
+- You build reusable sequence types.
+- You work with existing sequence protocols.
 
-**Reality**: Rarely needed in application code.
+**Reality**: Application code rarely needs a custom `AsyncSequence`.
 
 ### Use AsyncStream when:
 
-- Bridging delegates to async/await
-- Converting closure-based APIs
-- Emitting events manually
-- Polling or repeated async operations
-- Most common use case
+- You bridge delegates to async/await.
+- You convert closure-based APIs.
+- You emit events manually.
+- You perform polling or repeated async operations.
+- You have the most common streaming use case.
 
 ---
 
@@ -512,40 +520,40 @@ for await value in stream {
 
 ### Use AsyncAlgorithms when:
 
-- **Time-based operations** need debounce/throttle/timer
-- **Combining multiple async sequences** (merge, combineLatest, zip)
-- **Multi-consumer scenarios** require backpressure (AsyncChannel)
-- **Complex operator chains** that Combine would handle naturally
-- **Need specific operators** not in standard library
+- **Time-based operations** require debounce, throttle, or a timer.
+- **Combining multiple async sequences** requires `merge`, `combineLatest`, or `zip`.
+- **Multi-consumer scenarios** require backpressure (`AsyncChannel`).
+- **Complex operator chains** mirror Combine behavior.
+- **Specific operators** do not exist in the standard library.
 
 ### Use Standard Library when:
 
-- **Bridging callback APIs** → AsyncStream
-- **Simple iteration** → for await in sequence
-- **Single-value operations** → async/await
-- **Basic transformations** → map/filter/contains
+- **Bridging callback APIs**: Use `AsyncStream`.
+- **Simple iteration**: Use `for await` in a sequence.
+- **Single-value operations**: Use `async/await`.
+- **Basic transformations**: Use `map`, `filter`, or `contains`.
 
 ### Quick Decision Table
 
 | Need | Solution |
 |------|----------|
-| Debounce search input | ✅ AsyncAlgorithms.debounce() |
-| Throttle button clicks | ✅ AsyncAlgorithms.throttle() |
-| Merge independent streams | ✅ AsyncAlgorithms.merge() |
-| Combine dependent values | ✅ AsyncAlgorithms.combineLatest() or async let |
-| Pair values from two sources | ✅ AsyncAlgorithms.zip() |
-| Bridge callback API | AsyncStream |
-| Multi-consumer with backpressure | ✅ AsyncChannel |
-| Periodic timer | ✅ AsyncTimerSequence |
-| Simple async iteration | for await in... |
+| Debounce search input | `AsyncAlgorithms.debounce()` |
+| Throttle button clicks | `AsyncAlgorithms.throttle()` |
+| Merge independent streams | `AsyncAlgorithms.merge()` |
+| Combine dependent values | `AsyncAlgorithms.combineLatest()` or `async let` |
+| Pair values from two sources | `AsyncAlgorithms.zip()` |
+| Bridge callback API | `AsyncStream` |
+| Multi-consumer with backpressure | `AsyncChannel` |
+| Periodic timer | `AsyncTimerSequence` |
+| Simple async iteration | `for await` in a sequence |
 
-> **See**: [async-algorithms.md](async-algorithms.md) for detailed usage examples with real-world patterns.
+> **See**: Read [async-algorithms.md](async-algorithms.md) for detailed usage examples with real-world patterns.
 
 ### Use regular async methods when:
 
-- Single value returned
-- No progress updates needed
-- Simple request/response pattern
+- The method returns a single value.
+- The caller does not need progress updates.
+- The operation follows a simple request/response pattern.
 
 ```swift
 // Use this
@@ -631,14 +639,14 @@ for await date in timer(interval: .seconds(1)) {
 
 ## Best Practices
 
-1. **Always call finish()** - Streams stay alive until terminated
-2. **Use buffer policies wisely** - Match your use case (latest value vs all values)
-3. **Handle cancellation** - Set `onTermination` for cleanup
-4. **Single consumer** - Don't share streams across multiple consumers
-5. **Prefer streams over closures** - More composable and cancellable
-6. **Check Task.isCancelled** - Respect cancellation in custom sequences
-7. **Use throwing variant** - When operations can fail
-8. **Consider regular async** - If only returning single value
+1. **Always call `finish()`**: Streams stay alive until you terminate them.
+2. **Use buffer policies wisely**: Match the policy to your use case (latest value or all values).
+3. **Handle cancellation**: Set `onTermination` for cleanup.
+4. **Use a single consumer**: Do not share streams across multiple consumers.
+5. **Prefer streams over closures**: Streams are more composable and cancellable.
+6. **Check `Task.isCancelled`**: Respect cancellation in custom sequences.
+7. **Use the throwing variant**: Use `AsyncThrowingStream` when operations can fail.
+8. **Consider regular async methods**: Use a regular `async` function if the operation returns a single value.
 
 ## Debugging
 
@@ -701,10 +709,9 @@ AsyncStream { continuation in
 func fetchUser() -> AsyncStream<User> { ... } // Overkill for one result
 ```
 
-- **Sharing a single `AsyncStream` between multiple consumers**: Values split unpredictably. There is no built-in broadcast; use `AsyncChannel` for point-to-point multi-consumer patterns.
-- **Forgetting `onTermination`** when bridging delegate or observer APIs, causing resources to leak.
+- **Sharing a single `AsyncStream` between multiple consumers**: Values split unpredictably because there is no built-in broadcast. Use `AsyncChannel` for point-to-point multi-consumer patterns.
+- **Forgetting `onTermination`**: Omitting `onTermination` when bridging delegate or observer APIs causes resources to leak.
 
 ## Further Learning
 
 For real-world migration examples, performance patterns, and advanced stream techniques, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
-

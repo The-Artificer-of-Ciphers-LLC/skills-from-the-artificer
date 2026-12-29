@@ -1,12 +1,12 @@
 # Dispatch Prompt Templates
 
-One brief per tier, plus one for diagnosis. Fill in the bracketed sections and dispatch via the `Agent` tool.
+This file provides one brief per tier, plus one for diagnosis. Fill in the bracketed sections and dispatch via the `Agent` tool.
 
-Set `model:` on every dispatch unless the chosen `subagent_type` pins a model in its frontmatter. `general-purpose`, `Explore` and `Plan` otherwise inherit the main conversation's model, so a lookup from an Opus session runs on Opus.
+Set `model:` on every dispatch unless the chosen `subagent_type` pins a model in its frontmatter. Otherwise, `general-purpose`, `Explore`, and `Plan` inherit the model of the main conversation.
 
-`effort` can be passed on the call too (Claude Code 2.1.292 or later). Leave it at `medium` for a first attempt; use `high` to retry a skipped step.
+You can also pass `effort` on the call in Claude Code 2.1.292 or later. Leave it at `medium` for a first attempt, and use `high` to retry a skipped step.
 
-The `haiku-scout`, `haiku-importer` and `sonnet-coder` agents ship with `cost-tier-routing`. Without them, use the `general-purpose` form shown under each brief.
+The `haiku-scout`, `haiku-importer`, and `sonnet-coder` agents ship with `cost-tier-routing`. Without them, use the `general-purpose` form shown under each brief.
 
 ---
 
@@ -54,7 +54,7 @@ Agent(
 )
 ```
 
-For a repo-wide edit with an exact rule, use `haiku-importer` (or `general-purpose` with `model: "haiku"`), replace the DO NOT line with the rule, and add the command that proves the result.
+For a repository-wide edit with an exact rule, use `haiku-importer` (or `general-purpose` with `model: "haiku"`). Replace the `DO NOT` line with the rule, and add the command that proves the result.
 
 ---
 
@@ -107,7 +107,7 @@ Agent(
 
 ## Architect brief
 
-When the main conversation runs on Opus or Fable, architect work **stays there**: dispatching moves the work sideways and adds latency. Dispatch when the main conversation runs on Sonnet or Haiku, or when you want an isolated second opinion (review, ADR draft from a clean read of the code).
+When the main conversation runs on Opus or Fable, keep architect work there. Dispatching moves the work sideways and adds latency. Dispatch when the main conversation runs on Sonnet or Haiku, or when you want an isolated second opinion.
 
 ```
 QUESTION: <the actual design question, phrased as a question>
@@ -130,7 +130,7 @@ DELIVERABLE: <ADR draft | tradeoff table | recommendation with rationale>
 OPUS-JUSTIFIED: <why Sonnet is not enough>
 ```
 
-The last line is there because the `agent-dispatch-guard` hook in `claude-guards` denies an Opus dispatch without it. It is a useful check even where the guard is not installed.
+Include the last line because the `agent-dispatch-guard` hook in `claude-guards` denies an Opus dispatch without it. It is also a useful check where the guard is not installed.
 
 Dispatch:
 
@@ -146,7 +146,7 @@ Agent(
 
 ## Diagnosis brief (failure with an unknown cause)
 
-Diagnosis is architect work. In an Opus or Fable main conversation, use this as your own checklist and follow the trail yourself; only bulky side jobs go to a scout. On a Sonnet or Haiku session, dispatch it the same way as the architect brief.
+Diagnosis is architect work. In an Opus or Fable main conversation, use this template as your own checklist and send only bulky side jobs to a scout. In a Sonnet or Haiku session, dispatch it like the architect brief.
 
 ```
 SYMPTOM: <what happens, what should happen, exact error text>
@@ -167,8 +167,8 @@ OPUS-JUSTIFIED: root cause unknown
 
 ## Anti-templates (what NOT to write)
 
-- ❌ "Look around the codebase and figure out what to do." → No target, no return shape. Scout will burn tokens exploring.
-- ❌ "Fix the bug in auth." → No file, no cause, no verification. Coder will fix a symptom. Diagnose first.
-- ❌ "Read these 12 files and summarize them." → If you already know the 12 files, give scouts focused questions about them. Pulling all 12 into the main conversation means paying to re-read them on every later turn.
-- ❌ Dispatching `general-purpose`, `Explore` or `Plan` with no `model:` parameter. They inherit the main conversation's model.
-- ❌ Sending the same failed brief to the same model a third time. Move up a tier and say what failed.
+- Incorrect: "Look around the codebase and figure out what to do." Specify a target and return shape.
+- Incorrect: "Fix the bug in auth." Specify a file, cause, and check, or diagnose first.
+- Incorrect: "Read these 12 files and summarize them." Give scouts focused questions instead.
+- Do not dispatch `general-purpose`, `Explore`, or `Plan` without a `model:` parameter. They inherit the model of the main conversation.
+- Do not send the same failed brief to the same model a third time. Move up a tier and state what failed.

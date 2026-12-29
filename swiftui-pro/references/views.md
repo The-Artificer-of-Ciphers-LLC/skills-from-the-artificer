@@ -1,29 +1,29 @@
 # SwiftUI Views
 
-- Strongly prefer to avoid breaking up view bodies using computed properties or methods that return `some View`, even if `@ContentBuilder` is used. Extract them into separate `View` structs instead, placing each into its own file.
-- Flag `body` properties that are excessively long; they should be broken into extracted subviews.
-- If the user has created a handful of small, private helper `some View` properties for structural readability, and they both belong to the same concern as `body` and would fit in `body` at an acceptable length if inlined, these can be left alone. Otherwise, they should be extracted to new `View` structs.
-- Button actions should be extracted from view bodies into separate methods, to avoid mixing layout and logic.
-- Similarly, general business logic should not live inline in `task()`, `onAppear()` or elsewhere in `body`.
-- Prefer to place view logic into view models or similar, so it can be tested. For more help with testing, suggest the [Swift Testing Pro agent skill](https://github.com/twostraws/swift-testing-agent-skill).
-- Each type (struct, class, enum) should be in its own Swift file. Flag files containing multiple type definitions.
-- Unless a full-screen editing experience is required, prefer using `TextField` with `axis: .vertical` to using `TextEditor`, because it allows placeholder text. If a specific minimum height is required for `TextField`, use something like `lineLimit(5...)`.
-- If a button action can be provided directly as an `action` parameter, do so. For example: `Button("Label", systemImage: "plus", action: myAction)` is preferred over `Button("Label", systemImage: "plus") { action() }`.
-- When rendering SwiftUI views to images, strongly prefer `ImageRenderer` over `UIGraphicsImageRenderer`.
-- `#Preview` should be used for previews, not the legacy `PreviewProvider` protocol.
-- When using `TabView(selection:)`, use a binding to a property that stores an enum rather than an integer or string. For example, `Tab("Home", systemImage: "house", value: .home)` is better than `Tab("Home", systemImage: "house", value: 0)`.
-- Strongly prefer to avoid breaking up view bodies using computed properties or methods that return `some View`, even if `@ContentBuilder` is used. Extract them into separate `View` structs instead, placing each into its own file. (Yes, this is repeated, but it's so important it needs to be mentioned twice.)
-- Remove a `Group` that merely wraps one view; attach its modifiers to that view directly. For example, `Group { Image(systemName: "leaf") }` adds no visual behavior, but gives the compiler another type to check throughout the modifier chain. Groups containing siblings, a `ForEach`, or conditional branches serve a purpose and should stay, except around branches inside a `List` row, where a `VStack` is needed instead so that the row's shape does not depend on which branch ran.
+- Avoid breaking up view bodies with computed properties or methods returning `some View`, even with `@ContentBuilder`. Extract them into separate `View` structs, each in its own file.
+- Flag `body` properties that are excessively long so they can be split into extracted subviews.
+- Leave small, private `some View` helper properties alone if they share the same concern as `body` and fit comfortably when inlined. Extract all other helpers into new `View` structs.
+- Extract button actions from view bodies into separate methods to keep layout and logic separate.
+- Keep general business logic out of `task()`, `onAppear()`, and elsewhere in `body`.
+- Place view logic in view models or supporting types so it can be tested. For testing help, suggest the [Swift Testing Pro agent skill](https://github.com/twostraws/swift-testing-agent-skill).
+- Place each type (struct, class, enum) in its own Swift file. Flag files containing multiple type definitions.
+- Unless full-screen editing is required, prefer `TextField` with `axis: .vertical` over `TextEditor` because `TextField` supports placeholder text. Use `lineLimit(5...)` if a minimum height is needed.
+- Pass button actions directly through the `action` parameter when possible: `Button("Label", systemImage: "plus", action: myAction)` is preferred over `Button("Label", systemImage: "plus") { action() }`.
+- When rendering SwiftUI views to images, prefer `ImageRenderer` over `UIGraphicsImageRenderer`.
+- Use `#Preview` for previews instead of the legacy `PreviewProvider` protocol.
+- When using `TabView(selection:)`, bind to a property storing an enum rather than an integer or string. For example, `Tab("Home", systemImage: "house", value: .home)` is better than `Tab("Home", systemImage: "house", value: 0)`.
+- Avoid breaking up view bodies with computed properties or methods returning `some View`, even with `@ContentBuilder`. Extract them into separate `View` structs, each in its own file. (This rule is repeated for emphasis.)
+- Remove a `Group` that wraps only one view, and attach its modifiers directly to that view. For example, `Group { Image(systemName: "leaf") }` adds no visual behavior, yet gives the compiler an extra type to check. Keep groups that wrap siblings, a `ForEach`, or conditional branches. However, replace groups around branches inside a `List` row with `VStack` so the active branch does not change row shape.
 
-Examples use the Xcode 27+ name `@ContentBuilder`, which has no minimum iOS; keep `@ViewBuilder` on earlier toolchains and leave existing uses unchanged.
+Examples use the Xcode 27+ name `@ContentBuilder`, which has no minimum iOS target; keep `@ViewBuilder` on earlier toolchains and leave existing uses unchanged.
 
 
 ## Animating views
 
-- Strongly prefer the `@Animatable` macro: it supplies `Animatable` conformance and `animatableData` automatically. Mark properties that cannot or should not animate, such as integers and Booleans, with `@AnimatableIgnored`. Write `animatableData` manually only when its setter needs behavior the macro cannot generate, such as range limiting or normalization; use `AnimatableValues` on iOS 26+, or `AnimatablePair` for earlier targets.
-- For an animated `ViewModifier`, use `@Animatable` rather than the deprecated `AnimatableModifier` protocol.
-- Never use `animation(_ animation: Animation?)`; always provide a value to watch, such as `.animation(.bouncy, value: score)`.
-- Chaining animations must be done using a `completion` closure passed to `withAnimation()`, rather than trying to execute multiple `withAnimation()` calls using delays.
+- Strongly prefer the `@Animatable` macro, which supplies `Animatable` conformance and `animatableData` automatically. Mark properties that cannot or should not animate, such as integers and Booleans, with `@AnimatableIgnored`. Write `animatableData` manually only when its setter needs behavior the macro cannot generate, such as range limiting or normalization. Use `AnimatableValues` on iOS 26+ or `AnimatablePair` on earlier targets.
+- For an animated `ViewModifier`, use `@Animatable` instead of the deprecated `AnimatableModifier` protocol.
+- Never use `animation(_ animation: Animation?)`; always supply a value to watch, such as `.animation(.bouncy, value: score)`.
+- Chain animations using a `completion` closure on `withAnimation()` instead of scheduling multiple `withAnimation()` calls with delays.
 
 For example:
 
@@ -44,7 +44,7 @@ Button("Animate Me") {
 
 The following requires iOS 27+ and is unavailable on tvOS.
 
-- Enable drag reordering with `reorderable()` on the `ForEach` and `reorderContainer(for:)` on its enclosing container. Apply the callback's `ReorderDifference` to the source data yourself; SwiftUI does not mutate it. This works in lists, lazy stacks and grids, ordinary stacks, and custom layouts. Earlier versions require `List` with `onMove()` or a custom drag implementation. Elements must conform to `Identifiable` with a `Sendable` ID, or use the `itemID:` overload.
+- Enable drag reordering with `reorderable()` on `ForEach` and `reorderContainer(for:)` on its enclosing container. Apply the callback's `ReorderDifference` to the source data yourself, because SwiftUI does not mutate it. This works in lists, lazy stacks, lazy grids, ordinary stacks, and custom layouts. Earlier versions require `List` with `onMove()` or a custom drag implementation. Elements must conform to `Identifiable` with a `Sendable` ID, or use the `itemID:` overload.
 
 For example:
 
@@ -62,7 +62,7 @@ ScrollView {
 }
 ```
 
-SwiftUI has no built-in way to apply this difference. Add a helper like this one, adapted from an Apple example, in its own file. It inserts moved items in `sources` order, which is the order the person selected them rather than their current collection order:
+SwiftUI has no built-in way to apply this difference. Add a helper like this one, adapted from an Apple example, in its own file. It inserts moved items in `sources` order, which is the order the user selected them rather than their current collection order:
 
 ```swift
 extension ReorderDifference where CollectionID == ReorderableSingleCollectionIdentifier {
@@ -87,6 +87,6 @@ extension ReorderDifference where CollectionID == ReorderableSingleCollectionIde
 }
 ```
 
-- For moves across sections, identify each inner collection with `reorderable(collectionID:)`, and use `reorderContainer(for:in:)` on the enclosing container. Read `difference.destination.collectionID` to determine the receiving section.
-- Reordering needs no drag-and-drop code; `reorderContainer(for:)` already acts as the drag container. Add `dragContainer(for:)` (iOS 27+, macOS 26+) after it, for the same item type, only when items should also be dragged out to other views or apps or several should move together, and make the item type `Transferable`. To accept drops from outside, add `dropDestination(for:)` after `reorderContainer(for:)` and read `session.reorderDestination(for:in:)` for the position.
-- Swipe actions also work in scroll views containing lazy stacks, lazy grids, or ordinary stacks. Apply `swipeActions()` to the rows and `swipeActionsContainer()` to the `ScrollView`; the container keeps one row open at a time and closes it on a scroll or a tap elsewhere, which `List` does by itself.
+- For moves across sections, identify each inner collection with `reorderable(collectionID:)`, and apply `reorderContainer(for:in:)` on the enclosing container. Read `difference.destination.collectionID` to determine the receiving section.
+- Reordering needs no extra drag-and-drop code because `reorderContainer(for:)` already acts as the drag container. Add `dragContainer(for:)` (iOS 27+, macOS 26+) after it only when items must drag out or move together. Make the item type `Transferable`. To accept drops from outside, add `dropDestination(for:)` after `reorderContainer(for:)` and read `session.reorderDestination(for:in:)` for the position.
+- Swipe actions also work in scroll views containing lazy stacks, lazy grids, or ordinary stacks. Apply `swipeActions()` to the rows and `swipeActionsContainer()` to the `ScrollView`. The container keeps one row open at a time and closes it on scroll or tap elsewhere, matching `List` behavior.

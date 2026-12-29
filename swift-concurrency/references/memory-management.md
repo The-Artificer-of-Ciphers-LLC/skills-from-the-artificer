@@ -1,31 +1,40 @@
 # Memory Management
 
-Use this when:
+Use this reference when:
 
-- A task or async sequence is keeping objects alive longer than expected.
+- A task or an async sequence keeps objects alive longer than expected.
 - You suspect a retain cycle between a task and its owner.
-- You need to verify deallocation behavior or use `isolated deinit`.
+- You must verify deallocation behavior or use `isolated deinit`.
 
 Skip this file if:
 
-- You mainly need to protect mutable state from races. Use `actors.md`.
-- You are debugging slow async code. Use `performance.md`.
+- You mainly need to protect mutable state from data races. Use `actors.md`.
+- You debug slow async code. Use `performance.md`.
 
-Jump to:
+## Contents
 
-- Core Concepts (Task Capture)
-- Retain Cycles
-- One-Way Retention
-- Async Sequences and Retention
-- Isolated Deinit (Swift 6.2+)
-- Detection and Testing
-- Common Patterns
+- [Core Concepts](#core-concepts)
+- [Retain Cycles](#retain-cycles)
+- [Breaking Retain Cycles](#breaking-retain-cycles)
+- [One-Way Retention](#one-way-retention)
+- [Async Sequences and Retention](#async-sequences-and-retention)
+- [Isolated deinit (Swift 6.2+)](#isolated-deinit-swift-62)
+- [Common Patterns](#common-patterns)
+- [Detection Strategies](#detection-strategies)
+- [Decision Tree](#decision-tree)
+- [Best Practices](#best-practices)
+- [Testing for Leaks](#testing-for-leaks)
+- [Common Mistakes](#common-mistakes)
+- [Examples by Use Case](#examples-by-use-case)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Debugging Checklist](#debugging-checklist)
+- [Further Learning](#further-learning)
 
 ## Core Concepts
 
 ### Tasks capture like closures
 
-Tasks capture variables and references just like regular closures. Swift doesn't automatically prevent retain cycles in concurrent code.
+Tasks capture variables and references just like regular closures. Swift does not automatically prevent retain cycles in concurrent code.
 
 ```swift
 Task {
@@ -35,18 +44,18 @@ Task {
 
 ### Why concurrency hides memory issues
 
-- Tasks may live longer than expected
-- Async operations delay execution
-- Harder to track when memory should be released
-- Long-running tasks can hold references indefinitely
+- Tasks can live longer than expected.
+- Async operations delay execution.
+- Tracking when memory releases is harder.
+- Long-running tasks can hold references indefinitely.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 8.1: Overview of memory management in Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 8.1: Overview of memory management in Swift Concurrency](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
 ## Retain Cycles
 
 ### What is a retain cycle?
 
-Two or more objects hold strong references to each other, preventing deallocation.
+Two or more objects hold strong references to each other. This prevents deallocation of both objects.
 
 ```swift
 class A {
@@ -65,7 +74,7 @@ b.a = a // Retain cycle - neither can be deallocated
 
 ### Retain cycles with Tasks
 
-When task captures `self` strongly and `self` owns the task:
+A retain cycle occurs when a task captures `self` strongly and `self` owns the task:
 
 ```swift
 @MainActor
@@ -87,11 +96,13 @@ loader?.startPolling()
 loader = nil // ⚠️ Loader never deallocated - retain cycle!
 ```
 
-**Problem**: Task holds `self`, `self` holds task → neither released.
+**Problem**: The task holds `self`, and `self` holds the task. Neither object releases the other.
 
 ## Breaking Retain Cycles
 
 ### Use weak self
+
+Capture `self` weakly in the task closure to break the retain cycle:
 
 ```swift
 func startPolling() {
@@ -110,6 +121,8 @@ loader = nil // ✅ Loader deallocated, task stops
 
 ### Pattern for long-running tasks
 
+Use this pattern for long-running loops:
+
 ```swift
 task = Task { [weak self] in
     while let self = self {
@@ -119,13 +132,13 @@ task = Task { [weak self] in
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 8.2: Preventing retain cycles when using Tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 8.2: Preventing retain cycles when using Tasks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) covers this topic in detail.
 
-Loop exits when `self` becomes `nil`.
+The loop exits when `self` becomes `nil`.
 
 ## One-Way Retention
 
-Task retains `self`, but `self` doesn't retain task. Object stays alive until task completes.
+In one-way retention, the task retains `self`, but `self` does not retain the task. The object stays alive until the task completes.
 
 ```swift
 @MainActor
@@ -144,14 +157,14 @@ viewModel = nil // ViewModel stays alive until task completes
 ```
 
 **Execution order**:
-1. Task starts
-2. `viewModel = nil` (but object not deallocated)
-3. Task completes
-4. ViewModel finally deallocated
+1. The task starts.
+2. `viewModel = nil` runs, but the object does not deallocate.
+3. The task completes.
+4. `viewModel` deallocates.
 
 ### When one-way retention is acceptable
 
-Short-lived tasks that complete quickly:
+One-way retention is acceptable for short-lived tasks that complete quickly:
 
 ```swift
 func saveData() {
@@ -163,7 +176,7 @@ func saveData() {
 
 ### When to use weak self
 
-Long-running or indefinite tasks:
+Use `[weak self]` for long-running or indefinite tasks:
 
 ```swift
 func startMonitoring() {
@@ -178,6 +191,8 @@ func startMonitoring() {
 ## Async Sequences and Retention
 
 ### Problem: Infinite sequences
+
+An infinite async sequence keeps the task running and holds `self` indefinitely:
 
 ```swift
 @MainActor
@@ -201,9 +216,11 @@ viewModel?.startObserving()
 viewModel = nil // ⚠️ Never deallocated - sequence continues
 ```
 
-**Problem**: Async sequence never finishes, task holds `self` indefinitely.
+**Problem**: The async sequence never finishes, so the task holds `self` indefinitely.
 
 ### Solution 1: Manual cancellation
+
+Cancel the stored task manually before you release the owner:
 
 ```swift
 func startObserving() {
@@ -228,6 +245,8 @@ viewModel = nil
 
 ### Solution 2: Weak self with guard
 
+Capture `self` weakly and unwrap it inside the loop with `guard`:
+
 ```swift
 func startObserving() {
     task = Task { [weak self] in
@@ -241,11 +260,11 @@ func startObserving() {
 }
 ```
 
-Task exits when `self` deallocates.
+The task exits when `self` deallocates.
 
 ## Isolated deinit (Swift 6.2+)
 
-Clean up actor-isolated state in deinit:
+Clean up actor-isolated state in `isolated deinit`:
 
 ```swift
 @MainActor
@@ -258,13 +277,15 @@ final class ViewModel {
 }
 ```
 
-**Limitation**: Won't break retain cycles (deinit never called if cycle exists).
+**Limitation**: `isolated deinit` does not break retain cycles because Swift never calls `deinit` when a cycle exists.
 
-**Use for**: Cleanup when object is being deallocated normally.
+**Use for**: Run cleanup when the object deallocates normally.
 
 ## Common Patterns
 
 ### Short-lived task (strong capture OK)
+
+Use strong capture for short-lived tasks when it is acceptable for the object to live until completion:
 
 ```swift
 func saveData() {
@@ -275,9 +296,11 @@ func saveData() {
 }
 ```
 
-**When safe**: Task completes quickly, acceptable for object to live until done.
+**When safe**: The task completes quickly, and the object can stay alive until the task finishes.
 
 ### Long-running task (weak self required)
+
+Use `[weak self]` for long-running tasks:
 
 ```swift
 func startPolling() {
@@ -292,6 +315,8 @@ func startPolling() {
 
 ### Async sequence monitoring (weak self + guard)
 
+Use `[weak self]` and `guard let self = self` for async sequence monitoring:
+
 ```swift
 func startMonitoring() {
     task = Task { [weak self] in
@@ -304,6 +329,8 @@ func startMonitoring() {
 ```
 
 ### Cancellable work with cleanup
+
+Use `defer` with `[weak self]` to run cleanup when the task ends:
 
 ```swift
 func startWork() {
@@ -322,23 +349,25 @@ func startWork() {
 
 ### Add deinit logging
 
+Add a `print` statement in `deinit` to verify deallocation:
+
 ```swift
 deinit {
     print("✅ \(type(of: self)) deallocated")
 }
 ```
 
-If deinit never prints → likely retain cycle.
+If `deinit` never prints, a retain cycle likely exists.
 
 ### Memory graph debugger
 
-1. Run app in Xcode
-2. Debug → Debug Memory Graph
-3. Look for cycles in object graph
+1. Run the app in Xcode.
+2. Select Debug, then Debug Memory Graph.
+3. Look for cycles in the object graph.
 
 ### Instruments
 
-Use Leaks instrument to detect retain cycles at runtime.
+Use the Leaks instrument to detect retain cycles at runtime.
 
 ## Decision Tree
 
@@ -359,20 +388,22 @@ Task captures self?
 
 ## Best Practices
 
-1. **Default to weak self** for long-running tasks
-2. **Use guard let self** in async sequences
-3. **Cancel tasks explicitly** when possible
-4. **Add deinit logging** during development
-5. **Test object deallocation** in unit tests
-6. **Use Memory Graph** to verify no cycles
-7. **Document lifetime expectations** in comments
-8. **Prefer cancellation** over weak self when possible
-9. **Avoid nested strong captures** in task closures
-10. **Use isolated deinit** for cleanup (Swift 6.2+)
+1. **Default to `[weak self]`** for long-running tasks.
+2. **Use `guard let self`** in async sequences.
+3. **Cancel tasks explicitly** when possible.
+4. **Add `deinit` logging** during development.
+5. **Test object deallocation** in unit tests.
+6. **Use Memory Graph** to verify that no cycles exist.
+7. **Document lifetime expectations** in comments.
+8. **Prefer cancellation** over `[weak self]` when possible.
+9. **Avoid nested strong captures** in task closures.
+10. **Use `isolated deinit`** for cleanup (Swift 6.2+).
 
 ## Testing for Leaks
 
 ### Unit test pattern
+
+Verify deallocation in a unit test with a weak reference:
 
 ```swift
 func testViewModelDeallocates() async {
@@ -391,6 +422,8 @@ func testViewModelDeallocates() async {
 
 ### SwiftUI view test
 
+Verify SwiftUI view deallocation with a weak reference:
+
 ```swift
 func testViewDeallocates() {
     var view: MyView? = MyView()
@@ -404,7 +437,7 @@ func testViewDeallocates() {
 
 ## Common Mistakes
 
-### ❌ Forgetting weak self in loops
+### Incorrect: Forget weak self in loops
 
 ```swift
 Task {
@@ -415,7 +448,7 @@ Task {
 }
 ```
 
-### ❌ Strong capture in async sequences
+### Incorrect: Strong capture in async sequences
 
 ```swift
 Task {
@@ -425,7 +458,7 @@ Task {
 }
 ```
 
-### ❌ Not canceling stored tasks
+### Incorrect: Not canceling stored tasks
 
 ```swift
 class Manager {
@@ -441,7 +474,7 @@ class Manager {
 }
 ```
 
-### ❌ Assuming deinit breaks cycles
+### Incorrect: Assume deinit breaks cycles
 
 ```swift
 deinit {
@@ -543,27 +576,26 @@ actor Timer {
 ## Common Mistakes Agents Make
 
 - **Forgetting `[weak self]` in stored tasks**: When `self` owns the task and the task captures `self`, a retain cycle prevents deallocation.
-- **Strong capture in infinite `AsyncSequence` loops**: `for await` over an infinite sequence with a strong `self` capture keeps the object alive forever.
-- **Not cancelling stored tasks on cleanup**: If the task outlives its owner, it retains captured objects indefinitely.
-- **Assuming `isolated deinit` breaks retain cycles**: `isolated deinit` runs cleanup on the correct actor, but if a cycle prevents `deinit` from being called at all, the cleanup never executes.
-- **Using `try?` in loops with `Task.sleep`**: `try?` can swallow `CancellationError`, causing the loop to continue running after cancellation. Always check `Task.isCancelled` explicitly.
+- **Strong capture in infinite `AsyncSequence` loops**: A `for await` loop over an infinite sequence with a strong `self` capture keeps the object alive forever.
+- **Not canceling stored tasks on cleanup**: If the task outlives its owner, it retains captured objects indefinitely.
+- **Assuming `isolated deinit` breaks retain cycles**: `isolated deinit` runs cleanup on the correct actor. If a cycle prevents `deinit` from running, the cleanup never executes.
+- **Using `try?` in loops with `Task.sleep`**: `try?` can swallow `CancellationError` and cause the loop to continue after cancellation. Always check `Task.isCancelled` explicitly.
 
 ## Debugging Checklist
 
-When object won't deallocate:
+When an object does not deallocate:
 
-- [ ] Check for strong self captures in tasks
-- [ ] Verify tasks are canceled or complete
+- [ ] Check for strong `self` captures in tasks
+- [ ] Verify that tasks cancel or complete
 - [ ] Look for infinite loops or sequences
-- [ ] Check if self owns the task
+- [ ] Check if `self` owns the task
 - [ ] Use Memory Graph to find cycles
-- [ ] Add deinit logging to verify
+- [ ] Add `deinit` logging to verify deallocation
 - [ ] Test with weak references
 - [ ] Review async sequence usage
 - [ ] Check nested task captures
-- [ ] Verify cleanup in deinit
+- [ ] Verify cleanup in `deinit`
 
 ## Further Learning
 
 For migration strategies, real-world examples, and advanced memory patterns, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
-

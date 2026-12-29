@@ -7,8 +7,8 @@ Use this file when tests are flaky in CI, have hidden ordering dependencies, or 
 ## Default execution model
 
 - Swift Testing runs test functions in parallel by default.
-- Execution order is randomized to expose hidden test dependencies.
-- Parallelization applies to synchronous and asynchronous tests.
+- Swift Testing randomizes execution order to expose hidden test dependencies.
+- Parallelization applies to both synchronous and asynchronous tests.
 
 ## Example: hidden dependency exposed by parallel execution
 
@@ -41,8 +41,8 @@ enum SharedStore {
 
 - Make tests independent by default.
 - Avoid shared mutable globals and singleton mutation across tests.
-- Isolate state per test invocation (fresh suite instance helps).
-- Prefer deterministic test data setup over implicit ordering assumptions.
+- Isolate state per test invocation (a fresh suite instance helps).
+- Use deterministic test data setup instead of implicit ordering assumptions.
 
 ### Better pattern: isolate per test
 
@@ -63,10 +63,10 @@ struct CounterStore {
 
 ## `.serialized` as a targeted tool
 
-- Apply `.serialized` to suites when tests must run one-at-a-time.
-- Use it as a transitional safety measure during migration from serial XCTest suites.
-- Refactor toward parallel-safe tests before normalizing serialization everywhere.
-- Serialized suites can still run alongside unrelated suites in parallel.
+- Apply `.serialized` to suites when tests must run one at a time.
+- Use `.serialized` as a transitional safety measure during migration from serial XCTest suites.
+- Refactor toward parallel-safe tests before you add broad serialization.
+- Serialized suites can still run in parallel alongside unrelated suites.
 
 ### Transitional serialization example
 
@@ -82,15 +82,15 @@ struct LegacyDatabaseTests {
 
 ## Shared resource scenarios
 
-- If tests hit a shared DB/file/service, choose one:
+- If tests access a shared database, file, or service, choose one approach:
   - isolate backing state per test
   - use in-memory substitutes
-  - create separate serial test plan for integration path
-- Prefer architecture that supports both fast in-memory tests and selective real integration tests.
+  - create a separate serial test plan for the integration path
+- Design architecture that supports both fast in-memory tests and selective real integration tests.
 
-## Do / Don't
+## Do and Do Not
 
-- Do fix shared-state coupling before adding broad serialization.
-- Do use in-memory fakes for the fast path.
-- Don't rely on execution order.
-- Don't mutate singletons across tests without reset/isolation.
+- Do: fix shared-state coupling before you add broad serialization.
+- Do: use in-memory fakes for the fast path.
+- Do not: rely on execution order.
+- Do not: mutate singletons across tests without reset or isolation.

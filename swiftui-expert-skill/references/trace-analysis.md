@@ -1,45 +1,44 @@
-# Instruments Trace Analysis
+# Instruments Trace Inspection
 
 Use this reference whenever the user references an Xcode Instruments `.trace`
-file. A target SwiftUI source file is **optional** — if provided, you can
-cite specific lines; without one, the trace still surfaces view names,
-hot symbols, and high-severity events that tell the user where to look.
+file. A target SwiftUI source file is **optional**. If a file is provided, cite
+specific lines. Without a file, the trace still surfaces view names, hot
+symbols, and high-severity events.
 
-The bundled parser reads five lanes for SwiftUI responsiveness (Time
-Profiler, Hangs, Animation Hitches, SwiftUI updates, and the SwiftUI
-cause graph) and exposes three discovery modes (`--list-logs`,
-`--list-signposts`, `--fanin-for`) plus a `--window` flag so the agent
-can focus analysis on a precise slice of the trace.
+The bundled parser reads five lanes for SwiftUI responsiveness: Time Profiler,
+Hangs, Animation Hitches, SwiftUI updates, and the SwiftUI cause graph. It also
+exposes three discovery modes (`--list-logs`, `--list-signposts`, `--fanin-for`)
+plus a `--window` flag to focus inspection on a precise slice of the trace.
 
 ## Contents
 
 - [When to invoke](#when-to-invoke)
 - [Choosing a tool](#choosing-a-tool)
 - [The CLI modes](#the-cli-modes)
-- [Composition pattern — scoping to a slice](#composition-pattern--scoping-to-a-slice)
+- [Composition pattern: scoping to a slice](#composition-pattern-scoping-to-a-slice)
 - [JSON shape](#json-shape)
 - [Interpretation guide](#interpretation-guide)
 - [Recommended output format for the user](#recommended-output-format-for-the-user)
 
 ## When to invoke
 
-Any of these signals:
+Invoke this reference when any of these signals appear:
 
 - Message contains a path ending in `.trace`.
 - User mentions "hangs", "hitches", "jank", "slow view", or performance
   issues alongside an Instruments recording.
-- User asks to focus analysis "after / before / between / during" a log
+- User asks to focus inspection "after / before / between / during" a log
   message or signpost.
 
-Triggering does **not** require a SwiftUI source file. If one is present
-you'll ground recommendations in specific lines; if not, base them on the
-view names and symbols the trace reveals.
+Triggering does **not** require a SwiftUI source file. If a source file is
+present, ground recommendations in specific lines; otherwise, base them on the
+view names and symbols that the trace reveals.
 
 ## Choosing a tool
 
 Xcode 27.3 adds `xctrace triage` (a report of the hangs in a trace) and extends
 `xctrace show` with text, Markdown, and object-graph output. Run `xctrace help` to
-confirm that your version has them; if it doesn't, use the bundled parser for
+confirm that your version has them; if it does not, use the bundled parser for
 everything.
 
 | Question | Tool |
@@ -68,10 +67,10 @@ xcrun xctrace export --input <trace> --toc
 
 - `xctrace export` also accepts `--time-start`, `--time-end`, and `--duration`
   (Xcode 27+), so you can export only the hang.
-- Call trees can run to hundreds of kilobytes, so write
-  them to a file and search for your module's frames.
-- `triage` needs Hangs and Time Profiler data. A section that reads `N/A` may mean
-  the template didn't record that data, so check `xctrace export --toc` before
+- Call trees can run to hundreds of kilobytes, so write them to a file and
+  search for your module frames.
+- `triage` needs Hangs and Time Profiler data. A section that reads `N/A` may
+  mean the template did not record that data; check `xctrace export --toc` before
   treating it as absent.
 - For blocked hangs, record with `--template "System Trace" --instrument Hangs`,
   which adds a System Call Trace track. These traces grow quickly, so keep
@@ -92,9 +91,9 @@ scripts.
 
 ### Hang tiers
 
-Apple's tools report a hang from 250 ms by default. `triage` prints a tier for each
-hang. Apple does not document the limits, so trust the label it prints and treat
-these values as approximate:
+Apple's tools report a hang from 250 ms by default, and `triage` prints a tier
+for each hang. Apple does not document the limits, so trust the printed label
+and treat these values as approximate:
 
 | Tier | Longer than |
 |------|-------------|
@@ -105,24 +104,23 @@ these values as approximate:
 | Severe Hang | 2 s |
 
 The parser's `severity_buckets` use different boundaries (`lt_250ms`,
-`250ms_1s`, `gt_1s`), so don't compare the two directly.
+`250ms_1s`, `gt_1s`), so do not compare the two directly.
 
-Classify a hang before reading its call tree: high main-thread CPU means a busy
+Classify a hang before reading its call tree. High main-thread CPU means a busy
 hang, so focus on the time profile; low CPU means a blocked hang, so focus on
 system calls. Some hangs are both.
 
-**Low CPU isn't proof of a blocked app.** A main thread also shows low CPU when
-it can't get scheduled, as with a simulator on a heavily loaded Mac. If the
-machine was busy during recording, re-record on a quiet machine or a physical
-device before blaming app code. This also applies to
-`main_running_coverage_pct` below.
+**Low CPU is not proof of a blocked app**. A main thread also shows low CPU when
+it cannot get scheduled, such as a simulator on a loaded Mac. If the machine was busy during recording, re-record on a quiet machine or a physical
+device before blaming app code. This also applies to `main_running_coverage_pct`
+below.
 
 ## The CLI modes
 
-The scripts live alongside this skill at `scripts/` and need only the
-Python 3 stdlib + `xctrace` (ships with Xcode at `/usr/bin/xctrace`).
+The scripts live alongside this skill at `scripts/` and need only the Python 3
+stdlib and `xctrace` (which ships with Xcode at `/usr/bin/xctrace`).
 
-### 1. Full analysis (default)
+### 1. Full inspection (default)
 
 ```bash
 python3 "${SKILL_DIR}/scripts/analyze_trace.py" \
@@ -132,16 +130,16 @@ python3 "${SKILL_DIR}/scripts/analyze_trace.py" \
   --json-only
 ```
 
-- `--json-only` gives you structured data; omit for JSON + markdown
-  summary; `--markdown-only` is for pasting a digest into the chat.
+- `--json-only` returns structured data; omit it for JSON + markdown summary;
+  `--markdown-only` prints a digest for chat.
 - `--output <path>` writes `<path>.json` and `<path>.md` instead of stdout.
 - `--window START_MS:END_MS` (optional) restricts every lane and every
   correlation to that time slice.
 - `--run N` selects a specific run when the trace contains more than one
-  recording session. Single-run traces don't need it; multi-run traces
-  require it and will error with the available run numbers if omitted.
-  Use `--list-runs` to dump per-run metadata (template, duration,
-  start/end dates, schemas) before analyzing.
+  recording session. Single-run traces do not need it; multi-run traces require
+  it and error with available run numbers if omitted. Run `--list-runs` to dump
+  per-run metadata (template, duration, start/end dates, schemas) before
+  analyzing.
 
 ### 2. `--list-logs` — find os_log timestamps
 
@@ -155,10 +153,10 @@ python3 "${SKILL_DIR}/scripts/analyze_trace.py" --trace <path> --list-logs \
   [--window START_MS:END_MS]
 ```
 
-Returns JSON `{ "logs": [...], "count": N }` where each log entry includes
-`time_ms`, `type`, `subsystem`, `category`, `process`, and the formatted
-`message` (with args substituted) + raw `format_string`. All filters are
-AND-combined; `--log-message-contains` is case-insensitive substring match.
+This command returns JSON `{ "logs": [...], "count": N }`. Each log entry
+includes `time_ms`, `type`, `subsystem`, `category`, `process`, the formatted
+`message` (with args substituted), and raw `format_string`. All filters use AND
+logic; `--log-message-contains` performs a case-insensitive substring match.
 
 ### 3. `--list-signposts` — find signpost intervals
 
@@ -170,12 +168,11 @@ python3 "${SKILL_DIR}/scripts/analyze_trace.py" --trace <path> --list-signposts 
   [--window START_MS:END_MS]
 ```
 
-Returns JSON `{ "intervals": [...], "events": [...] }`. Intervals are
-paired `begin`/`end` signposts with `start_ms`, `end_ms`, `duration_ms`,
-`name`, `subsystem`, `category`, `process`, `signpost_id`. Single-point
-events (and any unpaired begins) go into `events`. All filters are
-AND-combined; `--signpost-name-contains` is case-insensitive substring
-match.
+This command returns JSON `{ "intervals": [...], "events": [...] }`. Intervals
+are paired `begin`/`end` signposts with `start_ms`, `end_ms`, `duration_ms`,
+`name`, `subsystem`, `category`, `process`, and `signpost_id`. Single-point
+events (and any unpaired begins) go into `events`. All filters use AND logic;
+`--signpost-name-contains` performs a case-insensitive substring match.
 
 ### 4. `--fanin-for` — who keeps invalidating this view?
 
@@ -186,37 +183,37 @@ python3 "${SKILL_DIR}/scripts/analyze_trace.py" --trace <path> \
   [--top 10]
 ```
 
-Returns JSON `{ "matches": [...] }`. Each match names a destination node
-whose fmt string contains the substring (case-insensitive) and lists its
-top incoming source nodes ranked by edge count. Use this after the
-`swiftui` lane names an expensive view and you want to know *why it keeps
-being invalidated*. For the example above, the top source is
-`closure #1 in UserDefaultObserver.Target.GraphAttribute.send()` — the
+This command returns JSON `{ "matches": [...] }`. Each match names a destination
+node whose fmt string contains the substring (case-insensitive) and lists its
+top incoming source nodes ranked by edge count. Use this after the `swiftui` lane
+names an expensive view and you want to know why it keeps getting invalidated.
+For the example above, the top source is
+`closure #1 in UserDefaultObserver.Target.GraphAttribute.send()`, which is the
 canonical signature of an `@AppStorage` / `UserDefaults` feedback storm.
 
-## Composition pattern — scoping to a slice
+## Composition pattern: scoping to a slice
 
-When the user says something like "focus on X", "between A and B", or
-"during signpost Y", compose the three modes:
+When the user says "focus on X", "between A and B", or "during signpost Y",
+compose the three modes:
 
-1. **Discover** — call `--list-logs` or `--list-signposts` with filters
-   that match the user's description. Pick the right entries.
-2. **Build the window** — take `time_ms` (logs) or `start_ms`/`end_ms`
+1. **Discover**: Call `--list-logs` or `--list-signposts` with filters that
+   match the user description, and select the matching entries.
+2. **Build the window**: Take `time_ms` (logs) or `start_ms`/`end_ms`
    (intervals) and form `--window START:END`.
-3. **Analyse** — call the default mode with `--window`.
+3. **Analyze**: Call the default mode with `--window`.
 
 Examples:
 
 - *"Focus on the section after the log saying 'loaded feed'."*
-  → `--list-logs --log-message-contains "loaded feed"`, take the entry's
-  `time_ms`, set window = `[that_ms, end_of_trace_ms]` (or use the trace
+  Run `--list-logs --log-message-contains "loaded feed"`, take the entry's
+  `time_ms`, and set window = `[that_ms, end_of_trace_ms]` (or use the trace
   `duration_s × 1000`).
-- *"Between the 'begin-sync' log and the 'done-sync' log."*
-  → Two `--list-logs` calls (or one with a broader filter), pick the two
-  timestamps, set window = `[first, second]`.
+- *"Between the 'begin-sync' log and the 'done-sync' log."*:
+  Run two `--list-logs` calls, pick both timestamps, and set window =
+  `[first, second]`.
 - *"During the signpost 'ImageDecode'."*
-  → `--list-signposts --signpost-name-contains "ImageDecode"`, pick the
-  interval, set window = `[start_ms, end_ms]`.
+  Run `--list-signposts --signpost-name-contains "ImageDecode"`, pick the
+  interval, and set window = `[start_ms, end_ms]`.
 
 ## JSON shape
 
@@ -271,28 +268,28 @@ Examples:
 
 ### `main_running_coverage_pct` is the key diagnostic
 
-Time Profiler samples the main thread every ~1ms. For a correlation window
-of `N` ms, you'd expect ~`N` main-thread running samples if main were fully
-CPU-bound. Coverage is the ratio of observed main-thread samples to that
-expectation.
+Time Profiler samples the main thread every ~1 ms. For a correlation window of
+`N` ms, expect ~`N` main-thread running samples if main were fully CPU-bound.
+Coverage is the ratio of observed main-thread samples to that expectation.
 
-- **< 25% coverage** → main thread was **blocked** (I/O, lock, sync XPC,
-  `Thread.sleep`, a semaphore or `DispatchQueue.sync` wait). An `await` does not
-  block the main thread: it suspends, and the thread stays free. The `hot_symbols` you
-  do see are the moments main *was* executing — look there for the code
-  that *initiates* the blocking work, not the work itself. Common fix:
+- **< 25% coverage**: The main thread was **blocked** (I/O, lock, sync XPC,
+  `Thread.sleep`, a semaphore, or a `DispatchQueue.sync` wait). An `await` does
+  not block the main thread; it suspends and leaves the thread free. The visible
+  `hot_symbols` show the moments when main was executing. Look there for the
+  code that initiates the blocking work, not the work itself. Common fix:
   replace the blocking call with an async API, or move it to a `@concurrent`
   function or a background actor.
-- **≥ 75% coverage** → main was **CPU-bound** the whole time. `hot_symbols`
-  point directly at the expensive work. Common fixes: hoist computation
-  out of view bodies, cache derived values, avoid per-frame allocation,
-  debounce `onChange`.
-- **25–75%** → mix. Usually computation plus intermittent I/O; show both
-  hot symbols and note that main was partially blocked.
+- **≥ 75% coverage**: Main was **CPU-bound** the whole time, and `hot_symbols`
+  point directly at the expensive work. Common fixes: hoist computation out of
+  view bodies, cache derived values, avoid per-frame allocation, debounce
+  `onChange`.
+- **25–75%**: Mix of computation and intermittent I/O; show both hot symbols and
+  note that main was partially blocked.
 
 ### High-severity SwiftUI events → reference routing
 
-When `swiftui.high_severity_events[].description` is one of:
+When `swiftui.high_severity_events[].description` matches one of these values,
+route to the corresponding reference:
 
 | description      | Likely cause              | Route to                            |
 |------------------|---------------------------|-------------------------------------|
@@ -305,85 +302,82 @@ When `swiftui.high_severity_events[].description` is one of:
 
 ### Mapping trace findings to source code
 
-If the user gave you a specific file, use it to confirm/cite. If they didn't, the trace itself tells you which views and symbols to look up.
+If the user gave a specific file, use it to confirm and cite lines. Otherwise,
+the trace itself tells you which views and symbols to look up.
 
-1. **From `swiftui.top_offenders` and `high_severity_events`**, use the
-   `view` string as your search key. If a target file is open, grep it;
-   if not, recommend the user grep their project for that type or the
-   module name. A partial match (prefix / generic stripping) means it's
-   probably a subview.
-2. **From `correlations[].time_profiler_main_thread.hot_symbols`**, treat
-   symbols starting with the user's module name (or in Swift free-function
-   form) as candidates. System frames (`swift_`, `dyld`, `objc_`, `CA*`,
-   `CF*`, `NS*`, `__open`, `pthread*`) identify *what* the code was doing
-   but the user-code caller one frame up is typically what to fix — say
-   so and, if you can, suggest searching the project for callers of the
-   equivalent Swift API (e.g. `__open` → `FileHandle` / `Data(contentsOf:)` /
-   `JSONDecoder.decode(from: Data)` sites).
-3. **From `hitches[].narrative`**, Apple pre-attributes each hitch. The
-   string `"Potentially expensive app update(s)"` means SwiftUI blamed the
-   app (so user code is in scope); absence of narrative usually means it
-   was a system hitch or below the threshold.
-4. **Correlating hitches with SwiftUI updates**: the
-   `swiftui_overlapping_updates` list on each hitch names the views that
-   were actively rendering when the frame dropped. Prioritise those.
+1. **From `swiftui.top_offenders` and `high_severity_events`**: Use the `view`
+   string as your search key. If a target file is open, search it. Otherwise,
+   advise the user to search their project for that type or module name. A
+   partial match (prefix or generic stripping) usually indicates a subview.
+2. **From `correlations[].time_profiler_main_thread.hot_symbols`**: Treat symbols
+   starting with the user module name (or in Swift free-function form) as
+   candidates. System frames (`swift_`, `dyld`, `objc_`, `CA*`, `CF*`, `NS*`,
+   `__open`, `pthread*`) identify what the code did. Usually, fix the user-code
+   caller one frame up. State that clearly. Suggest searching the project for
+   callers of the equivalent Swift API (such as `FileHandle`, `Data(contentsOf:)`,
+   or `JSONDecoder.decode(from: Data)` for `__open`).
+3. **From `hitches[].narrative`**: Apple pre-attributes each hitch. The string
+   `"Potentially expensive app update(s)"` means SwiftUI blamed the app (user
+   code is in scope). Absence of narrative usually means a system hitch or a
+   hitch below the threshold.
+4. **Correlating hitches with SwiftUI updates**: The
+   `swiftui_overlapping_updates` list on each hitch names the views rendering
+   during the dropped frame. Prioritize those views.
 
 ### Cause graph: finding *why* updates keep happening
 
-The `swiftui` lane tells you *what* is expensive; the `swiftui-causes`
-lane tells you *why* it keeps being triggered. Each edge is "source node
-propagated to destination node" in SwiftUI's attribute graph.
+The `swiftui` lane tells you *what* is expensive, while the `swiftui-causes`
+lane tells you *why* it keeps triggering. Each edge represents a source node
+propagating to a destination node in SwiftUI's attribute graph.
 
 Signatures to watch for in `top_sources`:
 
-- **`closure #1 in UserDefaultObserver.Target.GraphAttribute.send()`** —
-  an `@AppStorage` / `UserDefaults` write is fanning out to every reader.
-  If the destination list contains multiple `@AppStorage <Type>.<prop>`
-  entries with thousands of edges each, you have a feedback storm. Fix
-  by reading each key once at a high level and passing values down, or
-  wrapping settings in a single `@Observable` so only genuine readers
-  invalidate. Route to `references/state-management.md` and
-  `references/performance-patterns.md`.
-- **`EnvironmentWriter: …`** with thousands of edges — a modifier (often
-  `.hoverEffect`, custom environment keys) is applied too widely and
-  being re-installed during every layout pass. Route to
+- **`closure #1 in UserDefaultObserver.Target.GraphAttribute.send()`**: An
+  `@AppStorage` / `UserDefaults` write is fanning out to every reader. If the
+  destination list contains multiple `@AppStorage <Type>.<prop>` entries with
+  thousands of edges each, you have a feedback storm. Read each key once at a
+  high level and pass values down. Alternatively, wrap settings in a single
+  `@Observable` so only genuine readers invalidate. Route to
+  `references/state-management.md` and `references/performance-patterns.md`.
+- **`EnvironmentWriter: …` with thousands of edges**: A modifier (often
+  `.hoverEffect` or custom environment keys) is applied too widely and gets
+  re-installed during every layout pass. Route to `references/view-structure.md`.
+- **`View Creation / Reuse` as the #1 source**: The hierarchy is replacing
+  children rather than mutating in place. Look for ID instability (missing or
+  unstable `.id(…)` on ForEach, type-erased `AnyView` wrappers, conditional
+  structure swaps). Route to `references/list-patterns.md` and
   `references/view-structure.md`.
-- **`View Creation / Reuse`** as the #1 source — the hierarchy is
-  replacing children rather than mutating in place. Look for ID
-  instability (missing/unstable `.id(…)` on ForEach, type-erased
-  `AnyView` wrappers, conditional structure swaps). Route to
-  `references/list-patterns.md` and `references/view-structure.md`.
 
-When a specific view in `swiftui.high_severity_events` keeps showing up,
-run `--fanin-for "<view name>"` to see the ranked list of sources
-invalidating it.
+When a specific view in `swiftui.high_severity_events` keeps appearing, run
+`--fanin-for "<view name>"` to see the ranked list of sources invalidating it.
 
-### Picking targets from a full-trace analysis
+### Picking targets from a full-trace inspection
 
-Prioritise from most actionable to least:
+Prioritize targets from most actionable to least actionable:
 
-1. **Any `hangs` with `main_running_coverage_pct < 25%`** — these are
-   blocking-I/O smells; nearly always fixable by moving work off-main.
-2. **Any `hangs` with `main_running_coverage_pct ≥ 75%`** — CPU-bound
-   main-thread work; fix the top `hot_symbols`.
-3. **`swiftui-causes.top_sources` with > ~1k edges** — structural
-   invalidation bugs (feedback storms, over-applied modifiers). These
-   are often cheaper to fix than per-view optimisations and collapse
-   many downstream high-severity updates at once.
-4. **`hitches` with `narrative == "Potentially expensive app update(s)"`**
-   and overlapping `swiftui_overlapping_updates` — specific views to
-   restructure.
-5. **`swiftui.high_severity_events`** — `onChange`, `Gesture`, or `Action
-   Callback` with `duration_ms > ~16` are frame-dropping handlers. For
-   any that keep firing, run `--fanin-for` to find the source.
-6. **`swiftui.top_offenders`** — heaviest views by total body time, even
-   without triggering hitches; candidates for view extraction or
-   memoisation (`equatable`, `@ViewBuilder` extraction).
+1. **Any `hangs` with `main_running_coverage_pct < 25%`**: Blocking-I/O smells;
+   nearly always fixable by moving work off the main thread.
+2. **Any `hangs` with `main_running_coverage_pct ≥ 75%`**: CPU-bound main-thread
+   work; fix the top `hot_symbols`.
+3. **`swiftui-causes.top_sources` with > ~1k edges**: Structural invalidation
+   bugs (feedback storms, over-applied modifiers). These fixes are often cheaper
+   than per-view optimizations and collapse many downstream high-severity
+   updates together.
+4. **`hitches` with `narrative == "Potentially expensive app update(s)"` and
+   overlapping `swiftui_overlapping_updates`**: Specific views to restructure.
+5. **`swiftui.high_severity_events`**: `onChange`, `Gesture`, or `Action
+   Callback` with `duration_ms > ~16` are frame-dropping handlers. For any that
+   keep firing, run `--fanin-for` to find the source.
+6. **`swiftui.top_offenders`**: Heaviest views by total body time, even without
+   triggering hitches; candidates for view extraction or memoization (`equatable`,
+   `@ViewBuilder` extraction).
 
 ## Recommended output format for the user
 
-After running the parser, structure your response as:
+After running the parser, structure your response as follows:
 
-1. **One-line summary** — "Found N hangs, worst Wms; K hitches; J high-severity SwiftUI updates."
-2. **Root-cause findings** — per prioritised target (see above), one paragraph with the trace evidence (coverage %, hot symbol, overlapping view) and a citation from `references/…` for the fix pattern.
-3. **Plan** — numbered, file-specific edits. Cite line numbers in the user's Swift file when you know them. Don't edit the file unless the user asked for edits.
+1. **One-line summary**: "Found N hangs, worst Wms; K hitches; J high-severity SwiftUI updates."
+2. **Root-cause findings**: For each prioritized target, write one paragraph with
+   the trace evidence (coverage %, hot symbol, overlapping view). Include a
+   citation from `references/…` for the fix pattern.
+3. **Plan**: List numbered, file-specific edits. Cite line numbers in the user's Swift file when known. Do not edit the file unless the user asked for edits.

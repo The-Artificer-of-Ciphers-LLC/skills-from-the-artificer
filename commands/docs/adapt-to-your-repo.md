@@ -1,6 +1,6 @@
 # How to adapt the commands to your repository
 
-The commands encode the tools and rules of one project, [open-gsd/gsd-core](https://github.com/open-gsd/gsd-core). Unedited, they will refer with confidence to things your repository does not have. Work in a fork, and go through these points.
+These commands encode the tools and rules of [open-gsd/gsd-core](https://github.com/open-gsd/gsd-core). Unedited, they assume tools and conventions your repository may lack. Work in a fork and complete these steps.
 
 ## 1. Set the fixed values
 
@@ -8,16 +8,16 @@ The commands encode the tools and rules of one project, [open-gsd/gsd-core](http
 grep -rnE 'open-gsd|trek-e|plex2|holodeck|projects/skills-from-the-artificer' commands --include='*.md' --exclude-dir=docs --exclude=README.md
 ```
 
-Change every match, not only the parameters:
+Update every match, not only the parameters:
 
 | Value | Replace with |
 |---|---|
-| `open-gsd/gsd-core` | your repository. It is a parameter in `review-open-prs.md`, and written out in the examples of several section files. |
-| `trek-e`, `OWNER_NAMES` | the maintainer's login and names |
-| `…/projects/skills-from-the-artificer` | the path of your checkout |
-| `plex2`, `holodeck` | your test machines, or remove them with the runner (next point) |
+| `open-gsd/gsd-core` | Your repository (parameterized in `review-open-prs.md`, literal in several section examples) |
+| `trek-e`, `OWNER_NAMES` | Your maintainer login and names |
+| `…/projects/skills-from-the-artificer` | Your checkout path |
+| `plex2`, `holodeck` | Your test machines, or remove them with the runner |
 
-The base branch `next` is a parameter of `/feature-builder`, `/bug-fixer` and `/review-open-prs`, but many commands in the texts spell it out, and `/triage-review` has no option for it. Look for `next` too:
+The base branch `next` is a parameter in `/feature-builder`, `/bug-fixer`, and `/review-open-prs`. However, many commands spell it out, and `/triage-review` has no option for it. Search for `next` as well:
 
 ```zsh
 grep -rnE 'origin/next|`next`|--branch next' commands --include='*.md' --exclude-dir=docs
@@ -25,62 +25,62 @@ grep -rnE 'origin/next|`next`|--branch next' commands --include='*.md' --exclude
 
 ## 2. Replace the test runner
 
-`/feature-builder` and `/bug-fixer` rely on `gsd-test`, a remote runner that tests a commit and prints `{"type":"verdict","outcome":"passed"}`. The main description is in [`bug-fixer.d/03-test-and-fix.md`](../bug-fixer.d/03-test-and-fix.md), which both commands use. The name appears in many other files:
+`/feature-builder` and `/bug-fixer` use `gsd-test`, a remote runner that tests a commit and prints `{"type":"verdict","outcome":"passed"}`. The main description lives in [`bug-fixer.d/03-test-and-fix.md`](../bug-fixer.d/03-test-and-fix.md). Find all references:
 
 ```zsh
 grep -rln 'gsd-test\|gsd-verify-and-record' commands --include='*.md' --exclude-dir=docs
 ```
 
-Keep one property: **a pass belongs to one exact commit**. Your replacement must be able to show which commit passed.
+Preserve one invariant: **a pass must belong to one exact commit**. Your replacement runner must identify which commit passed.
 
-`/review-open-prs` uses the runner only in [`10-regenerate.md`](../review-open-prs.d/10-regenerate.md). If you have no generated files that conflict, remove that step.
+`/review-open-prs` uses the runner only in [`10-regenerate.md`](../review-open-prs.d/10-regenerate.md). If your repository has no conflicting generated files, remove that step.
 
 ## 3. Point to your own rules
 
-The commands read `CLAUDE.md`, `CONTRIBUTING.md`, `docs/adr/`, `CONTEXT.md` and `.out-of-scope/`. Change the names if yours differ. If your project has no recorded decisions, remove those checks rather than let them come back empty.
+The commands read `CLAUDE.md`, `CONTRIBUTING.md`, `docs/adr/`, `CONTEXT.md`, and `.out-of-scope/`. Update any differing paths. If your project has no recorded decisions, remove those checks instead of letting them return empty.
 
-## 4. Match labels, branches and templates
+## 4. Match labels, branches, and templates
 
-| Used | For |
+| Identifier | Purpose |
 |---|---|
-| `needs-triage`, `needs-reproduction` | input of `/triage-review` |
-| `confirmed-bug` | input of `/bug-fixer` |
-| `approved-feature`, `approved-enhancement` | start of `/feature-builder` |
-| `bug`, `wontfix`, `duplicate`, `possible-duplicate`, `enhancement`, `feature-request`, `ready-for-human` | outcomes of `/triage-review` |
-| `<prefix>/<issue>-<slug>` | branches; the cleanup scripts recognize them by it |
-| `.github/PULL_REQUEST_TEMPLATE/{fix,feature,enhancement}.md` | PR texts |
+| `needs-triage`, `needs-reproduction` | Input for `/triage-review` |
+| `confirmed-bug` | Input for `/bug-fixer` |
+| `approved-feature`, `approved-enhancement` | Start for `/feature-builder` |
+| `bug`, `wontfix`, `duplicate`, `possible-duplicate`, `enhancement`, `feature-request`, `ready-for-human` | Outcomes of `/triage-review` |
+| `<prefix>/<issue>-<slug>` | Branch naming recognized by cleanup scripts |
+| `.github/PULL_REQUEST_TEMPLATE/{fix,feature,enhancement}.md` | PR body templates |
 
-Create the labels, or change the names in the commands. `/review-open-prs` sets a few more of its own, for example for the review status; search its section files for `label`.
+Create these labels or update the names in the commands. `/review-open-prs` uses additional review-status labels; search its section files for `label`.
 
 ## 5. Decide about the merge queue
 
-`/feature-builder` and `/bug-fixer` enqueue a PR while its checks still run, and rely on the queue to merge only what is green. **If your base branch has no merge queue**, change [`05-ship.md`](../bug-fixer.d/05-ship.md) and
-[`06-queue.md`](../bug-fixer.d/06-queue.md) so that the merge waits for green checks. Do the same with the rules about enqueueing in both main files, [`09b-merge.md`](../review-open-prs.d/09b-merge.md) and [`06-out-of-scope-pr.md`](../triage-review.d/06-out-of-scope-pr.md).
+`/feature-builder` and `/bug-fixer` enqueue PRs while checks run, relying on the queue to merge green PRs.
 
-## 6. Provide what the project supplied
+**If your base branch lacks a merge queue**, update [`05-ship.md`](../bug-fixer.d/05-ship.md) and [`06-queue.md`](../bug-fixer.d/06-queue.md) to wait for green checks. Update the queueing rules in both main files, [`09b-merge.md`](../review-open-prs.d/09b-merge.md), and [`06-out-of-scope-pr.md`](../triage-review.d/06-out-of-scope-pr.md) as well.
 
-- a review agent named `maintainer-reviewer`, in your `.claude/agents/`;
-- the npm scripts the commands call, such as `build:lib` and `lint:ci`, or your equivalents;
-- your own way to record release notes, in place of changeset fragments;
-- the scripts and skills marked *target project* under [Requirements](reference.md#requirements).
+## 6. Provide project dependencies
+
+- Add a review agent named `maintainer-reviewer` in `.claude/agents/`.
+- Provide the npm scripts called by the commands (such as `build:lib` and `lint:ci`) or your equivalents.
+- Replace changeset fragments with your release-notes mechanism.
+- Supply the scripts and skills marked *target project* under [Requirements](reference.md#requirements).
 
 ## 7. Replace the lists of known mistakes
 
-Keep the mechanism and replace the entries. They are one project's history:
+Keep the structure and replace the entries, which reflect one project's history:
 
-- the table of what a feature also needs, in [`feature-builder.d/03-design.md`](../feature-builder.d/03-design.md);
-- *Before the test run*, in [`bug-fixer.d/03-test-and-fix.md`](../bug-fixer.d/03-test-and-fix.md);
-- *Guards you will meet*, in each main file.
+- The extra-requirements table in [`feature-builder.d/03-design.md`](../feature-builder.d/03-design.md).
+- *Before the test run* in [`bug-fixer.d/03-test-and-fix.md`](../bug-fixer.d/03-test-and-fix.md).
+- *Guards you will meet* in each main file.
 
 ## 8. Choose the code graph
 
-The commands ask Memtrace first and fall back to CodeGraph and git, also in the middle of a run. With CodeGraph alone, set `MEMTRACE` to `off` in `review-open-prs.md`; the others notice by themselves. With neither, rewrite the *Tools* tables.
+The commands query Memtrace first and fall back to CodeGraph and git, even mid-run. For CodeGraph alone, set `MEMTRACE` to `off` in `review-open-prs.md`; the other commands detect it automatically. If you use neither, rewrite the *Tools* tables.
 
-## 9. Set up the gates
+## 9. Configure the gates
 
-`gsd-phase-gate.cjs` is silent outside gsd-core. Use [`artifact-gates/`](../../artifact-gates/) and start from its [`full-example.json`](../../artifact-gates/contracts/full-example.json). Compare it with the [table of artifacts](reference.md#artifacts-and-gates): it has no gate for
-`70-docs.json`, and it accepts a merge only when the checks are recorded as green. With a merge queue, relax that.
+`gsd-phase-gate.cjs` is silent outside gsd-core. Use [`artifact-gates/`](../../artifact-gates/) starting from [`full-example.json`](../../artifact-gates/contracts/full-example.json). Compare it with the [table of artifacts](reference.md#artifacts-and-gates). It lacks a `70-docs.json` gate and requires green checks before merge. Relax that requirement when using a merge queue.
 
-## 10. Try it on something small
+## 10. Test on a small issue
 
-Run `/triage-review --dry-run --issue <N>` first, then `/feature-builder --issue <N> --plan-only`, then `/bug-fixer` on one simple issue.
+Run `/triage-review --dry-run --issue <N>` first, then `/feature-builder --issue <N> --plan-only`, and then `/bug-fixer` on one simple issue.

@@ -1,7 +1,7 @@
 # Anti-pattern catalog
 
-The decomposition failures this skill exists to catch, each with the smell, the check that catches
-it, and the fix.
+This catalog lists the decomposition failures that this skill catches, along with each symptom, check,
+and fix.
 
 ## Contents
 
@@ -13,34 +13,29 @@ it, and the fix.
 
 ## 1. The orphaned decision
 
-**Smell.** A decision in the ADR has no phase that claims it. Often invisible because the ADR's own
-"implementation phases" list looks complete — but a decision *implies* a deliverable that nobody
-scheduled.
+**Smell.** No phase claims a decision in the ADR. The ADR's implementation list looks complete, but a
+decision implies a deliverable that no phase scheduled.
 
-**Catch.** `orphan-decision` — decision id appears in `decisions[]` but in no phase's `owns[]`.
+**Catch.** `orphan-decision` — a decision ID appears in `decisions[]` but in no phase's `owns[]`.
 
-**Fix.** Assign it to a phase and give that phase a concrete acceptance criterion for it.
+**Fix.** Assign the decision to a phase and give that phase a concrete acceptance criterion for it.
 
 ## 2. The dangling deferral ("see Phase N+1") — the ADR-1244 bug
 
-**Smell.** Phase N's notes say "the X piece lands in Phase M." Phase M's real scope turns out to be
-something else; it never lists X. X is now owned by no one, but *everyone believes it's covered*
-because Phase N "handed it off." Each phase passes its own review.
+**Smell.** Phase N notes that item X lands in Phase M, while Phase M covers a different scope and
+never lists X. No phase owns X, yet everyone assumes it is covered because Phase N handed it off.
+Each phase passes its own review.
 
-**Catch.** `dangling-deferral` — a phase's `defers: [{to: M, what: X}]` where phase M neither owns X
-nor lists it in `accepts`.
+**Catch.** `dangling-deferral` — a phase lists `defers: [{to: M, what: X}]`, but phase M neither owns
+X nor includes it in `accepts`.
 
-**Fix.** Go to phase M and add X to its `owns`/`accepts` by the same id. A hand-off is only real when
-the receiver acknowledges it.
+**Fix.** Open phase M and add X to its `owns` or `accepts` list using the same ID. A hand-off is
+valid only when the receiving phase claims it.
 
 ### Case study: a real "capability ecosystem" ADR
 
-A real project's ADR (a plugin/"capability" ecosystem: versioned manifests, a runtime registry, a
-URL importer, a trust gate, and a user-facing `… capability install/update/remove/list` management
-command) was decomposed into 6 phases. The specifics below are from that project, but the shape is
-universal — substitute your own layers.
-
-The ADR was decomposed into 6 phases:
+Rationale: an earlier ADR defined a plugin capability ecosystem with manifests, a registry, an
+importer, a trust gate, and a management command. The team decomposed that ADR into six phases:
 
 | Phase | Scope |
 |---|---|
@@ -51,17 +46,13 @@ The ADR was decomposed into 6 phases:
 | 5 | Registry-driven dispatch (D7) |
 | 6 | Capability matrix + docs (D9) |
 
-Phase 4 built the lifecycle **library** and its acceptance pointed downstream: "the user-facing
-`gsd capability install/update/remove/list` command lands in Phase 5." But Phase 5's actual scope
-(D7) was registry-driven dispatch of *capability-declared* command families — a different thing. So
-the management command — the keystone the whole ecosystem exists to provide — was **nobody's
-acceptance criterion across all six phases**, while the docs (`gsd-capability-command.md`, the
-how-tos) described it as shipping.
+Phase 4 built the lifecycle library and deferred the `gsd capability install/update/remove/list`
+command to Phase 5. However, Phase 5 covered registry-driven dispatch for capability-declared command
+families (D7), which was a different feature. Consequently, no phase owned the management command,
+even though `gsd-capability-command.md` and the how-to guides described it as shipping. The team
+discovered the missing command only during Phase 6 diátaxis verification.
 
-It surfaced only during Phase 6 diátaxis verification (the first step whose job is to check a doc
-claim against a real invocable command) — by luck, not design.
-
-Run the checker on the as-shipped trace to see it caught deterministically:
+Run the checker on the broken trace to see the deterministic catch:
 
 ```
 $ python3 scripts/check_coverage.py assets/trace.adr1244-broken.json
@@ -69,42 +60,39 @@ $ python3 scripts/check_coverage.py assets/trace.adr1244-broken.json
 🔴 dangling-deferral — Phase 4 defers 'UX-manage' to phase 5, but phase 5 neither owns nor accepts it.
 ```
 
-The corrected decomposition (`assets/trace.example.json`) moves `UX-manage` into Phase 6's `owns`
-with an acceptance criterion that names the wired command — and passes.
+The fixed trace in `assets/trace.example.json` moves `UX-manage` into Phase 6's `owns` list with an
+acceptance criterion that names the wired command, and passes the check.
 
 ## 3. The unwired keystone (lib-without-entry-point)
 
-**Smell.** A user-facing capability is technically "owned" — but the owning phase's acceptance is
-"the library function exists and is tested." The function ships; no command/route/UI calls it; users
-can't reach it. This is the horizontal-layering trap: the bottom layer is complete, the top is
-stranded (see `methodology.md` §3).
+**Smell.** A phase owns a user-facing capability, but its acceptance criterion only checks that the
+library function exists and passes tests. No command, route, or UI calls the function, so users
+cannot reach it. This is the horizontal-layering trap: the bottom layer finishes while the top layer
+remains stranded (see `methodology.md` §3).
 
-**Catch.** `keystone-unwired` — a `user_facing: true` decision is owned, but no owning phase's
-`accepts` names a user-reachable surface (the checker scans for command/route/UI/wired/"user can
-invoke" language).
+**Catch.** `keystone-unwired` — a phase owns a `user_facing: true` decision, but no owning phase's
+`accepts` list names a user-reachable surface (command, route, UI, or "user can invoke").
 
-**Fix.** Add an acceptance criterion that names the surface and the wiring: "user can run `foo`,
-dispatched to the Phase-K library." If you can't name a phase that wires it, you've found the gap —
-schedule the owning work now. Follow up after that phase ships with a code-layer reachability check
-(dead-code / unused-export tool) to prove the entry point stayed wired.
+**Fix.** Add an acceptance criterion naming the surface and wiring (for example, "user can run
+`foo`"). If no phase wires the surface, schedule that owning work now. After that phase ships, run
+a dead-code or unused-export check to confirm that the entry point stays wired.
 
 ## 4. Multi-owner ambiguity
 
-**Smell.** Two phases both list the same decision. Sometimes intentional (genuinely split work);
-sometimes each phase quietly assumes the *other* one does the hard part.
+**Smell.** Two phases list the same decision. Sometimes teams intend to split the work, but other
+times each phase assumes the other phase handles the hard part.
 
-**Catch.** `multi-owner` (warning) — a decision in 2+ phases' `owns[]`.
+**Catch.** `multi-owner` (warning) — a decision appears in the `owns[]` list of two or more phases.
 
-**Fix.** Confirm the split is deliberate and the phases' acceptance criteria carve the decision into
-non-overlapping halves; otherwise consolidate to a single owner.
+**Fix.** Confirm that the split is deliberate and that the phases' acceptance criteria define
+non-overlapping parts. Otherwise, consolidate ownership into one phase.
 
 ## 5. Docs describe what no phase builds
 
-**Smell.** The reference docs / how-tos describe a command or behavior as shipping, but no phase owns
-delivering it. Docs are written from the ADR's *intent*, so they race ahead of what the phases
-actually schedule — and a confident doc masks a missing deliverable.
+**Smell.** Reference documents or how-to guides describe a command or behavior as shipping, while no
+phase owns it. Documentation often reflects the ADR's intent rather than the scheduled phases, which
+masks a missing deliverable.
 
-**Catch (process, not script).** During trace extraction (workflow step 2), treat the documentation
-as a source of `user_facing` capabilities: if a doc says `gsd foo` exists, add `foo` as a
-`user_facing` decision. It will then surface as `orphan-decision` or `keystone-unwired` if no phase
-wires it. This is how a doc-vs-acceptance mismatch becomes a hard finding instead of a surprise.
+**Catch (process, not script).** In workflow step 2, extract `user_facing` capabilities from the
+documentation. If a document states that `gsd foo` exists, add `foo` as a `user_facing` decision.
+The checker then reports `orphan-decision` or `keystone-unwired` if no phase wires it.

@@ -1,15 +1,19 @@
 ---
 name: work-journal
-description: Record and recall per-branch session decisions across sessions and agent worktrees using an append-only local markdown journal. Use at the end of each short work cycle, after a build or test result, before handing work to another agent, or when resuming a branch.
+description: >-
+  Record and recall per-branch session decisions across sessions and agent worktrees
+  using an append-only local markdown journal. Use at the end of each short work
+  cycle, after a build or test result, before handing work to another agent, or when
+  resuming a branch.
 ---
 
 # work-journal
 
-Convention: per-branch, append-only, local markdown at `$(git rev-parse --git-common-dir)/work-journal/<branch>.md`. Every worktree of the repository shares the same git common dir, so all agents read and write the same folder; nothing is committed. (Slashes in branch names are replaced with `-`.)
+This skill stores a per-branch, append-only local markdown file at `$(git rev-parse --git-common-dir)/work-journal/<branch>.md`. Every worktree in the repository shares the same git common directory, so all agents read and write the same folder without committing journal files. Slashes in branch names become `-`.
 
-The bundled script `scripts/journal.sh` implements it. Optional wiring you can add yourself: a session-start hook that prints `journal.sh tail 2`, and a Stop hook that asks for an entry when HEAD has no journal entry. Neither is required.
+The bundled `scripts/journal.sh` script implements this convention. You can optionally add a session-start hook that runs `journal.sh tail 2` and a Stop hook that requests an entry when `HEAD` has no journal entry.
 
-Durable, curated lessons belong in your project's own notes; when a journal entry produces a lesson, copy the one-line lesson there.
+Store durable, curated lessons in your project's own notes; copy any one-line lesson from a journal entry there.
 
 ## Entry shape (under 15 lines)
 
@@ -31,6 +35,6 @@ MD
 "$J" tail 5
 ```
 
-The header (date, branch, short HEAD sha) is added for you. Journal after committing.
+The script adds the header (date, branch, and short `HEAD` SHA) automatically. Add a journal entry after committing.
 
-Codex's default sandbox keeps `.git` read-only, so `add` needs an approval there. `tail` does not.
+In Codex, the default sandbox keeps `.git` read-only, so `add` requires approval while `tail` does not.

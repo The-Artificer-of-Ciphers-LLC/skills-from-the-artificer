@@ -1,6 +1,6 @@
 # SwiftUI Accessibility Patterns Reference
 
-## Table of Contents
+## Contents
 
 - [Core Principle](#core-principle)
 - [Dynamic Type and @ScaledMetric](#dynamic-type-and-scaledmetric)
@@ -12,11 +12,11 @@
 
 ## Core Principle
 
-Prefer `Button` over `onTapGesture` for tappable elements. `Button` provides VoiceOver support, focus handling, and proper traits for free.
+Use `Button` instead of `onTapGesture` for tappable elements. `Button` automatically provides VoiceOver support, focus handling, and the correct accessibility traits.
 
 ## Dynamic Type and @ScaledMetric
 
-System text styles scale with Dynamic Type automatically. Prefer built-in styles like `.largeTitle`, `.title`, `.title2`, `.title3`, `.headline`, `.subheadline`, `.body`, `.callout`, `.footnote`, `.caption`, and `.caption2` when they fit your UI:
+System text styles scale with Dynamic Type automatically. Use built-in styles when they fit your UI. Supported styles are `.largeTitle`, `.title`, `.title2`, `.title3`, `.headline`, `.subheadline`, `.body`, `.callout`, `.footnote`, `.caption`, and `.caption2`:
 
 ```swift
 VStack(alignment: .leading) {
@@ -29,7 +29,7 @@ VStack(alignment: .leading) {
 }
 ```
 
-For custom fonts, use a Dynamic Type-aware font initializer so the text still follows the user's preferred content size:
+For custom fonts, use a font initializer that supports Dynamic Type. The text then follows the preferred content size:
 
 ```swift
 VStack(alignment: .leading) {
@@ -40,9 +40,9 @@ VStack(alignment: .leading) {
 }
 ```
 
-`Font.custom(_:size:relativeTo:)` lets you match a specific text style. `Font.custom(_:size:)` scales relative to the body style. Avoid fixed-size custom fonts for primary content that should respond to Dynamic Type.
+Use `Font.custom(_:size:relativeTo:)` to match a specific text style. `Font.custom(_:size:)` scales relative to the body style. Do not use fixed-size custom fonts for primary content that must respond to Dynamic Type.
 
-For non-text numeric values like padding, spacing, and image sizes, use `@ScaledMetric`:
+For non-text numeric values such as padding, spacing, and image sizes, use `@ScaledMetric`:
 
 ```swift
 struct ProfileHeader: View {
@@ -60,7 +60,7 @@ struct ProfileHeader: View {
 }
 ```
 
-Specify a `relativeTo` text style when the value should track a specific Dynamic Type style, including for images or icons that should stay proportional to nearby text:
+Specify a `relativeTo` text style when the value must track a specific Dynamic Type style. Use this for images or icons that must stay proportional to nearby text:
 
 ```swift
 struct StatusRow: View {
@@ -86,19 +86,19 @@ Text(item.title)
     .accessibilityAddTraits(item.isSelected ? [.isSelected, .isButton] : .isButton)
 ```
 
-Use `.disabled(true)` to make VoiceOver announce "Dimmed" for non-interactive elements.
+Use `.disabled(true)` so VoiceOver announces "Dimmed" for non-interactive elements.
 
-For a picker that switches between content views, use `.pickerStyle(.tabs)` on the 27 releases (not watchOS). VoiceOver then reads it as tabs. Keep `.segmented` for choosing a value.
+For a picker that switches between content views, use `.pickerStyle(.tabs)` on the 27 releases (not watchOS). VoiceOver then reads the picker as tabs. Keep `.segmented` for choosing a value.
 
 ## Decorative Images
 
-Use `Image(decorative:bundle:)` when an asset image is purely visual and should not appear in the accessibility tree.
+Use `Image(decorative:bundle:)` when an asset image is purely visual and must not appear in the accessibility tree.
 
 ```swift
 Image(decorative: "confetti")
 ```
 
-This is appropriate for backgrounds, flourishes, and icons that do not add meaning beyond nearby text.
+This initializer is appropriate for backgrounds, flourishes, and icons that do not add meaning beyond nearby text.
 
 If the image conveys information, keep it accessible and provide a clear label:
 
@@ -107,7 +107,7 @@ Image("receipt")
     .accessibilityLabel("Receipt")
 ```
 
-For non-asset images, such as SF Symbols, hide decorative content with `accessibilityHidden(true)` instead:
+For non-asset images, such as SF Symbols, hide decorative content with `accessibilityHidden(true)`:
 
 ```swift
 Image(systemName: "sparkles")
@@ -153,7 +153,7 @@ HStack {
 .accessibilityLabel("Tab bar")
 ```
 
-VoiceOver announces the container name when focus enters/exits.
+VoiceOver announces the container name when focus enters or exits.
 
 ## Custom Controls
 
@@ -180,7 +180,7 @@ PageControl(selectedIndex: $selectedIndex, pageCount: pageCount)
 
 ### Representing custom views as native controls
 
-When a custom view should behave like a native control for accessibility:
+If a custom view must behave like a native control for accessibility, use `accessibilityRepresentation`:
 
 ```swift
 HStack {
@@ -207,12 +207,12 @@ HStack {
 
 ## Summary Checklist
 
-- [ ] Use `Button` instead of `onTapGesture` for tappable elements
-- [ ] Use built-in text styles or Dynamic Type-aware custom fonts for text
-- [ ] Use `@ScaledMetric` for custom values that should scale with Dynamic Type
-- [ ] Mark purely decorative images as decorative or hidden from accessibility
-- [ ] Group related elements with `accessibilityElement(children:)`
-- [ ] Provide `accessibilityLabel` when default labels are unclear
-- [ ] Use `accessibilityRepresentation` for custom controls
-- [ ] Use `accessibilityAdjustableAction` for increment/decrement controls
-- [ ] Ensure navigation flow is logical when using VoiceOver grouping
+- [ ] Use `Button` instead of `onTapGesture` for tappable elements.
+- [ ] Use built-in text styles or Dynamic Type-aware custom fonts for text.
+- [ ] Use `@ScaledMetric` for custom values that must scale with Dynamic Type.
+- [ ] Mark purely decorative images as decorative or hide them from accessibility.
+- [ ] Group related elements with `accessibilityElement(children:)`.
+- [ ] Provide `accessibilityLabel` when default labels are unclear.
+- [ ] Use `accessibilityRepresentation` for custom controls.
+- [ ] Use `accessibilityAdjustableAction` for increment and decrement controls.
+- [ ] Verify that navigation flow is logical when you use VoiceOver grouping.

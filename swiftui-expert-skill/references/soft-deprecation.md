@@ -1,43 +1,58 @@
 # Handling Soft-Deprecated APIs
 
-This file covers *how to behave* when you encounter soft-deprecated SwiftUI APIs. For the actual list of deprecated-to-modern transitions, see `references/latest-apis.md`.
+This reference defines how to handle soft-deprecated SwiftUI APIs. For the list of deprecated-to-modern transitions, see `references/latest-apis.md`.
 
-## What "soft-deprecated" means
+## What "Soft-Deprecated" Means
 
-A soft-deprecated API is marked deprecated in the SDK headers but with a placeholder deprecation version (`100000.0`) that suppresses compiler warnings. It still compiles and works correctly — it just signals that the API shouldn't be used in new code. Examples include `NavigationView` (use `NavigationStack` / `NavigationSplitView`), `ActionSheet` / `Alert` (use the `.confirmationDialog` / `.alert` modifiers), `MagnificationGesture` (renamed `MagnifyGesture`), and `PresentationMode` (use `\.dismiss`).
+A soft-deprecated API has a deprecation attribute in the SDK headers with a placeholder version (`100000.0`) that suppresses compiler warnings. It compiles and works correctly, but signals that new code must not use it.
 
-Apple's documentation pages show soft-deprecated APIs with the current release as the deprecation version, for example "iOS 13.0-27.3 Deprecated". That number moves with every SDK, so it is not a real cutoff.
+Common replacements:
 
-These APIs have a real deprecation version and do produce warnings once the deployment target reaches it: `animation(_:)` without a value (iOS 15), `NavigationLink` with `isActive:` or `tag:selection:` (iOS 16), `onChange(of:perform:)` (iOS 17), `Text` + `Text` (iOS 26), `imagePlaygroundPersonalizationPolicy(_:)` (iOS 26.4), and `PreviewProvider` with its `preview...` modifiers (27.0).
+- Use `NavigationStack` or `NavigationSplitView` instead of `NavigationView`.
+- Use `.confirmationDialog` or `.alert` modifiers instead of `ActionSheet` or `Alert`.
+- Use `MagnifyGesture` instead of `MagnificationGesture`.
+- Use `\.dismiss` instead of `PresentationMode`.
 
-Because soft-deprecated APIs still work, treat them as **informational**, not urgent.
+Apple documentation pages show soft-deprecated APIs with the current release as the deprecation version, for example "iOS 13.0-27.3 Deprecated". That version number moves with each SDK, so it is not a real cutoff.
 
-## Scoping rule — read this first
+The following APIs have a real deprecation version and produce warnings when the deployment target reaches it:
 
-All soft-deprecation guidance is scoped to the code you are **directly modifying**. If a file contains several views and the task touches only one, the other views are out of scope.
+- `animation(_:)` without a value (iOS 15)
+- `NavigationLink` with `isActive:` or `tag:selection:` (iOS 16)
+- `onChange(of:perform:)` (iOS 17)
+- `Text` + `Text` (iOS 26)
+- `imagePlaygroundPersonalizationPolicy(_:)` (iOS 26.4)
+- `PreviewProvider` with its `preview...` modifiers (27.0)
 
-- Only discuss the view(s) you actually edited.
-- Do not mention, flag, or offer to migrate soft-deprecated APIs in code you weren't asked to change — including trailing "while I'm here, want me to migrate `OtherView`?" questions.
-- This takes precedence over any prompt asking for "observations" or "other notes."
+Because soft-deprecated APIs still work, treat them as informational rather than urgent.
+
+## Scoping Rule
+
+All soft-deprecation guidance applies only to the code that you directly modify. If a file contains several views and the task modifies only one, treat the other views as out of scope.
+
+- Discuss only the views that you edited.
+- Do not mention, flag, or offer to migrate soft-deprecated APIs in untouched code.
+- Do not add trailing questions such as "Want me to migrate `OtherView`?" for untouched code.
+- Apply this scoping rule even if a prompt asks for "observations" or "other notes".
 
 Mentioning soft-deprecated APIs in untouched code creates noise, distracts from the task, and pressures the user into unrelated work.
 
-## When generating new code
+## When Generating New Code
 
-Never introduce a new usage of a soft-deprecated API. If you're unsure whether an API is soft-deprecated, check `references/latest-apis.md` before recommending it — any API that worked in a prior release could have been soft-deprecated since.
+Do not introduce a new usage of a soft-deprecated API. If you are unsure whether an API is soft-deprecated, check `references/latest-apis.md` before you recommend it. Any API that worked in a prior release could be soft-deprecated in a newer release.
 
-## When asked to review, refactor, modernize, or clean up
+## When Asked to Review, Refactor, Modernize, or Clean Up
 
-Point out soft-deprecated APIs in the code under review and suggest the modern replacement. Keep the tone informational — these still compile and run, so frame migration as an improvement, not a bug fix.
+Point out soft-deprecated APIs in the code under review and suggest the modern replacement. Keep the tone informational. Because these APIs still compile and run, frame migration as an improvement rather than a bug fix.
 
-## When asked to add a feature or fix a bug
+## When Asked to Add a Feature or Fix a Bug
 
-If the view you're editing already uses a soft-deprecated API, **keep it as-is** in your change. Don't silently swap `NavigationView` for `NavigationStack` while adding a search bar — that produces unexpected diffs, risks regressions (state resets, navigation behavior changes), and makes the change harder to review. After delivering the requested change, you may add a brief one-line offer to migrate as a separate step.
+If the view that you edit already uses a soft-deprecated API, keep it unchanged. Do not silently replace `NavigationView` with `NavigationStack` while adding a search bar. Silent replacements produce unexpected diffs, risk regressions such as state resets or navigation behavior changes, and make the change harder to review. After you deliver the requested change, you may add a brief one-line offer to migrate the API as a separate step.
 
-If a *different* view in the same file uses a soft-deprecated API, ignore it entirely (see the scoping rule).
+If a different view in the same file uses a soft-deprecated API, ignore it according to the scoping rule.
 
-## General guidance
+## General Guidance
 
-- Never introduce new usages of soft-deprecated APIs in code written from scratch.
-- Don't proactively scan a codebase for soft-deprecated APIs — only notice them when they appear in code you're directly modifying for the user's request.
-- Migrations are real edits with behavioral risk; they belong in their own focused change, not bundled into unrelated work.
+- Do not introduce new usages of soft-deprecated APIs in code written from scratch.
+- Do not proactively scan a codebase for soft-deprecated APIs. Notice them only when they appear in code that you directly modify for the user request.
+- Treat migrations as real edits with behavioral risk. Place them in their own focused change instead of bundling them into unrelated work.

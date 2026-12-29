@@ -1,8 +1,8 @@
 # macOS Scenes Reference
 
-> SwiftUI scene types for macOS apps — `Settings`, `MenuBarExtra`, `WindowGroup`, `Window`, `UtilityWindow`, and `DocumentGroup`. Covers macOS-only scenes and cross-platform scenes with macOS-specific behavior.
+> SwiftUI scene types for macOS apps: `Settings`, `MenuBarExtra`, `WindowGroup`, `Window`, `UtilityWindow`, and `DocumentGroup`. This reference covers macOS-only scenes and cross-platform scenes with macOS-specific behavior.
 
-## Table of Contents
+## Contents
 
 - [Quick Lookup Table](#quick-lookup-table)
 - [Settings (macOS-only)](#settings-macos-only)
@@ -24,14 +24,14 @@
 | `Window` | macOS 13.0+ (also visionOS 26.0+) | No | App quits when sole window closes; adds itself to Windows menu |
 | `UtilityWindow` | macOS 15.0+ | Yes | Floating tool palette; receives `FocusedValues` from active main window |
 | `Settings` | macOS 11.0+ | Yes | Presents the Settings window (Cmd+,) |
-| `MenuBarExtra` | macOS 13.0+ | Yes | Persistent icon/menu in the system menu bar |
-| `DocumentGroup` | macOS 11.0+ | No | Document-based menu bar commands (File > New/Open/Save); multiple document windows |
+| `MenuBarExtra` | macOS 13.0+ | Yes | Persistent icon or menu in the system menu bar |
+| `DocumentGroup` | macOS 11.0+ | No | Document-based menu bar commands (File > New, Open, Save); multiple document windows |
 
 ---
 
 ## Settings (macOS-only)
 
-Presents the app's Settings window, accessible via **Cmd+,** or the app menu. SwiftUI automatically enables the Settings menu item and manages the window lifecycle.
+The `Settings` scene presents the app Settings window, accessible through **Cmd+,** or the app menu. SwiftUI automatically enables the Settings menu item and manages the window lifecycle.
 
 ```swift
 Settings {
@@ -44,11 +44,11 @@ Settings {
 }
 ```
 
-Use `TabView` with `Tab` items (macOS 15.0+; use `tabItem(_:)` before that) for multi-pane settings. Each tab's content is typically a `Form` with `@AppStorage`-backed controls.
+Use `TabView` with `Tab` items on macOS 15.0+ for multi-pane settings. For earlier macOS versions, use `tabItem(_:)`. Each tab typically contains a `Form` with controls backed by `@AppStorage`.
 
 ### SettingsLink (macOS 14.0+)
 
-A button that opens the Settings scene.
+`SettingsLink` is a button that opens the Settings scene.
 
 ```swift
 struct SidebarFooter: View {
@@ -62,7 +62,7 @@ struct SidebarFooter: View {
 
 ### openSettings environment action (macOS 14.0+)
 
-Programmatically open (or bring to front) the Settings window.
+Use the `openSettings` environment action to open or bring the Settings window to the front programmatically.
 
 ```swift
 struct OpenSettingsButton: View {
@@ -80,9 +80,10 @@ struct OpenSettingsButton: View {
 
 ## MenuBarExtra (macOS-only)
 
-Renders a persistent control in the system menu bar. Two styles available:
-- **`.menu`** (default) — standard dropdown menu
-- **`.window`** — popover panel with custom SwiftUI views
+`MenuBarExtra` renders a persistent control in the system menu bar. Two styles are available:
+
+- **`.menu`** (default): Standard dropdown menu.
+- **`.window`**: Popover panel with custom SwiftUI views.
 
 ### Menu-style (dropdown)
 
@@ -106,17 +107,19 @@ MenuBarExtra("Status", systemImage: "chart.bar") {
 ```
 
 **Variations:**
-- **Toggleable** — pass `isInserted:` with an `@AppStorage` binding to let users show/hide the extra: `MenuBarExtra("Status", systemImage: "chart.bar", isInserted: $showMenuBarExtra)`
-- **Menu-bar-only app** — use `MenuBarExtra` as the sole scene + set `LSUIElement = true` in Info.plist to hide the Dock icon. The app auto-terminates if the user removes the extra from the menu bar.
+
+- **Toggleable**: Pass `isInserted:` with an `@AppStorage` binding so users can show or hide the extra: `MenuBarExtra("Status", systemImage: "chart.bar", isInserted: $showMenuBarExtra)`.
+- **Menu-bar-only app**: Use `MenuBarExtra` as the sole scene and set `LSUIElement = true` in Info.plist to hide the Dock icon. The app terminates automatically if the user removes the extra from the menu bar.
 
 ---
 
 ## WindowGroup (macOS behavior)
 
-On macOS, `WindowGroup` supports:
-- **Multiple window instances** — users can open many windows from File > New Window
-- **Tabbed interface** — users can merge windows into tabs
-- **Automatic Window menu** — commands for window management appear automatically
+On macOS, `WindowGroup` supports these features:
+
+- **Multiple window instances**: Users can open multiple windows from File > New Window.
+- **Tabbed interface**: Users can merge windows into tabs.
+- **Automatic Window menu**: Commands for window management appear automatically.
 
 ```swift
 @main
@@ -147,13 +150,13 @@ struct NewMessageButton: View {
 }
 ```
 
-> **Key difference from `Window`:** `WindowGroup` keeps the app running even after all windows are closed. `Window` (as sole scene) quits the app when closed.
+> **Key difference from `Window`:** `WindowGroup` keeps the app running even after all windows close. `Window` as the sole scene quits the app when the window closes.
 
 ---
 
 ## Window
 
-A single, unique window scene. The system ensures only one instance exists.
+`Window` defines a single, unique window scene. The system ensures that only one instance exists.
 
 ```swift
 @main
@@ -203,16 +206,17 @@ struct VideoCall: App {
 
 ## UtilityWindow (macOS-only)
 
-A specialized floating window for tool palettes and inspector panels. Available since macOS 15.0.
+`UtilityWindow` is a specialized floating window for tool palettes and inspector panels. It is available on macOS 15.0 and later.
 
 **Key behaviors:**
-- Receives `FocusedValues` from the focused main scene (like menu bar commands)
-- Floats above main windows (default level: `.floating`)
-- Hides when it is no longer active
-- Only becomes focused when explicitly needed (e.g., clicking the title bar or a focusable view)
-- Dismissible with the Escape key while it is focused
-- Not minimizable by default
-- Automatically adds a show/hide item to the View menu
+
+- Receives `FocusedValues` from the focused main scene, like menu bar commands.
+- Floats above main windows with a default level of `.floating`.
+- Hides when it is no longer active.
+- Becomes focused only when explicitly needed, such as when clicking the title bar or a focusable view.
+- Dismisses with the Escape key while focused.
+- Disables minimization by default.
+- Automatically adds a show or hide item to the View menu.
 
 ```swift
 @main
@@ -250,12 +254,13 @@ struct PhotoInfoViewer: View {
 
 ## DocumentGroup
 
-Document-based apps with automatic file management. On macOS, provides:
-- **Document-based menu bar commands** (File > New, Open, Save, Revert)
-- **Multiple document windows** simultaneously
-- On iOS, shows a document browser instead
+`DocumentGroup` supports document-based apps with automatic file management. On macOS, it provides:
 
-> **SDK 27+:** on iOS 27 / macOS 27 / visionOS 27 and later, prefer the `Document` protocol (`ReadableDocument` / `WritableDocument`) with the closure-based `DocumentGroup` initializer — see `references/document-apps.md`. The rest of this section covers `FileDocument` and `ReferenceFileDocument`, which are soft-deprecated in SDK 27 but remain the compatible option for older deployment targets.
+- **Document-based menu bar commands**: File > New, Open, Save, and Revert.
+- **Multiple document windows**: Simultaneous editing of multiple documents.
+- **iOS behavior**: Shows a document browser instead.
+
+> **SDK 27+:** On iOS 27, macOS 27, and visionOS 27 or later, prefer the `Document` protocol (`ReadableDocument` or `WritableDocument`) with the closure-based `DocumentGroup` initializer. See `references/document-apps.md`. The rest of this section covers `FileDocument` and `ReferenceFileDocument`, which are soft-deprecated in SDK 27 but remain compatible for older deployment targets.
 
 ```swift
 DocumentGroup(newDocument: TextFile()) { config in
@@ -263,7 +268,7 @@ DocumentGroup(newDocument: TextFile()) { config in
 }
 ```
 
-For deployment targets below the 27 releases, the document type must conform to `FileDocument` (value type) or `ReferenceFileDocument` (reference type). Key requirements:
+For deployment targets earlier than the 27 releases, the document type must conform to `FileDocument` (value type) or `ReferenceFileDocument` (reference type). Key requirements:
 
 ```swift
 struct TextFile: FileDocument {
@@ -279,7 +284,7 @@ struct TextFile: FileDocument {
 }
 ```
 
-For multiple document types, add additional `DocumentGroup` scenes — use `DocumentGroup(viewing:)` for read-only formats.
+For multiple document types, add additional `DocumentGroup` scenes. Use `DocumentGroup(viewing:)` for read-only formats.
 
 ---
 
@@ -312,10 +317,10 @@ struct MyApp: App {
 
 ## Best Practices
 
-- **Use `Settings`** for app settings — prefer this over a custom window
-- **Use `MenuBarExtra`** for menu bar items — prefer this over managing AppKit's `NSStatusItem` directly
-- **Use `WindowGroup`** as the primary scene — reserve `Window` for supplementary singletons
-- **Use `UtilityWindow`** for inspectors/palettes — it handles floating, focus, and visibility automatically
-- **Use `DocumentGroup`** for document-based apps — it provides the full File menu and document lifecycle
-- **Gate macOS-only scenes** with `#if os(macOS)` for multiplatform projects
-- **Use `openWindow(id:)`** to open windows programmatically — it brings existing windows to front
+- **Use `Settings`** for app settings instead of a custom window.
+- **Use `MenuBarExtra`** for menu bar items instead of managing AppKit `NSStatusItem` directly.
+- **Use `WindowGroup`** as the primary scene and reserve `Window` for supplementary singletons.
+- **Use `UtilityWindow`** for inspectors and palettes because it handles floating, focus, and visibility automatically.
+- **Use `DocumentGroup`** for document-based apps to get the full File menu and document lifecycle.
+- **Gate macOS-only scenes** with `#if os(macOS)` for multiplatform projects.
+- **Use `openWindow(id:)`** to open windows programmatically and bring existing windows to the front.

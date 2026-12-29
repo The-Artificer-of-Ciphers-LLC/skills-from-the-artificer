@@ -1,8 +1,8 @@
 # SwiftUI Animation Basics
 
-Core animation concepts, implicit vs explicit animations, timing curves, and performance patterns.
+This reference covers core animation concepts, implicit and explicit animations, timing curves, and performance patterns.
 
-## Table of Contents
+## Contents
 - [Core Concepts](#core-concepts)
 - [Implicit Animations](#implicit-animations)
 - [Explicit Animations](#explicit-animations)
@@ -21,20 +21,20 @@ Core animation concepts, implicit vs explicit animations, timing curves, and per
 State changes trigger view updates. SwiftUI provides mechanisms to animate these changes.
 
 **Animation Process:**
-1. State change triggers view tree re-evaluation
-2. SwiftUI compares new tree to current render tree
-3. Animatable properties are identified and interpolated on each display frame (60 or 120 Hz)
+1. A state change triggers a re-evaluation of the view tree.
+2. SwiftUI compares the new tree to the current render tree.
+3. SwiftUI identifies animatable properties and interpolates them on each display frame (60 or 120 Hz).
 
 **Key Characteristics:**
-- Animations are additive and cancelable
-- Always start from current render tree state
-- Blend smoothly when interrupted
+- Animations are additive and cancelable.
+- Animations always start from the current render tree state.
+- Animations blend smoothly when interrupted by another change.
 
 ---
 
 ## Implicit Animations
 
-Use `.animation(_:value:)` to animate when a specific value changes.
+Use `.animation(_:value:)` to animate a view when a specific value changes.
 
 ```swift
 // GOOD - uses value parameter
@@ -69,15 +69,15 @@ Button("Toggle") {
 }
 ```
 
-**When to use which:**
-- **Implicit**: Animations tied to specific value changes, precise view tree scope
-- **Explicit**: Event-driven animations (button taps, gestures)
+**When to use each type:**
+- **Implicit**: Use for animations tied to specific value changes with a precise scope in the view tree.
+- **Explicit**: Use for event-driven animations such as button taps and gestures.
 
 ---
 
 ## Animation Placement
 
-Place animation modifiers after the properties they should animate.
+Place animation modifiers after the properties that they animate.
 
 ```swift
 // GOOD - animation after properties
@@ -96,7 +96,7 @@ Rectangle()
 
 ## Selective Animation
 
-Animate only specific properties using multiple animation modifiers or scoped animations.
+Animate only specific properties by using multiple animation modifiers or scoped animations.
 
 ```swift
 // GOOD - selective animation
@@ -122,7 +122,7 @@ Rectangle()
 
 | Curve | Use Case |
 |-------|----------|
-| `.spring` | Interactive elements, most UI |
+| `.spring` | Interactive elements and most UI |
 | `.easeInOut` | Appearance changes |
 | `.smooth`, `.snappy`, `.bouncy` | Springs with no, little, or more bounce (Xcode 15+, back-deploy to iOS 13) |
 | `.linear` | Progress indicators only |
@@ -274,15 +274,15 @@ struct AnimationDebugModifier: ViewModifier, Animatable {
 ## Quick Reference
 
 ### Do
-- Use `.animation(_:value:)` with value parameter
-- Use `withAnimation` for event-driven animations
-- Prefer transforms over layout changes
-- Scope animations narrowly
-- Choose appropriate timing curves
+- Use `.animation(_:value:)` with a value parameter.
+- Use `withAnimation` for event-driven animations.
+- Prefer transforms over layout changes.
+- Scope animations narrowly.
+- Choose appropriate timing curves.
 
-### Don't
-- Use deprecated `.animation(_:)` without value
-- Animate layout properties in hot paths
-- Apply broad animations at root level
-- Use linear timing for UI (feels robotic)
-- Animate on every frame in scroll handlers
+### Do Not
+- Do not use the deprecated `.animation(_:)` modifier without a value.
+- Do not animate layout properties in hot paths.
+- Do not apply broad animations at the root level.
+- Do not use linear timing for UI because it feels robotic.
+- Do not animate on every frame in scroll handlers.

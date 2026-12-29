@@ -1,56 +1,55 @@
 # How to install the workflow commands
 
-This makes `/feature-builder`, `/bug-fixer`, `/triage-review` and `/review-open-prs` available in Claude Code. What each one needs to run is listed under [Requirements](reference.md#requirements).
+This guide installs `/feature-builder`, `/bug-fixer`, `/triage-review`, and `/review-open-prs` in Claude Code. See [Requirements](reference.md#requirements) for what each command needs to run.
 
-The commands are written for one project. For any other repository, [adapt them](adapt-to-your-repo.md) before the first run.
+The commands target one project. For any other repository, [adapt them](adapt-to-your-repo.md) before the first run.
 
 ## 1. Link the commands
 
-From the root of this repository, in zsh:
+From the root of this repository, run these commands in zsh:
 
 ```zsh
 mkdir -p ~/.claude/commands
 for f in "$PWD"/commands/*.md; do [[ ${f:t} == README.md ]] || ln -sfn "$f" ~/.claude/commands/; done
 ```
 
-A link keeps this checkout as the only source: an update here is live in the next session.
+A symbolic link keeps this checkout as the only source. Updates here take effect in the next session.
 
-To change them for yourself instead, fork this repository and link from the fork. Copying the `.md` files alone is not enough: the section files and scripts are still read from the checkout.
+To modify the commands for yourself, fork this repository and link from the fork. Copying only the `.md` files is not sufficient because the session still reads section files and scripts from this checkout.
 
-## 2. Point them at your checkout
+## 2. Point the commands at your checkout
 
-The commands read their sections and scripts from a fixed path. List the places:
+The commands read their section files and scripts from a fixed path. List all occurrences:
 
 ```zsh
 grep -rn 'projects/skills-from-the-artificer' commands --include='*.md' --exclude-dir=docs
 ```
 
-Change the path in every line of the result to that of your checkout.
+Replace the path in every matching line with the path of your checkout.
 
 ## 3. Install the hooks
 
-The hooks hold a run to its steps. Read each script before you register it: it runs with your permissions on every matching call.
+Hooks enforce the steps of a run. Read each script before you register it because it runs with your permissions on every matching call.
 
-1. The artifact gate and the test gates: [`gsd-core-hooks/README.md`](../../gsd-core-hooks/README.md). At least `gsd-phase-gate.cjs`, for `Bash` and for `Edit|Write|NotebookEdit`.
-2. The Stop hook `run-incomplete-guard.cjs` and the other personal guards: [`claude-guards/README.md`](../../claude-guards/README.md).
+1. Register the artifact gate and the test gates from [`gsd-core-hooks/README.md`](../../gsd-core-hooks/README.md). Register at least `gsd-phase-gate.cjs` for `Bash` and for `Edit|Write|NotebookEdit`.
+2. Register the Stop hook `run-incomplete-guard.cjs` and the other personal guards from [`claude-guards/README.md`](../../claude-guards/README.md).
 
-`/feature-builder` and `/bug-fixer` call `gsd-verify-and-record.cjs` in the target project, so put that one into its `.claude/hooks/`.
+Because `/feature-builder` and `/bug-fixer` call `gsd-verify-and-record.cjs` in the target project, copy that script into its `.claude/hooks/` directory.
 
-`gsd-phase-gate.cjs` does nothing outside gsd-core. For another project, use [`artifact-gates/`](../../artifact-gates/).
+`gsd-phase-gate.cjs` does nothing outside `gsd-core`. For another project, use [`artifact-gates/`](../../artifact-gates/).
 
-## 4. Allow what nobody can confirm
+## 4. Allow unattended permissions
 
-`/review-open-prs` starts a separate session for each PR, and nobody is there to answer a permission prompt. Either allow its `gh`, `git`, `codegraph`, `jq` and `npm run lint` calls in `~/.claude/settings.json`, or set `PERMISSION_MODE` to
-`auto` in [`review-open-prs.md`](../review-open-prs.md).
+`/review-open-prs` starts a separate session for each PR, and no user is present to answer a permission prompt. Allow its `gh`, `git`, `codegraph`, `jq`, and `npm run lint` calls in `~/.claude/settings.json`, or set `PERMISSION_MODE` to `auto` in [`review-open-prs.md`](../review-open-prs.md).
 
-## 5. Check
+## 5. Verify the installation
 
-Start a new Claude Code session and type `/`. The four commands are in the list.
+Start a new Claude Code session and type `/`. Verify that the four commands appear in the list.
 
-If they are missing, look for broken links:
+If the commands are missing, check for broken links:
 
 ```zsh
 ls -lL ~/.claude/commands/
 ```
 
-Then try one that changes nothing on GitHub: see [Try it without changing GitHub](run-the-commands.md#try-it-without-changing-github).
+Then run a command that changes nothing on GitHub: see [Try it without changing GitHub](run-the-commands.md#try-it-without-changing-github).

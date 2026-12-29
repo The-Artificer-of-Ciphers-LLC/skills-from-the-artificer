@@ -1,18 +1,18 @@
 ---
 name: asc-shots-pipeline
-description: Orchestrate iOS screenshot automation with xcodebuild/simctl for build-run, AXe for UI actions, JSON settings and plan files, Koubou-based framing (`asc screenshots frame`), and screenshot upload (`asc screenshots upload`). Use when users ask for automated screenshot capture, AXe-driven simulator flows, frame composition, or screenshot-to-upload pipelines.
+description: Automate iOS screenshots with xcodebuild, simctl, AXe, Koubou (`asc screenshots frame`), and `asc screenshots upload`. Use when users ask for automated screenshot capture, AXe-driven simulator flows, frame composition, or screenshot-to-upload pipelines.
 ---
 
 # asc screenshots pipeline (xcodebuild -> AXe -> frame -> asc)
 
-Use this skill for agent-driven screenshot workflows where the app is built and launched with Xcode CLI tools, UI is driven with AXe, and screenshots are uploaded with `asc`.
+Use this skill for agent-driven screenshot workflows. In these workflows, Xcode CLI tools build and launch the app, AXe drives the UI, and `asc` uploads the screenshots.
 
 ## Current scope
-- Implemented now: build/run, AXe plan capture, frame composition, and upload.
-- Device discovery is built-in via `asc screenshots list-frame-devices`.
-- Local screenshot automation commands are experimental in asc cli.
-- Framing is pinned to Koubou `0.21.0` in asc 7.21.5. `0.20.0` still works for every frame except iPhone Duo. Other asc releases pin other versions; the error message names the one it wants.
-- Feedback/issues: https://github.com/rorkai/App-Store-Connect-CLI/issues/new/choose
+- Implemented features: build and run, AXe plan capture, frame composition, and upload.
+- Device discovery uses `asc screenshots list-frame-devices`.
+- Local screenshot automation commands are experimental in the asc CLI.
+- Framing pins to Koubou `0.21.0` in asc 7.21.5. Version `0.20.0` still works for every frame except iPhone Duo. Other asc releases pin other versions, and the error message names the required version.
+- Report feedback or issues: https://github.com/rorkai/App-Store-Connect-CLI/issues/new/choose
 
 ## Defaults
 - Settings file: `.asc/shots.settings.json`
@@ -22,23 +22,23 @@ Use this skill for agent-driven screenshot workflows where the app is built and 
 - Default frame device: `iphone-air`
 
 ## Agent behavior
-- Always confirm exact flags with `--help` before running commands.
-- Re-check command paths with `asc screenshots --help` because screenshot commands are evolving quickly.
+- Confirm exact flags with `--help` before you run commands.
+- Check command paths again with `asc screenshots --help` because screenshot commands change quickly.
 - Keep outputs deterministic: default to JSON for machine steps.
-- Prefer `asc screenshots list-frame-devices --output json` before selecting a frame device.
-- Ensure screenshot files exist before upload.
-- Use explicit long flags (`--app`, `--output`, `--version-localization`, etc.).
-- Treat screenshot-local automation as experimental and call it out in user-facing handoff notes.
-- If framing fails with a version error, re-install the pinned Koubou: `pip install -U koubou==0.21.0`, then `kou setup-frames`.
-- Upload to the size class that the framed image has. `iphone-air` and `iphone-17-pro-max` frames are 6.9" images: use `IPHONE_69`, not `IPHONE_65`.
+- Run `asc screenshots list-frame-devices --output json` before you select a frame device.
+- Verify that screenshot files exist before upload.
+- Use explicit long flags (`--app`, `--output`, `--version-localization`, and similar flags).
+- Treat local screenshot automation as experimental and note this in user-facing handoff notes.
+- If framing fails with a version error, install the pinned Koubou again: `pip install -U koubou==0.21.0`, then run `kou setup-frames`.
+- Upload to the size class of the framed image. `iphone-air` and `iphone-17-pro-max` frames are 6.9" images: use `IPHONE_69`, not `IPHONE_65`.
 
 ## Pipeline checklist
 
-- [ ] 1. `.asc/shots.settings.json` written; framing and upload toggles decided
-- [ ] 2. App built, installed and launched on the target simulator
-- [ ] 3. Screenshots captured from the plan; files present in the raw dir
-- [ ] 4. Koubou 0.21.0 verified; screenshots framed (skip if `frame_enabled` is false)
-- [ ] 5. Review generated and approved; uploaded; `asc screenshots list` confirms the set
+- [ ] 1. Write `.asc/shots.settings.json`, and decide framing and upload toggles
+- [ ] 2. Build, install, and launch the app on the target simulator
+- [ ] 3. Capture screenshots from the plan, and verify files in the raw directory
+- [ ] 4. Verify Koubou 0.21.0, and frame screenshots (skip if `frame_enabled` is false)
+- [ ] 5. Generate and approve the review, upload, and confirm the set with `asc screenshots list`
 
 ## 1) Create settings JSON first
 
@@ -70,13 +70,13 @@ Create or update `.asc/shots.settings.json`:
 }
 ```
 
-If you intentionally skip framing, set:
+If you intentionally skip framing, set these values:
 - `"frame_enabled": false`
 - `"upload.source_dir": "./screenshots/raw"`
 
 ## 2) Build and run app on simulator
 
-Use Xcode CLI for build/install/launch:
+Use the Xcode CLI to build, install, and launch the app:
 
 ```bash
 xcrun simctl boot "$UDID" || true
@@ -93,7 +93,7 @@ xcrun simctl install "$UDID" ".build/DerivedData/Build/Products/Debug-iphonesimu
 xcrun simctl launch "$UDID" "com.example.app"
 ```
 
-Use `xcodebuild -showBuildSettings` if the app bundle path differs from the default location.
+Run `xcodebuild -showBuildSettings` if the path of the app bundle differs from the default location.
 
 ## 3) Capture screenshots with AXe (or `asc screenshots run`)
 
@@ -103,7 +103,7 @@ Prefer plan-driven capture:
 asc screenshots run --plan ".asc/screenshots.json" --udid "$UDID" --output json
 ```
 
-Useful AXe primitives during plan authoring:
+Use these AXe primitives when you author a plan:
 
 ```bash
 axe describe-ui --udid "$UDID"
@@ -133,7 +133,7 @@ Minimal `.asc/screenshots.json` example:
 ## 4) Frame screenshots with `asc screenshots frame`
 
 asc 7.21.5 pins framing to Koubou `0.21.0`.
-Install and verify before running framing steps:
+Install and verify Koubou before you run framing steps:
 
 ```bash
 pip install -U koubou==0.21.0
@@ -166,7 +166,7 @@ Supported `--device` values:
 
 `asc screenshots sizes --all` lists the pixel sizes that each device type accepts.
 
-App Store Connect needs one 6.9" or 6.5" iPhone set, and a 13" iPad set if the app runs on iPad. From April 2027, apps built with the iOS 27.1 SDK or later also need iPhone Duo screenshots. Images must have no alpha channel.
+App Store Connect requires one 6.9" or 6.5" iPhone set, and a 13" iPad set if the app runs on iPad. From April 2027, apps built with the iOS 27.1 SDK or later also require iPhone Duo screenshots. Images must have no alpha channel.
 
 ## 5) Upload screenshots with asc
 
@@ -188,7 +188,7 @@ asc screenshots upload \
   --output json
 ```
 
-List or validate before upload when needed:
+List or validate screenshots before upload when needed:
 
 ```bash
 asc screenshots sizes --output table
@@ -198,6 +198,4 @@ asc screenshots list --version-localization "LOC_ID" --output table
 
 ## 6) Multi-locale and parallel capture (optional)
 
-For per-locale captures (one simulator UDID per locale, locale set through simulator defaults rather
-than `-e AppleLanguages`), parallel capture scripts, and a full multi-locale pipeline example, see
-[`references/multi-locale.md`](references/multi-locale.md).
+For per-locale captures, parallel capture scripts, and a full multi-locale pipeline example, see [`references/multi-locale.md`](references/multi-locale.md). Set the locale through simulator defaults rather than `-e AppleLanguages`.

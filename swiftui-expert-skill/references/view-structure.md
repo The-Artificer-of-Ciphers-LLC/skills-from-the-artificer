@@ -1,10 +1,10 @@
 # SwiftUI View Structure Reference
 
-## Table of Contents
+## Contents
 
 - [View Structure Principles](#view-structure-principles)
 - [View File Structure (optional readability suggestion)](#view-file-structure-optional-readability-suggestion)
-- [Struct or Method / Computed Property?](#struct-or-method--computed-property)
+- [Struct or Method or Computed Property?](#struct-or-method-or-computed-property)
 - [Extract Subviews, Not Computed Properties](#extract-subviews-not-computed-properties)
 - [@ViewBuilder](#viewbuilder)
 - [SDK 27 `@ContentBuilder`](#sdk-27-contentbuilder)
@@ -26,11 +26,11 @@
 
 ## View Structure Principles
 
-SwiftUI's diffing algorithm compares view hierarchies to determine what needs updating. Proper view composition directly impacts performance.
+SwiftUI uses a diffing algorithm to compare view hierarchies and determine which views need updates. Proper view composition directly improves performance.
 
 ## View File Structure (optional readability suggestion)
 
-Property ordering has no effect on correctness or performance, so treat this as a personal/team readability preference rather than a rule. Some developers find a consistent order easier to scan — for example, environment, then state, then passed-in properties, then `init`, body, and helper subviews. Adopt it only if your team wants the consistency; never reorder existing code solely to match it.
+Property ordering does not affect correctness or performance. Treat property ordering as a personal or team readability preference instead of a rule. Some developers prefer a consistent order, such as environment, state, passed-in properties, `init`, `body`, and helper subviews. Adopt a fixed order only if your team wants consistency. Never reorder existing code solely to match this layout.
 
 ```swift
 struct ContentView: View {
@@ -70,14 +70,14 @@ struct ContentView: View {
 }
 ```
 
-## Struct or Method / Computed Property?
+## Struct or Method or Computed Property?
 
-Factor a section of a view into a separate `View` struct, not into a computed property or a `@ViewBuilder` method. A computed property or method is inlined into the parent's `body`, so it shares the parent's invalidation boundary and does not reduce update cost (see [Extract Subviews, Not Computed Properties](#extract-subviews-not-computed-properties)). This applies to a section that only one screen uses, too.
+Factor a section of a view into a separate `View` struct instead of a computed property or a `@ViewBuilder` method. A computed property or method is inlined into the parent `body`. Because it is inlined, it shares the invalidation boundary of the parent and does not reduce update cost. See [Extract Subviews, Not Computed Properties](#extract-subviews-not-computed-properties). This rule also applies to a section that only one screen uses.
 
-- For a section of the screen (a header, a list, a footer, a detail section): use a dedicated `struct` with narrow inputs.
-- For a view that maintains state with `@State`, `@Binding`, `@ObservedObject`, `@Environment`, `@StateObject`, or similar wrappers: use a dedicated `struct`.
-- For a view whose parameters change per call (e.g. inside a `ForEach` where each call receives a different item): use a dedicated `struct` so SwiftUI can diff inputs and skip body evaluation.
-- For a tiny fragment that the same `body` reuses two or three times, with no independent invalidation story: a computed property or a small method is fine.
+- For a screen section (a header, a list, a footer, or a detail section): use a dedicated `struct` with narrow inputs.
+- For a view that holds state with `@State`, `@Binding`, `@ObservedObject`, `@Environment`, `@StateObject`, or similar wrappers: use a dedicated `struct`.
+- For a view whose parameters change per call (such as inside `ForEach`): use a dedicated `struct` so SwiftUI can diff inputs and skip `body` evaluation.
+- For a tiny fragment reused two or three times in the same `body` without independent invalidation: a computed property or small method is acceptable.
 
 ```swift
 struct ScoreRow: View {
@@ -105,13 +105,13 @@ For conditional modifier composition and `AnyShapeStyle`, consult `references/mo
 
 ## Extract Subviews, Not Computed Properties
 
-A view is SwiftUI's unit of invalidation. When an input changes, SwiftUI re-runs the body of the smallest enclosing **view type** that depends on it — every conditional, modifier chain, and string interpolation in that body, even if only one leaf actually depends on what changed. A computed property or `@ViewBuilder` helper is inlined into the parent's body, so it shares the parent's invalidation boundary and does not reduce update cost; it only reorganizes the code. A separate `View` type with narrow inputs becomes its own boundary and re-runs only when its own inputs change.
+A view is the unit of invalidation in SwiftUI. When an input changes, SwiftUI re-runs the `body` of the smallest enclosing **view type** that depends on that input. SwiftUI re-evaluates every conditional, modifier chain, and string interpolation in that `body`, even if only one leaf depends on the change. A computed property or `@ViewBuilder` helper is inlined into the parent `body`. It shares the invalidation boundary of the parent, reorganizes the code, and does not reduce update cost. A separate `View` type with narrow inputs creates its own boundary and re-runs only when its own inputs change.
 
-This is why "split your body for readability" is also a performance tool — but only when you split into real `View` types, not computed properties.
+Splitting `body` for readability also improves performance, but only when you split into real `View` types instead of computed properties.
 
 ### The Problem with @ViewBuilder Functions
 
-When you use `@ViewBuilder` functions or computed properties for complex views, the entire function re-executes on every parent state change:
+If you use `@ViewBuilder` functions or computed properties for complex views, the entire function re-executes on every parent state change:
 
 ```swift
 // BAD - re-executes complexSection() on every tap
@@ -142,7 +142,7 @@ struct ParentView: View {
 
 ### The Solution: Separate Structs
 
-Extract to separate `struct` views. SwiftUI can skip their `body` when inputs don't change:
+Extract complex sections into separate `struct` views so SwiftUI can skip their `body` when inputs do not change:
 
 ```swift
 // GOOD - ComplexSection body SKIPPED when its inputs don't change
@@ -173,13 +173,13 @@ struct ComplexSection: View {
 
 ### Why This Works
 
-1. SwiftUI compares the `ComplexSection` struct (which has no properties)
-2. Since nothing changed, SwiftUI skips calling `ComplexSection.body`
-3. The complex view code never executes unnecessarily
+1. SwiftUI compares the `ComplexSection` struct, which has no properties.
+2. Because nothing changed, SwiftUI skips the call to `ComplexSection.body`.
+3. The complex view code does not execute unnecessarily.
 
 ### Multi-section detail views
 
-The most common place this rule gets dropped is a detail screen with several distinct sections — `header + gallery + description + reviews`, `header + ingredients + steps`, `hero + specs + related`. The tempting shape is one big view with `private var header: some View`, `private var gallery: some View`, and so on. That shape shares one invalidation boundary, so a change that affects one section re-evaluates all of them. Factor each named section into its own `View` type that takes only the fields it renders, and keep the parent thin — it just composes the sections.
+Developers often break this rule in detail screens with several distinct sections, such as `header + gallery + description + reviews`. Other common examples include `header + ingredients + steps` and `hero + specs + related`. Writing one large view with `private var header: some View` and `private var gallery: some View` is tempting. That structure shares one invalidation boundary, so a change to one section re-evaluates all sections. Factor each named section into its own `View` type that accepts only the fields it renders. Keep the parent view thin so it only composes the sections.
 
 ```swift
 // PREFER: each section is its own type with narrow inputs.
@@ -200,13 +200,13 @@ struct ProductDetailView: View {
 }
 ```
 
-This generalizes to every `*DetailView`: one `View` type per section, narrow inputs each, a thin parent that composes them. Small `@ViewBuilder` fragments reused two or three times within the same body are still fine — the rule targets factoring done for organization or to manage body length, where a real `View` type does the right thing.
+This pattern applies to every `*DetailView`: use one `View` type per section, narrow inputs, and a thin parent. Small `@ViewBuilder` fragments reused two or three times within the same `body` remain acceptable. This rule targets factoring done for organization or body length, where a real `View` type is the correct choice.
 
 ## @ViewBuilder
 
-Use `@ViewBuilder` functions for small, simple sections (a few views, no expensive computation) that don't affect performance. They work particularly well for static content that doesn't depend on any `@State` or `@Binding`, since SwiftUI won't need to diff them independently. Extract to a separate `struct` when the section is complex, depends on state, or needs to be skipped during re-evaluation.
+Use `@ViewBuilder` functions for small, simple sections with a few views and no expensive computation. These functions work well for static content that does not depend on `@State` or `@Binding`. SwiftUI does not diff them independently. Extract a section to a separate `struct` if it is complex, depends on state, or must be skipped during re-evaluation.
 
-The `@ViewBuilder` attribute is only required when a function or computed property returns multiple different views conditionally, for example through `if` or `switch`:
+Add the `@ViewBuilder` attribute only when a function or computed property returns different view types conditionally through `if` or `switch`:
 
 ```swift
 @ViewBuilder
@@ -222,7 +222,7 @@ private var conditionalView: some View {
 }
 ```
 
-If every branch returns the same concrete type, `@ViewBuilder` is unnecessary:
+If every branch returns the same concrete type, do not add `@ViewBuilder`:
 
 ```swift
 var conditionalText: some View {
@@ -234,29 +234,29 @@ var conditionalText: some View {
 }
 ```
 
-Prefer `@ViewBuilder` when:
+Use `@ViewBuilder` when:
 
-- there is conditional branching between multiple view types
-- extracting a separate `struct` would not provide meaningful separation
+- Conditional branching returns multiple view types.
+- Extracting a separate `struct` does not provide meaningful separation.
 
 ## SDK 27 `@ContentBuilder`
 
-Xcode 27 unifies many SwiftUI result builders under `@ContentBuilder`, which is a type alias for `ViewBuilder` and back-deploys to iOS 13. Existing `@ViewBuilder` code keeps working. `@ContentBuilder` also builds other content, such as `some ToolbarContent`, so it replaces `@ToolbarContentBuilder` and `@CommandsBuilder` in new code. Block contents are no longer constrained to `View`, so a few patterns that used to compile are now ambiguous (Apple technote TN3211). Choose the narrow fix matching the diagnostic. Do not broadly rewrite working builders or rename unrelated types.
+Xcode 27 unifies many SwiftUI result builders under `@ContentBuilder`, which is a type alias for `ViewBuilder` and back-deploys to iOS 13. Existing `@ViewBuilder` code continues to work. `@ContentBuilder` also builds other content, such as `some ToolbarContent`, so it replaces `@ToolbarContentBuilder` and `@CommandsBuilder` in new code. Because block contents are no longer constrained to `View`, some previously valid patterns are now ambiguous (Apple technote TN3211). Choose the narrow fix that matches the compiler diagnostic. Do not broadly rewrite working builders or rename unrelated types.
 
-- For “ambiguous use of 'opacity'” or “'blendMode'” when a composed `ShapeStyle` is passed directly to `overlay` or `background`, use the closure form:
+- For `ambiguous use of 'opacity'` or `'blendMode'` when passing a composed `ShapeStyle` directly to `overlay` or `background`, use the closure form:
   ```swift
   Rectangle().overlay {
       Color.blue.opacity(0.3).blendMode(.overlay)
   }
   ```
-- Fully qualify a shadowed SwiftUI type, such as `SwiftUI.Color.clear`.
-- Avoid spelling concrete `TupleView` or `TupleContent` generic structures; prefer opaque `some View`. If a concrete SDK 27 type is unavoidable, the builder now produces `TupleContent`. When the deployment target is below OS 27 and a concrete `TupleView` constraint is unavoidable, construct `TupleView((...))` explicitly inside the builder as a back-deployment fallback.
-- For “requires that 'EmptyMapContent' conform to 'View'”, put `EmptyContent()` or `EmptyView()` in the empty nested builder, or in an `#else` branch when conditional compilation leaves it empty. This can occur when the file does not import MapKit itself, if member import visibility is off.
-- For deeply branching Charts content that times out only when back-deployed (typically around 10+ `if`/`else if` or `switch` branches), extract the branches into an `@ChartContentBuilder` helper.
+- Fully qualify any shadowed SwiftUI type, such as `SwiftUI.Color.clear`.
+- Avoid spelling concrete `TupleView` or `TupleContent` generic structures; use opaque `some View` instead. If a concrete SDK 27 type is unavoidable, note that the builder now produces `TupleContent`. If the target is below OS 27 and needs `TupleView`, construct `TupleView((...))` explicitly as a back-deployment fallback.
+- For `requires that 'EmptyMapContent' conform to 'View'`, put `EmptyContent()` or `EmptyView()` in the empty nested builder or in an empty `#else` branch. This error can occur when the file does not import MapKit and member import visibility is off.
+- For deeply branching Charts content (around 10 or more `if`/`else if` or `switch` branches) that times out when back-deployed, extract the branches into an `@ChartContentBuilder` helper.
 
 ## Keep View Body Simple and Avoid High-Cost Operations
 
-Refrain from performing complex operations within the `body` of your view. Instead of passing a ready-to-use sequence with filtering, mapping, or sorting directly into `ForEach`, prepare the sequence outside the body.
+Do not perform complex operations inside `body`. Prepare any filtered, mapped, or sorted sequence outside `body` before passing it to `ForEach`.
 
 ```swift
 // Avoid such things ...
@@ -270,7 +270,7 @@ var body: some View {
 }
 ```
 
-Prefer already-prepared values. `init` is not a one-time filter — it reruns whenever the parent re-evaluates, so treat it as a constant-time copy of inputs. Cache derived collections on the model (or in `@State` updated from `.onChange`) and pass the prepared sequence in:
+Pass already-prepared values into the view. Do not treat `init` as a one-time filter, because `init` reruns whenever the parent re-evaluates. Treat `init` as a constant-time copy of inputs. Cache derived collections on the model, or in `@State` updated from `.onChange`, and pass the prepared sequence in:
 
 ```swift
 struct FilteredListView: View {
@@ -287,18 +287,18 @@ struct FilteredListView: View {
 }
 ```
 
-The reason this matters is that the system can call `body` multiple times during a single layout phase. Complex body computation makes those calls more expensive than necessary.
+The system can call `body` multiple times during a single layout phase, so complex `body` computation increases cost unnecessarily.
 
 General guidance:
 
-- avoid filtering, sorting, and mapping inline in `body`
-- avoid constructing expensive formatters in `body`
-- avoid heavy branching in large view trees
-- move data preparation into the model layer or dedicated helpers; do not filter in `init`
+- Avoid inline filtering, sorting, and mapping in `body`.
+- Avoid constructing expensive formatters in `body`.
+- Avoid heavy branching in large view trees.
+- Move data preparation into the model layer or dedicated helpers; do not filter in `init`.
 
 ## Keep View `init` Cheap
 
-A view's `init` runs every time the parent re-evaluates its body, which can be many times per second for views inside `List`, `LazyVStack`, scroll containers, or animated parents. Treat `init` as a constant-time copy of inputs into stored properties. Don't decode JSON, build a `DateFormatter`, touch the file system, or allocate large structures there — that work repeats on every parent body pass even when the inputs are identical.
+A view `init` runs every time the parent re-evaluates its `body`. In `List`, `LazyVStack`, scroll containers, or animated parents, `init` can run many times per second. Treat `init` as a constant-time copy of inputs into stored properties. Do not decode JSON, build a `DateFormatter`, access the file system, or allocate large structures in `init`. That work repeats on every parent `body` pass, even when inputs are identical.
 
 ```swift
 // AVOID: decoding and formatting on every init
@@ -321,11 +321,11 @@ var body: some View {
 }
 ```
 
-If a derived value genuinely needs to be computed once and kept, store it on an `@State`-owned `@Observable` model or compute it asynchronously in `.task` — not in `init`. `init` is not a one-time setup hook; it runs as often as the parent's body does.
+If a derived value must be computed once and kept, store it on an `@State`-owned `@Observable` model or compute it asynchronously in `.task`. Do not compute it in `init`. `init` is not a one-time setup hook and runs as often as the parent `body`.
 
 ## Single-Child Group
 
-`Group { SomeView() }` — a `Group` with exactly one concrete child — wraps the view in an extra `Group<SomeView>` type for no visual benefit. Every modifier chained after it must be type-checked against that wrapper, adding avoidable type-checking overhead in long chains. Drop the `Group` and chain modifiers directly on the child.
+A `Group` with one concrete child, such as `Group { SomeView() }`, wraps the view in an extra `Group<SomeView>` type with no visual benefit. The compiler must type-check every chained modifier against that wrapper, which adds avoidable overhead in long chains. Remove the `Group` and chain modifiers directly on the child view.
 
 ```swift
 // AVOID: single concrete child wrapped in Group
@@ -339,23 +339,24 @@ Text(status)
     .background(.thinMaterial, in: Capsule())
 ```
 
-The rule is specifically about one concrete view. A `Group` whose content is a `ForEach`, multiple sibling views, or an `if`/`else` (which produces `_ConditionalContent`) is doing real work — applying a shared modifier across siblings or both branches — and is fine.
+This rule applies specifically to a `Group` with one concrete view. A `Group` that wraps `ForEach`, multiple sibling views, or an `if`/`else` (`_ConditionalContent`) applies shared modifiers across siblings or branches and is valid.
 
 ## When to Extract Subviews
 
 Extract complex views into separate subviews when:
-- The view has multiple logical sections or responsibilities
-- The view contains reusable components
-- The view body becomes difficult to read or understand
-- You need to isolate state changes for performance
-- The view is becoming large (keep views small for better performance)
-- The section may evolve independently over time
+
+- The view has multiple logical sections or responsibilities.
+- The view contains reusable components.
+- The view `body` becomes difficult to read or understand.
+- You must isolate state changes for performance.
+- The view is becoming large (keep views small for better performance).
+- A section may evolve independently over time.
 
 ## Container View Pattern
 
 ### Avoid Closure-Based Content
 
-Closures can't be compared, causing unnecessary re-renders:
+SwiftUI cannot compare closures, which causes unnecessary re-renders:
 
 ```swift
 // BAD - closure prevents SwiftUI from skipping updates
@@ -399,7 +400,7 @@ MyContainer {
 
 ## Utilize Lazy Containers for Large Data Sets
 
-When displaying extensive lists or grids, prefer `LazyVStack`, `LazyHStack`, `LazyVGrid`, or `LazyHGrid`. These containers load views only when they appear on the screen, reducing memory usage and improving performance.
+For large lists or grids, use `LazyVStack`, `LazyHStack`, `LazyVGrid`, or `LazyHGrid`. These containers load views only when they appear on screen, which reduces memory usage and improves performance.
 
 ```swift
 struct ContentView: View {
@@ -417,25 +418,25 @@ struct ContentView: View {
 }
 ```
 
-Prefer lazy containers when:
+Use lazy containers when:
 
-- rendering large collections
-- row views are non-trivial
-- memory usage matters
-- the content is inside `ScrollView`
+- Rendering large collections.
+- Row views are non-trivial.
+- Memory usage matters.
+- The content is inside `ScrollView`.
 
 ## ZStack vs overlay/background
 
-Use `ZStack` to **compose multiple peer views** that should be layered together and jointly define layout.
+Use `ZStack` to compose multiple peer views that layer together and jointly define layout.
 
-Prefer `overlay` / `background` when you’re **decorating a primary view**.  
-Not primarily because they don’t affect layout size, but because they **express intent and improve readability**: the view being modified remains the clear layout anchor.
+Use `overlay` or `background` when you decorate a primary view. They express intent and improve readability because the modified view remains the clear layout anchor.
 
-A key difference is **size proposal behavior**:
-- In `overlay` / `background`, SwiftUI proposes the size of the decorated view to the child, and the child does not change the layout size of the result.
-- In `ZStack`, each child gets the size proposed to the stack, and the stack grows to fit its largest child. This suits peer composition better than simple decoration.
+Size proposal behavior differs between the two approaches:
 
-Use `ZStack` (or another container) when the “decoration” **must explicitly participate in layout sizing**—for example, when reserving space, extending tappable/visible bounds, or preventing overlap with neighboring views.
+- In `overlay` or `background`, SwiftUI proposes the size of the decorated view to the child, and the child does not change the result size.
+- In `ZStack`, each child receives the size proposed to the stack, and the stack grows to fit its largest child. This behavior makes `ZStack` better suited for peer composition than simple decoration.
+
+Use `ZStack` or another container when a decoration must participate in layout sizing. Examples include reserving space, extending bounds, or preventing overlap.
 
 ### Examples
 
@@ -459,7 +460,7 @@ HStack(spacing: 12) { Text("Inbox"); Text("Next") }
 
 ## Compositing Group Before Clipping
 
-**Always add `.compositingGroup()` before `.clipShape()` when clipping layered views (`.overlay` or `.background`).** Without it, each layer is antialiased separately and then composited. Where antialiased edges overlap — typically at rounded corners — you get visible color fringes (semi-transparent pixels of different colors blending together).
+Always add `.compositingGroup()` before `.clipShape()` when clipping layered views (`.overlay` or `.background`). Without `.compositingGroup()`, SwiftUI antialiases each layer separately before compositing them. Where antialiased edges overlap, typically at rounded corners, visible color fringes appear from semi-transparent pixels blending together.
 
 ```swift
 let shape = RoundedRectangle(cornerRadius: 16)
@@ -478,11 +479,11 @@ Color.red
     .frame(width: 200, height: 150)
 ```
 
-`.compositingGroup()` forces all child layers to be rendered into a single offscreen buffer before the clip is applied. This means antialiasing only happens once — on the final composited result — eliminating the fringe artifacts.
+`.compositingGroup()` renders all child layers into a single offscreen buffer before applying the clip. Antialiasing then runs once on the final composited result and eliminates fringe artifacts.
 
 ## Split State-Driven Parts into Custom View Types
 
-Large views often depend on multiple independent state sources. If a single view body depends on all of them, then any state change can cause the entire body to re-evaluate.
+Large views often depend on multiple independent state sources. If a single view `body` depends on all of them, any state change can cause the entire `body` to re-evaluate.
 
 ```swift
 struct BigAndComplicatedView: View {
@@ -547,23 +548,23 @@ struct BigAndComplicatedView: View {
 
 Why this is better:
 
-- changing `counter` only affects `CounterView`
-- toggling only affects `ToggleView`
-- updating the model data only affects `ViewModelDataView`
+- Changing `counter` affects only `CounterView`.
+- Toggling affects only `ToggleView`.
+- Updating model data affects only `ViewModelDataView`.
 
 ### Notes on Equatable
 
-Using `Equatable` for a view is not a universal best practice, but it can be useful in targeted cases where:
+Using `Equatable` for a view is not a universal best practice, but it helps in targeted cases when:
 
-- the input is small and well-defined
-- the comparison logic is meaningful
-- you want to reduce unnecessary body evaluation for a specific subtree
+- The input is small and well-defined.
+- The comparison logic is meaningful.
+- You want to reduce unnecessary `body` evaluation for a specific subtree.
 
 Do not use `Equatable` as a blanket optimization technique.
 
 ## Reusable Styling with ViewModifier
 
-Extract repeated modifier combinations into a `ViewModifier` struct. Expose via a `View` extension for autocompletion:
+Extract repeated modifier combinations into a `ViewModifier` struct, and expose it through a `View` extension for autocompletion:
 
 ```swift
 private struct CardStyle: ViewModifier {
@@ -584,7 +585,7 @@ extension View {
 
 ### Custom ButtonStyle
 
-Use the `ButtonStyle` protocol for reusable button designs. Use `PrimitiveButtonStyle` only when you need custom interaction handling (e.g., simultaneous gestures):
+Use the `ButtonStyle` protocol for reusable button designs. Use `PrimitiveButtonStyle` only when you need custom interaction handling, such as simultaneous gestures:
 
 ```swift
 struct PrimaryButtonStyle: ButtonStyle {
@@ -604,7 +605,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 ### Discoverability with Static Member Lookup
 
-Make custom styles and modifiers discoverable via leading-dot syntax:
+Make custom styles and modifiers discoverable with leading-dot syntax:
 
 ```swift
 extension ButtonStyle where Self == PrimaryButtonStyle {
@@ -614,11 +615,11 @@ extension ButtonStyle where Self == PrimaryButtonStyle {
 // Usage: .buttonStyle(.primary)
 ```
 
-This pattern works for any SwiftUI style protocol (`ButtonStyle`, `ListStyle`, `ToggleStyle`, etc.).
+This pattern works for any SwiftUI style protocol, such as `ButtonStyle`, `ListStyle`, or `ToggleStyle`.
 
 ## Skeleton Loading with Redacted Views
 
-Use `.redacted(reason: .placeholder)` to show skeleton views while data loads. Use `.unredacted()` to opt out specific views:
+Use `.redacted(reason: .placeholder)` to display skeleton views while data loads. Use `.unredacted()` to opt out specific views:
 
 ```swift
 VStack(alignment: .leading) {
@@ -633,11 +634,11 @@ VStack(alignment: .leading) {
 .redacted(reason: article == nil ? .placeholder : [])
 ```
 
-Apply `.redacted` on a container to redact all children at once.
+Apply `.redacted` on a container to redact all children together.
 
 ## AnyView
 
-`AnyView` is type erasure. SwiftUI uses structural identity based on type information to determine when views should be updated.
+`AnyView` performs type erasure. SwiftUI uses structural identity from type information to determine when views must update.
 
 ```swift
 @ViewBuilder
@@ -662,18 +663,18 @@ private var nameView: some View {
 }
 ```
 
-Because `AnyView` erases type information, SwiftUI loses some optimization opportunities. Prefer `@ViewBuilder` or conditional branches with concrete view types.
+Because `AnyView` erases type information, SwiftUI loses optimization opportunities. Use `@ViewBuilder` or conditional branches with concrete view types instead.
 
-Use `AnyView` only when type erasure is truly necessary for API design.
+Use `AnyView` only when API design strictly requires type erasure.
 
 ## UIViewRepresentable Essentials
 
 When bridging UIKit views into SwiftUI:
 
-- `makeUIView(context:)` is called **once** to create the UIKit view
-- `updateUIView(_:context:)` is called whenever SwiftUI state that affects the view changes; sync state there
-- The representable struct itself is **recreated each time the parent body runs** -- avoid heavy work in its init
-- Use a `Coordinator` for delegate callbacks and two-way communication
+- SwiftUI calls `makeUIView(context:)` once to create the UIKit view.
+- SwiftUI calls `updateUIView(_:context:)` whenever relevant SwiftUI state changes; sync state there.
+- SwiftUI recreates the representable struct each time the parent `body` runs, so avoid heavy work in its `init`.
+- Use a `Coordinator` for delegate callbacks and two-way communication.
 
 ```swift
 struct MapView: UIViewRepresentable {
@@ -701,7 +702,7 @@ struct MapView: UIViewRepresentable {
 
 > See `references/performance-patterns.md` (item #8) for the `_printChanges()` vs `_logChanges()` comparison and the `@self`/`@identity` output meaning. The snippets below show the call sites.
 
-If it is needed to debug render cycles and read console output you can leverage the `_printChanges()` or `_logChanges()` methods on `View`. These methods print information about when the view is being evaluated and what changes are triggering updates. This can be very helpful when your view body is called multiple times and you want to know why.
+To debug render cycles and read console output, call `_printChanges()` or `_logChanges()` on `View`. These methods print when SwiftUI evaluates the view and which changes trigger updates. This output helps you identify why SwiftUI calls your view `body` multiple times.
 
 ```swift
 struct ContentView: View {
@@ -728,7 +729,7 @@ struct ContentView: View {
 }
 ```
 
-As an alternative to `Self._printChanges()`, you can use `_logChanges()`
+As an alternative to `Self._printChanges()`, use `_logChanges()`:
 
 ```swift
 struct ContentView: View {
@@ -751,7 +752,7 @@ struct ContentView: View {
 }
 ```
 
-Use these tools only for debugging and remove them from production code.
+Use these methods only for debugging and remove them from production code.
 
 ### Handling "The Compiler Is Unable to Type-Check This Expression in Reasonable Time"
 
@@ -759,34 +760,34 @@ If you encounter:
 
 > The compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
 
-it is often caused by overly complex view structures or expressions.
+The cause is often an overly complex view structure or expression.
 
-Ways to fix it:
+Ways to fix this error:
 
-- break large expressions into smaller computed values
-- extract subviews
-- split long modifier chains
-- simplify nested generics and builders
-- avoid huge inline closures
+- Break large expressions into smaller computed values.
+- Extract subviews.
+- Split long modifier chains.
+- Simplify nested generics and builders.
+- Avoid large inline closures.
 
 ## Summary Checklist
 
-- [ ] Extract complex views into separate subviews, not computed properties
-- [ ] Keep views small for readability and performance
-- [ ] Use `@ViewBuilder` only where it actually adds value
-- [ ] Avoid heavy filtering, mapping, sorting, or formatter creation inside `body` or `init`
-- [ ] Keep view `init` cheap (constant-time input copy; it runs on every parent body pass)
-- [ ] Resolve SDK 27 `@ContentBuilder` ambiguity with the matching narrow fix
-- [ ] Avoid single-child `Group { OneView() }` (chain modifiers directly on the child)
-- [ ] Use lazy containers for large data sets
-- [ ] Container views use `@ViewBuilder let content: Content`
-- [ ] Prefer `overlay` / `background` for decoration and `ZStack` for peer composition
-- [ ] `.compositingGroup()` before `.clipShape()` on layered views to avoid antialiasing fringes
-- [ ] Split state-heavy areas into smaller view types
-- [ ] Extract repeated styling into `ViewModifier` or `ButtonStyle`
-- [ ] Expose reusable styles via static member lookup when it improves discoverability
-- [ ] Use `.redacted(reason: .placeholder)` for loading skeletons
-- [ ] Avoid `AnyView` unless type erasure is truly needed
-- [ ] In `UIViewRepresentable`, keep heavy work out of struct init
-- [ ] Use `_printChanges()` / `_logChanges()` to debug rendering behavior
-- [ ] Break up overly complex expressions when the compiler struggles
+- [ ] Extract complex views into separate subviews instead of computed properties.
+- [ ] Keep views small for readability and performance.
+- [ ] Use `@ViewBuilder` only where it adds value.
+- [ ] Avoid heavy filtering, mapping, sorting, or formatter creation inside `body` or `init`.
+- [ ] Keep view `init` cheap as a constant-time input copy.
+- [ ] Resolve SDK 27 `@ContentBuilder` ambiguity with the matching narrow fix.
+- [ ] Avoid single-child `Group { OneView() }` and chain modifiers directly on the child.
+- [ ] Use lazy containers for large data sets.
+- [ ] Use `@ViewBuilder let content: Content` in container views.
+- [ ] Use `overlay` or `background` for decoration and `ZStack` for peer composition.
+- [ ] Add `.compositingGroup()` before `.clipShape()` on layered views to avoid antialiasing fringes.
+- [ ] Split state-heavy areas into smaller view types.
+- [ ] Extract repeated styling into `ViewModifier` or `ButtonStyle`.
+- [ ] Expose reusable styles through static member lookup for discoverability.
+- [ ] Use `.redacted(reason: .placeholder)` for loading skeletons.
+- [ ] Avoid `AnyView` unless type erasure is strictly needed.
+- [ ] Avoid heavy operations inside struct `init` in `UIViewRepresentable`.
+- [ ] Use `_printChanges()` or `_logChanges()` to debug rendering behavior.
+- [ ] Break up overly complex expressions when the compiler struggles.

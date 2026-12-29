@@ -1,6 +1,6 @@
 # SwiftUI Liquid Glass Reference (iOS 26+)
 
-## Table of Contents
+## Contents
 
 - [Overview](#overview)
 - [Availability](#availability)
@@ -17,9 +17,9 @@
 
 ## Overview
 
-Liquid Glass is Apple's new design language introduced in the 26 releases. It provides translucent, dynamic surfaces that respond to content and user interaction. This reference covers the native SwiftUI APIs for implementing Liquid Glass effects.
+Liquid Glass is Apple's design language introduced in the 26 releases. It provides translucent, dynamic surfaces that respond to content and user interaction. This reference covers the native SwiftUI APIs for implementing Liquid Glass effects.
 
-**Only adopt Liquid Glass when explicitly requested by the user.** Do not proactively convert existing UI to glass effects.
+**Adopt Liquid Glass only when the user explicitly requests it.** Do not proactively convert existing UI to glass effects.
 
 ## Availability
 
@@ -33,13 +33,15 @@ if #available(iOS 26, *) {
 }
 ```
 
-**The opt-out is gone on 27.** The system ignores the `UIDesignRequiresCompatibility` Info.plist key in apps built for iOS 27, iPadOS 27, Mac Catalyst 27, macOS 27, or tvOS 27 and later. Do not suggest it as a way to keep the old look when building with Xcode 27.
+**The opt-out is removed in 27.**
+
+The system ignores the `UIDesignRequiresCompatibility` `Info.plist` key in 27 and later releases (iOS, iPadOS, Mac Catalyst, macOS, and tvOS). Do not suggest it as a way to keep the old look when building with Xcode 27.
 
 ## Core APIs
 
 ### glassEffect Modifier
 
-The primary modifier for applying glass effects to views:
+Use the primary modifier to apply glass effects to views:
 
 ```swift
 .glassEffect(_ glass: Glass = .regular, in shape: some Shape = DefaultGlassEffectShape())
@@ -74,7 +76,7 @@ Text("Capsule")
 
 #### Available Styles
 
-The `Glass` type exposes three static values — there is no `.prominent`:
+The `Glass` type exposes three static values, and there is no `.prominent`:
 
 ```swift
 .glassEffect(.regular)   // Standard glass appearance (most common)
@@ -82,13 +84,13 @@ The `Glass` type exposes three static values — there is no `.prominent`:
 .glassEffect(.identity)  // No-op / pass-through glass
 ```
 
-`.clear` glass needs help to stay legible: put a dimming layer beneath it, for example `.background(.black.opacity(0.3))` after `.glassEffect(.clear)`.
+`.clear` glass needs help to stay legible. Place a dimming layer beneath it, for example `.background(.black.opacity(0.3))` after `.glassEffect(.clear)`.
 
-To make a surface appear more prominent, increase the tint opacity instead of reaching for a non-existent `.prominent` property.
+To make a surface appear more prominent, increase the tint opacity instead of using a non-existent `.prominent` property.
 
 #### Tinting
 
-Add color tint to the glass:
+Add a color tint to the glass:
 
 ```swift
 .glassEffect(.regular.tint(.blue))
@@ -97,7 +99,7 @@ Add color tint to the glass:
 
 #### Interactivity
 
-Make glass respond to touch/pointer hover:
+Make glass respond to touch or pointer hover:
 
 ```swift
 // Interactive glass - responds to user interaction
@@ -107,13 +109,13 @@ Make glass respond to touch/pointer hover:
 .glassEffect(.regular.tint(.blue).interactive())
 ```
 
-**Important**: Only use `.interactive()` on elements that actually respond to user input (buttons, tappable views, focusable elements).
+**Important**: Use `.interactive()` only on elements that actually respond to user input (buttons, tappable views, focusable elements).
 
 ## GlassEffectContainer
 
-Wraps multiple glass elements for proper visual grouping and spacing.
+Wrap multiple glass elements for proper visual grouping and spacing.
 
-**Glass cannot sample other glass.** The glass material reflects and refracts light by sampling content from an area larger than itself. Nearby glass elements in different containers will produce inconsistent visual results because they cannot sample each other. `GlassEffectContainer` gives grouped elements a shared sampling region, ensuring a consistent appearance.
+**Glass cannot sample other glass.** The glass material reflects and refracts light by sampling content from an area larger than itself. Nearby glass elements in different containers produce inconsistent visual results because they cannot sample each other. `GlassEffectContainer` gives grouped elements a shared sampling region, ensuring a consistent appearance.
 
 ```swift
 GlassEffectContainer {
@@ -140,13 +142,13 @@ GlassEffectContainer(spacing: 24) {
 }
 ```
 
-**Note**: The container's `spacing` sets how close shapes must be before they start to blend. With the same value as the inner stack's spacing, shapes stay separate at rest and merge when they move closer. With a larger value, they blend together at rest.
+**Note**: The `spacing` parameter of the container sets how close shapes must be before they start to blend. With the same value as the inner stack spacing, shapes stay separate at rest and merge when they move closer. With a larger value, they blend together at rest.
 
 > Source: "Build a SwiftUI app with the new design" (WWDC25, session 323)
 
 ## Glass Button Styles
 
-Built-in button styles for glass appearance:
+Built-in button styles provide a glass appearance:
 
 ```swift
 // Standard glass button
@@ -160,7 +162,7 @@ Button("Primary Action") { }
 
 ### Custom Glass Buttons
 
-For more control, apply glass effect manually:
+For more control, apply the glass effect manually:
 
 ```swift
 Button(action: { }) {
@@ -198,12 +200,12 @@ struct MorphingExample: View {
 
 ### Requirements for Morphing
 
-1. Both views must have the same `glassEffectID`
-2. Use the same `@Namespace`
-3. Wrap in `GlassEffectContainer`
-4. Apply animation to the container or parent
+1. Give both views the same `glassEffectID`.
+2. Use the same `@Namespace`.
+3. Wrap the views in `GlassEffectContainer`.
+4. Apply animation to the container or parent.
 
-`glassEffectTransition(_:)` picks the transition for effects that appear or disappear. The default for shapes within the container's spacing is `.matchedGeometry`; use `.materialize` for shapes that are farther apart.
+`glassEffectTransition(_:)` selects the transition for effects that appear or disappear. The default for shapes within the container spacing is `.matchedGeometry`; use `.materialize` for shapes that are farther apart.
 
 ### Unioning glass effects
 
@@ -224,7 +226,7 @@ GlassEffectContainer {
 }
 ```
 
-The union only joins effects that also have the same shape and the same `Glass` variant.
+The union joins only effects that have the same shape and the same `Glass` variant.
 
 `glassEffectUnion(id:namespace:)` is available on iOS 26+, macOS 26+, tvOS 26+, and watchOS 26+; it is unavailable on visionOS.
 
@@ -408,15 +410,15 @@ extension View {
 
 ### Toolbar Icons
 
-In the new design, toolbar icons use **monochrome rendering** by default. The monochrome palette reduces visual noise and maintains legibility. Use `tint(_:)` only to convey meaning (e.g., a call to action), not for visual effect.
+In the new design, toolbar icons use **monochrome rendering** by default. The monochrome palette reduces visual noise and maintains legibility. Use `tint(_:)` only to convey meaning (for example, a call to action), not for visual effect.
 
 ### Sheet Presentations
 
-Partial-height sheets use a Liquid Glass background by default. If you previously used `presentationBackground(_:)` with a custom background, consider removing it to let the new material shine. Sheets can morph out of the glass controls that present them using `matchedTransitionSource(id:in:)` and `.navigationTransition(.zoom(sourceID:in:))`; see [toolbar-patterns.md](toolbar-patterns.md#transitioning-from-toolbar-controls).
+Partial-height sheets use a Liquid Glass background by default. If you previously used `presentationBackground(_:)` with a custom background, remove it so the new material appears. Sheets can morph out of the glass controls that present them using `matchedTransitionSource(id:in:)` and `.navigationTransition(.zoom(sourceID:in:))`. See [toolbar-patterns.md](toolbar-patterns.md#transitioning-from-toolbar-controls).
 
 ### Scroll Edge Effects
 
-An automatic scroll edge effect blurs and fades content under system toolbars to keep controls legible. Remove any custom background-darkening effects behind bar items, as they will interfere.
+An automatic scroll edge effect blurs and fades content under system toolbars to keep controls legible. Remove any custom background-darkening effects behind bar items because they interfere.
 
 > Source: "Build a SwiftUI app with the new design" (WWDC25, session 323)
 
@@ -432,13 +434,13 @@ An automatic scroll edge effect blurs and fades content under system toolbars to
 - Keep glass shapes consistent within a feature
 - Remove custom `presentationBackground(_:)` on sheets to use the default glass material
 
-### Don't
+### Do Not
 
 - Apply glass to every element (use sparingly)
 - Use `.interactive()` on static content
 - Mix different corner radii arbitrarily
 - Forget iOS version checks
-- Apply glass before padding/frame modifiers
+- Apply glass before padding or frame modifiers
 - Nest `GlassEffectContainer` unnecessarily
 - Add custom darkening backgrounds behind toolbars (conflicts with scroll edge effect)
 - Use glass in the content layer, such as list rows or content cards; use standard materials there

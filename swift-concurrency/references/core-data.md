@@ -1,35 +1,45 @@
 # Core Data and Swift Concurrency
 
-Use this when:
+Use this reference when:
 
-- You need to use Core Data with async/await or actors.
-- `NSManagedObject` instances are crossing context or actor boundaries.
-- You are resolving default `@MainActor` isolation conflicts with generated NSManagedObject subclasses.
+- You must use Core Data with `async`/`await` or actors.
+- `NSManagedObject` instances cross context or actor boundaries.
+- You must resolve default `@MainActor` isolation conflicts with generated `NSManagedObject` subclasses.
 
 Skip this file if:
 
-- The issue is general actor isolation, not Core Data specific. Use `actors.md`.
-- You need general Sendable guidance. Use `sendable.md`.
+- The issue is general actor isolation, not Core Data. Use `actors.md`.
+- You need general `Sendable` guidance. Use `sendable.md`.
 
-Jump to:
+## Contents
 
-- Core Principles
-- Data Access Objects (DAO) Pattern
-- Working Without DAOs (NSManagedObjectID)
-- Bridging Closures to Async
-- Custom Actor Executor (Advanced)
-- Default MainActor Isolation
-- SwiftUI Integration
-- Common Mistakes
+- [Core Principles](#core-principles)
+- [Available Async APIs](#available-async-apis)
+- [Data Access Objects (DAO)](#data-access-objects-dao)
+- [Working Without DAOs](#working-without-daos)
+- [Bridging Closures to Async](#bridging-closures-to-async)
+- [Simple CoreDataStore Pattern](#simple-coredatastore-pattern)
+- [Custom Actor Executor (Advanced)](#custom-actor-executor-advanced)
+- [Default MainActor Isolation](#default-mainactor-isolation)
+- [Common Patterns](#common-patterns)
+- [SwiftUI Integration](#swiftui-integration)
+- [Best Practices](#best-practices)
+- [Debugging](#debugging)
+- [Decision Tree](#decision-tree)
+- [Migration Strategy](#migration-strategy)
+- [Common Mistakes](#common-mistakes)
+- [Common Mistakes Agents Make](#common-mistakes-agents-make)
+- [Further Learning](#further-learning)
 
 ## Core Principles
 
 ### Thread safety still matters
 
-Core Data's thread safety rules don't change with Swift Concurrency:
-- Can't pass `NSManagedObject` between threads
-- Must access objects on their context's thread
-- `NSManagedObjectID` is thread-safe (can pass around)
+Swift Concurrency does not change the thread safety rules of Core Data:
+
+- Do not pass `NSManagedObject` instances between threads.
+- Access objects only on the thread of their context.
+- Pass `NSManagedObjectID` values safely because `NSManagedObjectID` is thread-safe.
 
 ### NSManagedObject cannot be Sendable
 
@@ -40,7 +50,7 @@ public class Article: NSManagedObject {
 }
 ```
 
-**Don't use `@unchecked Sendable`** - hides warnings without fixing safety.
+Do not use `@unchecked Sendable`. It hides compiler warnings without making the object thread-safe.
 
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 9.1: An introduction to Swift Concurrency and Core Data](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
@@ -57,20 +67,21 @@ extension NSManagedObjectContext {
 }
 ```
 
-### What's missing
+### What is missing
 
-No async alternative for:
+Core Data provides no async alternative for this method:
+
 ```swift
 func loadPersistentStores(
     completionHandler: @escaping (NSPersistentStoreDescription, Error?) -> Void
 )
 ```
 
-Must bridge manually (see below).
+Bridge this completion handler manually as shown below.
 
 ## Data Access Objects (DAO)
 
-Thread-safe value types representing managed objects.
+Data Access Objects are thread-safe value types that represent managed objects.
 
 ### Pattern
 
@@ -103,14 +114,14 @@ struct ArticleDAO: Sendable, Identifiable {
 ### Benefits
 
 - **Sendable**: Safe to pass across isolation domains
-- **Immutable**: No accidental mutations
-- **Clear API**: Explicit data transfer
+- **Immutable**: Prevents accidental mutations
+- **Clear API**: Makes data transfer explicit
 
 ### Drawbacks
 
-- **Requires rewrite**: All fetch/mutation logic
-- **Boilerplate**: DAO for each entity
-- **Complexity**: Additional layer of abstraction
+- **Requires rewrite**: Requires updates to all fetch and mutation logic
+- **Boilerplate**: Requires a DAO for each entity
+- **Complexity**: Adds an extra layer of abstraction
 
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 9.2: Sendable and NSManageObjects](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
@@ -174,7 +185,7 @@ try await container.loadPersistentStores()
 
 ## Simple CoreDataStore Pattern
 
-Enforce isolation at API level:
+Enforce isolation at the API level:
 
 ```swift
 nonisolated struct CoreDataStore {
@@ -238,14 +249,14 @@ func deleteAll() async throws {
 
 ### Why this pattern works
 
-- **@MainActor**: Enforces view context on main thread
+- **@MainActor**: Enforces view context execution on the main thread
 - **@concurrent**: Forces background execution
-- **Compile-time safety**: Wrong isolation = error
-- **Simple**: No custom executors needed
+- **Compile-time safety**: Causes a compiler error for wrong isolation
+- **Simple**: Requires no custom executors
 
 ## Custom Actor Executor (Advanced)
 
-**Note**: Usually not needed. Consider simple pattern first.
+Note: You usually do not need a custom executor. Consider the simple pattern first.
 
 > **Course Deep Dive**: This topic is covered in detail in [Lesson 9.3: Using a custom Actor executor for Core Data (advanced)](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 
@@ -304,17 +315,17 @@ actor CoreDataStore {
 ### Drawbacks
 
 - **Hidden complexity**: Executor details obscure Core Data
-- **Forces concurrency**: Even for main thread operations
-- **Not simpler**: More code than `perform { }`
-- **Error prone**: Easy to use wrong context
+- **Forces concurrency**: Forces async access even for main thread operations
+- **Not simpler**: Requires more code than `perform { }`
+- **Error prone**: Makes it easy to use the wrong context
 
-**Recommendation**: Use simple pattern instead.
+Recommendation: Use the simple pattern instead.
 
 ## Default MainActor Isolation
 
 ### Problem with auto-generated code
 
-When default isolation set to `@MainActor`, auto-generated managed objects conflict:
+When you set default isolation to `@MainActor`, auto-generated managed objects conflict with `NSManagedObject`:
 
 ```swift
 // Auto-generated (can't modify)
@@ -327,20 +338,20 @@ class Article: NSManagedObject {
 
 ### Solution: Manual code generation
 
-1. Set entity to "Manual/None" code generation
-2. Generate class definitions
-3. Mark as `nonisolated`:
+1. Set the entity to "Manual/None" code generation.
+2. Generate the class definitions.
+3. Mark the class as `nonisolated`:
 
 ```swift
 nonisolated class Article: NSManagedObject {
     @NSManaged public var title: String?
     @NSManaged public var timestamp: Date?
 }
-
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 9.4: Autogenerated Core Data Objects and Default MainActor Isolation Conflicts](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
 ```
 
-**Benefit**: Full control over isolation.
+> **Course Deep Dive**: This topic is covered in detail in [Lesson 9.4: Autogenerated Core Data Objects and Default MainActor Isolation Conflicts](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+
+**Benefit**: You get full control over isolation.
 
 ## Common Patterns
 
@@ -439,16 +450,16 @@ struct ContentView: View {
 
 ## Best Practices
 
-1. **Pass NSManagedObjectID only** - never managed objects
-2. **Use perform { }** - don't access context directly
-3. **@MainActor for view context** - enforce main thread
-4. **@concurrent for background** - force background execution
-5. **Manual code generation** - control isolation
-6. **Keep it simple** - avoid custom executors unless needed
-7. **Enable Core Data debugging** - catch thread violations
-8. **Merge changes automatically** - `automaticallyMergesChangesFromParent = true`
-9. **Use background contexts** - for heavy operations
-10. **Test with Thread Sanitizer** - catch violations early
+1. Pass `NSManagedObjectID` only, never managed objects.
+2. Use `perform { }` instead of accessing the context directly.
+3. Use `@MainActor` for the view context to enforce main thread execution.
+4. Use `@concurrent` for background work to force background execution.
+5. Use manual code generation to control isolation.
+6. Keep the design simple and avoid custom executors unless required.
+7. Enable Core Data concurrency debugging to catch thread violations.
+8. Merge changes automatically with `automaticallyMergesChangesFromParent = true`.
+9. Use background contexts for heavy operations.
+10. Test with Thread Sanitizer to catch violations early.
 
 ## Debugging
 
@@ -459,11 +470,11 @@ struct ContentView: View {
 -com.apple.CoreData.ConcurrencyDebug 1
 ```
 
-Crashes immediately on thread violations.
+This launch argument crashes the app immediately when a thread violation occurs.
 
 ### Thread Sanitizer
 
-Enable in scheme settings to catch data races.
+Enable Thread Sanitizer in scheme settings to catch data races.
 
 ### Assertions
 
@@ -498,24 +509,24 @@ Need to access Core Data?
 
 ### For existing projects
 
-1. **Enable manual code generation** for all entities
-2. **Mark entities as nonisolated** if using default @MainActor
-3. **Wrap Core Data access** in CoreDataStore
-4. **Use @MainActor** for view context operations
-5. **Use @concurrent** for background operations
-6. **Pass NSManagedObjectID** between contexts
-7. **Test with debugging enabled**
+1. Enable manual code generation for all entities.
+2. Mark entities as `nonisolated` if you use default `@MainActor` isolation.
+3. Wrap Core Data access in `CoreDataStore`.
+4. Use `@MainActor` for view context operations.
+5. Use `@concurrent` for background operations.
+6. Pass `NSManagedObjectID` between contexts.
+7. Test with concurrency debugging enabled.
 
 ### For new projects
 
-1. **Start with simple pattern** (CoreDataStore)
-2. **Manual code generation** from the start
-3. **Consider DAOs** if heavy cross-context usage
-4. **Enable strict concurrency** early
+1. Start with the simple `CoreDataStore` pattern.
+2. Use manual code generation from the start.
+3. Consider DAOs if you have heavy cross-context usage.
+4. Enable strict concurrency checking early.
 
 ## Common Mistakes
 
-### ❌ Passing managed objects
+### Incorrect: Passing managed objects
 
 ```swift
 func process(article: Article) async {
@@ -523,7 +534,7 @@ func process(article: Article) async {
 }
 ```
 
-### ❌ Accessing context from wrong thread
+### Incorrect: Accessing context from wrong thread
 
 ```swift
 func background() async {
@@ -531,13 +542,13 @@ func background() async {
 }
 ```
 
-### ❌ Using @unchecked Sendable
+### Incorrect: Using @unchecked Sendable
 
 ```swift
 extension Article: @unchecked Sendable {} // ❌ Doesn't make it safe
 ```
 
-### ❌ Not using perform
+### Incorrect: Not using perform
 
 ```swift
 func save() async {
@@ -547,14 +558,14 @@ func save() async {
 
 ## Common Mistakes Agents Make
 
-- **Passing `NSManagedObject` instances across actors**: Always transfer `NSManagedObjectID` or a Sendable value snapshot instead.
-- **Using `@unchecked Sendable` on `NSManagedObject`**: This does not make it thread-safe. The object is still bound to its context's queue.
-- **Skipping `perform { }`**: All background context access must go through `perform` or `performAndWait`.
-- **Accessing `viewContext` from a background task**: The view context belongs to the main actor; access it only from `@MainActor`-isolated code.
+- **Passing `NSManagedObject` instances across actors**: Always transfer `NSManagedObjectID` or a `Sendable` value snapshot instead.
+- **Using `@unchecked Sendable` on `NSManagedObject`**: This does not make the object thread-safe. The object stays bound to the queue of its context.
+- **Skipping `perform { }`**: Route all background context access through `perform` or `performAndWait`.
+- **Accessing `viewContext` from a background task**: The view context belongs to the main actor. Access it only from `@MainActor`-isolated code.
 
 ## Further Learning
 
 For Core Data best practices, migration strategies, and advanced patterns:
+
 - [Core Data Best Practices](https://github.com/avanderlee/CoreDataBestPractices)
 - [Swift Concurrency Course](https://www.swiftconcurrencycourse.com)
-

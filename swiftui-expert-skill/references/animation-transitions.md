@@ -1,8 +1,8 @@
 # SwiftUI Transitions
 
-Transitions for view insertion/removal, custom transitions, and the Animatable protocol.
+This reference covers transitions for view insertion and removal, custom transitions, and the `Animatable` protocol.
 
-## Table of Contents
+## Contents
 - [Property Animations vs Transitions](#property-animations-vs-transitions)
 - [Basic Transitions](#basic-transitions)
 - [Asymmetric Transitions](#asymmetric-transitions)
@@ -15,9 +15,8 @@ Transitions for view insertion/removal, custom transitions, and the Animatable p
 
 ## Property Animations vs Transitions
 
-**Property animations**: Interpolate values on views that exist before AND after state change.
-
-**Transitions**: Animate views being inserted or removed from the render tree.
+- **Property animations**: Interpolate values on views that exist before and after a state change.
+- **Transitions**: Animate views that SwiftUI inserts into or removes from the render tree.
 
 ```swift
 // Property animation - same view, different properties
@@ -81,15 +80,15 @@ if showDetail {
 
 | Transition | Effect |
 |------------|--------|
-| `.opacity` | Fade in/out (default) |
-| `.scale` | Scale up/down |
-| `.slide` | In from the leading edge, out to the trailing edge |
-| `.move(edge:)` | Move from specific edge |
-| `.offset(x:y:)` | Move by offset amount |
-| `.push(from:)` | In from one edge with a fade, out to the opposite edge (iOS 16+) |
-| `.blurReplace` | Blur and scale (iOS 17+) |
+| `.opacity` | Fades in and out (default) |
+| `.scale` | Scales up and down |
+| `.slide` | Moves in from the leading edge and out to the trailing edge |
+| `.move(edge:)` | Moves from a specific edge |
+| `.offset(x:y:)` | Moves by an offset amount |
+| `.push(from:)` | Moves in from one edge with a fade and out to the opposite edge (iOS 16+) |
+| `.blurReplace` | Blurs and scales (iOS 17+) |
 
-These apply to views that appear or disappear inside a view. For sheets and navigation destinations use `.navigationTransition(_:)` (iOS 18+): `.zoom(sourceID:in:)`, or `.crossFade` to fade a sheet in (iOS 27+, not on macOS).
+These transitions apply to views that appear or disappear inside a view. For sheets and navigation destinations, use `.navigationTransition(_:)` (iOS 18+). Use `.zoom(sourceID:in:)`, or use `.crossFade` to fade a sheet in (iOS 27+, not on macOS).
 
 ### Combining Transitions
 
@@ -105,7 +104,7 @@ These apply to views that appear or disappear inside a view. For sheets and navi
 
 ## Asymmetric Transitions
 
-Different animations for insertion vs removal.
+Use asymmetric transitions to apply different animations for insertion and removal.
 
 ```swift
 // GOOD - different animations for insert/remove
@@ -191,7 +190,7 @@ if showContent {
 
 ## Identity and Transitions
 
-View identity changes trigger transitions, not property animations.
+View identity changes trigger transitions rather than property animations.
 
 ```swift
 // Triggers transition - different branches have different identities
@@ -216,7 +215,7 @@ Rectangle()
 
 ## The Animatable Protocol
 
-Enables custom property interpolation during animations.
+The `Animatable` protocol enables custom property interpolation during animations.
 
 ### Protocol Definition
 
@@ -271,7 +270,7 @@ struct BadShakeModifier: ViewModifier {
 
 ### Multiple Properties with AnimatablePair
 
-With Xcode 26 or later, prefer the `@Animatable` macro on any deployment target — see [@Animatable Macro (Xcode 26+)](animation-advanced.md#animatable-macro-xcode-26) in `animation-advanced.md`. When you write `animatableData` by hand, use `AnimatablePair` for deployment targets below iOS 26 and `AnimatableValues` for iOS 26+.
+With Xcode 26 or later, prefer the `@Animatable` macro on any deployment target. See [@Animatable Macro (Xcode 26+)](animation-advanced.md#animatable-macro-xcode-26) in `animation-advanced.md`. When you write `animatableData` by hand, use `AnimatablePair` for deployment targets below iOS 26 and `AnimatableValues` for iOS 26+.
 
 ```swift
 // GOOD (below iOS 26) - AnimatablePair for two properties
@@ -322,14 +321,14 @@ struct ThreePropertyModifier: ViewModifier, Animatable {
 ## Quick Reference
 
 ### Do
-- Put `.transition` on the view inside the `if`
-- Use `withAnimation` or `.animation` outside the `if`
-- Use `@Animatable` (Xcode 26+) or implement `animatableData` for custom Animatable types
-- In handwritten `animatableData`, use `AnimatablePair` below iOS 26 and `AnimatableValues` on iOS 26+ (see `animation-advanced.md`)
-- Use asymmetric transitions when insert/remove need different effects
+- Put `.transition` on the view inside the `if` block.
+- Use `withAnimation` or `.animation` outside the `if` block.
+- Use `@Animatable` (Xcode 26+) or implement `animatableData` for custom `Animatable` types.
+- In handwritten `animatableData`, use `AnimatablePair` below iOS 26 and `AnimatableValues` on iOS 26+ (see `animation-advanced.md`).
+- Use asymmetric transitions when insertion and removal require different effects.
 
-### Don't
-- Put animation modifiers inside conditionals for transitions
-- Forget `animatableData` implementation (silent failure)
-- Use inline blur/opacity instead of proper transitions
-- Expect property animation when view identity changes
+### Do Not
+- Do not put animation modifiers inside conditionals for transitions.
+- Do not omit the `animatableData` implementation, because omission causes a silent failure.
+- Do not use inline blur or opacity modifiers instead of proper transitions.
+- Do not expect a property animation when the view identity changes.

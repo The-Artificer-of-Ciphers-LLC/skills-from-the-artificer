@@ -1,44 +1,45 @@
 ---
 name: swift-mcp-server-generator
 description: >-
-  Generate a complete Model Context Protocol server project in Swift using the official MCP
-  Swift SDK package. Use when asked to create, scaffold or start an MCP server in Swift, or to
+  Generates a complete Model Context Protocol server project in Swift with the official MCP Swift
+  SDK package. Use when a user asks to create, scaffold, or start an MCP server in Swift, or to
   expose a Swift library or app to AI agents as MCP tools.
 ---
 
 # Swift MCP Server Generator
 
-Generate a complete, production-ready MCP server in Swift using the official Swift SDK package.
+Generate a complete, production-ready MCP server in Swift with the official Swift SDK package.
 
-The templates use SDK 1.x (released December 2026), which needs Swift 6.2.3 or later and macOS 15 or later, or Linux. SDK 0.x had different handler names, so do not mix samples from older sources: check `Package.resolved` before you edit an existing server, and read the SDK's `docs/migration.md` to move it to 1.x.
+The templates use SDK 1.x (released December 2026). SDK 1.x requires Swift 6.2.3 or later on macOS 15 or later, or on Linux. SDK 0.x used different handler names, so do not mix samples from older sources. Before you edit an existing server, check `Package.resolved`. Read `docs/migration.md` in the SDK to migrate a server to 1.x.
 
 ## Generation checklist
 
-When asked to create a Swift MCP server, work through this list and tick each item as it is done:
+When a user asks you to create a Swift MCP server, complete each item in this checklist:
 
-- [ ] Ask for the project name and a one-line description
-- [ ] Generate every file in the structure below from [`references/templates.md`](references/templates.md), renaming `MyMCPServer` throughout (drop the `Resources/` or `Prompts/` group only if the user says the server does not need it)
-- [ ] Shared state lives in actors; async/await throughout, no completion handlers
-- [ ] swift-log logging and ServiceLifecycle graceful shutdown wired in `main.swift`; nothing prints to stdout, which carries the protocol
-- [ ] A tool that ran and failed returns `.error("...")`, so the model can correct its call; a wrong request throws `MCPError`
-- [ ] Tool arguments decode into a `Decodable` struct that matches the tool's `inputSchema`
-- [ ] `capabilities` left out of `Server(...)`: the SDK derives them from what is registered
-- [ ] Public APIs carry doc comments; Swift naming conventions (camelCase / PascalCase)
-- [ ] A test per tool, resource and prompt in `ServerTests.swift`, through the in-memory client
-- [ ] `swift build` and `swift test` run clean before handing over; report their output
-- [ ] The safety points below hold for every tool that was added
+- [ ] Ask the user for the project name and a one-line description.
+- [ ] Generate every file in the project structure from [`references/templates.md`](references/templates.md), and rename `MyMCPServer` throughout.
+  (Omit the `Resources/` or `Prompts/` group only if the user states the server does not need it.)
+- [ ] Keep shared state in actors, and use `async`/`await` without completion handlers.
+- [ ] Configure `swift-log` logging and `ServiceLifecycle` graceful shutdown in `main.swift`, and do not print to stdout.
+- [ ] Return `.error("...")` when a tool fails so the model can correct its call. Throw `MCPError` for an invalid request.
+- [ ] Decode tool arguments into a `Decodable` struct that matches the `inputSchema` of the tool.
+- [ ] Omit `capabilities` from `Server(...)` because the SDK derives them from registered handlers.
+- [ ] Add doc comments to public APIs, and follow Swift naming conventions (`camelCase` and `PascalCase`).
+- [ ] Write one test per tool, resource, and prompt in `ServerTests.swift` using the in-memory client.
+- [ ] Run `swift build` and `swift test` cleanly before handoff, and report their output.
+- [ ] Verify that every added tool satisfies all safety rules below.
 
-If the user wants something the templates do not cover, adapt the closest template rather than inventing a different project shape.
+If the user requests a feature outside the templates, adapt the closest template instead of inventing a new project layout.
 
 ## Safety
 
-An MCP server runs with the user's permissions, and its caller is a model that may have read hostile text. Build it for that:
+An MCP server runs with the permissions of the user, and the caller is a model that can process untrusted text. Follow these rules:
 
-- **Arguments are untrusted.** Check them in the handler. Resolve a file path and make sure it stays inside the folder you serve. Never put an argument into a shell command string: use `Process` with an argument list, or no shell at all.
-- **Read-only first.** A tool that writes, deletes, sends or spends needs the user's request for that tool, a description that says so, and `annotations` that mark it as destructive.
-- **No secrets in the project.** Read them from the environment or the Keychain. Do not log them or return them in a result.
-- **Dependencies:** the three packages in the template, from the addresses given there. Ask before adding another, and commit `Package.resolved`.
-- **Installing is the user's step.** Stay inside the project folder. Ask before copying the binary to `/usr/local/bin` or registering the server with an agent, because it then starts by itself.
+- **Validate all arguments.** Check arguments in the handler. Resolve each file path and verify that it stays inside the served folder. Never pass an argument into a shell command string; use `Process` with an argument list, or avoid a shell.
+- **Use read-only tools by default.** A tool that writes, deletes, sends, or spends requires an explicit user request. Give it a clear description and destructive `annotations`.
+- **Keep secrets out of the project.** Read secrets from the environment or the Keychain. Do not log secrets or return them in a result.
+- **Restrict dependencies.** Use only the three packages in the template from their listed URLs. Ask the user before you add another dependency, and commit `Package.resolved`.
+- **Leave installation to the user.** Stay inside the project folder. Ask the user before you copy the binary to `/usr/local/bin` or register the server with an agent. Registration starts the server automatically.
 
 ## Project structure
 
@@ -104,15 +105,16 @@ swift build -c release
 cp .build/release/MyMCPServer /usr/local/bin/
 ```
 
-## Connecting it to an agent
+## Connect to an Agent
 
-Show these to the user, or run them after their yes.
+Show these commands to the user, or run them after the user approves.
 
-Claude Code: `claude mcp add my-mcp-server -- /path/to/MyMCPServer`. Codex: `codex mcp add my-mcp-server -- /path/to/MyMCPServer`.
+For Claude Code, run: `claude mcp add my-mcp-server -- /path/to/MyMCPServer`.
+For Codex, run: `codex mcp add my-mcp-server -- /path/to/MyMCPServer`.
 
 ### Claude Desktop
 
-Add to `claude_desktop_config.json`:
+Add this entry to `claude_desktop_config.json`:
 
 ```json
 {

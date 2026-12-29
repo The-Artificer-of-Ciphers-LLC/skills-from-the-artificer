@@ -1,6 +1,6 @@
 ---
 name: asc-build-lifecycle
-description: Track build processing, find latest builds, and clean up old builds with asc. Use when managing build retention or waiting on processing.
+description: Track build processing, find the latest builds, and remove old builds with asc. Use when you manage build retention or wait on processing.
 ---
 
 # asc build lifecycle
@@ -19,7 +19,7 @@ Use this skill to manage build state, processing, and retention.
 - `asc builds info --build-id "BUILD_ID"`
 
 ## Distribution flows
-- Prefer end-to-end:
+- Prefer end-to-end commands:
   - `asc publish testflight --app "APP_ID" --ipa "./app.ipa" --group "GROUP_ID" --wait`
   - `asc publish appstore --app "APP_ID" --ipa "./app.ipa" --version "1.2.3" --wait --submit --confirm`
 
@@ -33,5 +33,5 @@ Use this skill to manage build state, processing, and retention.
 
 ## Notes
 - `asc builds upload` uploads and commits the IPA or PKG. Use `asc publish` when the build must also reach TestFlight groups or an App Store version.
-- `asc builds upload --dry-run` is not a harmless preview: it reserves an upload in App Store Connect.
-- For long processing times, use `--wait`, `--poll-interval`, and `--timeout` where supported.
+- `asc builds upload --dry-run` is not a harmless preview; it reserves an upload in App Store Connect.
+- For long processing times, pass `--wait`, `--poll-interval`, and `--timeout` where supported.

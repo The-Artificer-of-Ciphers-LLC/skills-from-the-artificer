@@ -1,6 +1,6 @@
 # SwiftUI Performance Patterns Reference
 
-## Table of Contents
+## Contents
 
 - [Performance Optimization](#performance-optimization)
 - [Anti-Patterns](#anti-patterns)
@@ -10,7 +10,7 @@
 
 ### 1. Avoid Redundant State Updates
 
-An `ObservableObject` notifies its views on every `@Published` assignment, even when the new value equals the old one. `@Observable` skips equal assignments only when the property's type is `Equatable` (see [Make @Observable Property Types Equatable](state-management.md#make-observable-property-types-equatable)). Guard frequent writes:
+An `ObservableObject` notifies its views on every `@Published` assignment, even when the new value equals the old value. `@Observable` skips equal assignments only when the property type is `Equatable` (see [Make @Observable Property Types Equatable](state-management.md#make-observable-property-types-equatable)). Guard frequent writes:
 
 ```swift
 // BAD - notifies observers even if the value is unchanged
@@ -28,7 +28,7 @@ func receive(_ value: Reading) {
 
 ### 2. Optimize Hot Paths
 
-Hot paths are frequently executed code (scroll handlers, animations, gestures):
+Hot paths are frequently executed code such as scroll handlers, animations, and gestures:
 
 ```swift
 // BAD - writes state on every scroll position change
@@ -45,11 +45,11 @@ Hot paths are frequently executed code (scroll handlers, animations, gestures):
 }
 ```
 
-On iOS 18+ and macOS 15+, `onScrollGeometryChange(for:of:action:)` does this without a preference key: return the Boolean from the transform, and the action runs only when it changes.
+On iOS 18+ and macOS 15+, `onScrollGeometryChange(for:of:action:)` handles this without a preference key. Return the Boolean from the transform, and the action runs only when the value changes.
 
 ### 3. Pass Only What Views Need
 
-**Avoid passing large "config" or "context" objects.** Pass only the specific values each view needs.
+**Do not pass large "config" or "context" objects.** Pass only the specific values that each view needs.
 
 ```swift
 // Good - pass specific values
@@ -85,11 +85,11 @@ ExpensiveView(data: data)
     .equatable()  // Use custom equality
 ```
 
-**Caution**: If you add new state or dependencies to your view, remember to update your `==` function!
+**Caution:** If you add new state or dependencies to your view, update your `==` function.
 
 ### 5. POD Views for Fast Diffing
 
-**A view that holds only trivial values (POD, Plain Old Data) is the cheapest kind for SwiftUI to compare.** Trivial means `Int`, `Double`, `Bool`, simple enums, and structs of those. `String`, arrays, class references, closures, and property wrappers are not trivial. Apple does not document how SwiftUI compares views, so treat this as a detail to measure, not a rule.
+A view that holds only trivial values (Plain Old Data, or POD) is the cheapest kind for SwiftUI to compare. Trivial types include `Int`, `Double`, `Bool`, simple enums, and structs of those types. `String`, arrays, class references, closures, and property wrappers are not trivial. Apple does not document how SwiftUI compares views, so treat this as a detail to measure rather than a rule.
 
 ```swift
 // POD view - trivial stored properties only
@@ -114,7 +114,7 @@ struct SlowerView: View {
 }
 ```
 
-**Advanced Pattern**: Wrap expensive non-POD views in POD parent views:
+**Advanced pattern:** Wrap expensive non-POD views in POD parent views:
 
 ```swift
 // POD wrapper for fast diffing
@@ -137,7 +137,7 @@ private struct ExpensiveViewInternal: View {
 }
 ```
 
-**Why**: SwiftUI compares the small parent first. The internal view is compared only when `value` changes.
+**Why:** SwiftUI compares the small parent first. SwiftUI compares the internal view only when `value` changes.
 
 ### 6. Lazy Loading
 
@@ -163,13 +163,13 @@ ScrollView {
 }
 ```
 
-**iOS 26+ note**: Nested scroll views containing lazy stacks now automatically defer loading their children until they are about to appear, matching the behavior of top-level lazy stacks. This benefits patterns like horizontal photo carousels inside a vertical scroll view.
+**iOS 26+ note:** Nested scroll views that contain lazy stacks automatically defer loading their children until they are about to appear, matching top-level lazy stacks. This behavior benefits patterns like horizontal photo carousels inside a vertical scroll view.
 
 > Source: "What's new in SwiftUI" (WWDC25, session 256)
 
 ### 7. Task Cancellation
 
-Cancel async work when view disappears:
+Cancel async work when a view disappears:
 
 ```swift
 struct DataView: View {
@@ -210,17 +210,17 @@ struct DebugView: View {
 ```
 
 - `Self._printChanges()`: Prints which properties changed to standard output.
-- `Self._logChanges()` (iOS 17+): Logs to the `com.apple.SwiftUI` subsystem with category "Changed Body Properties", using `os_log` for structured output.
+- `Self._logChanges()` (iOS 17+): Logs changed properties to the `com.apple.SwiftUI` subsystem with category "Changed Body Properties", using `os_log` for structured output.
 
-These methods start with an underscore: they are debugging aids, not supported API. Keep them out of release builds.
+These methods start with an underscore because they are debugging aids, not supported API. Keep them out of release builds.
 
-Both print `@self` when the view value itself changed and `@identity` when the view's persistent data was recycled.
+Both methods print `@self` when the view value changed and `@identity` when SwiftUI recycled the view persistent data.
 
-**Why**: This helps identify which state changes are causing view updates. Isolating redraw triggers into single-responsibility subviews is often the fix -- extracting a subview means SwiftUI can skip its body when its inputs haven't changed.
+**Why:** This output helps you identify which state changes cause view updates. Extracting a single-responsibility subview often resolves unnecessary redraws, because SwiftUI skips the subview body when its inputs do not change.
 
 ### 9. Eliminate Unnecessary Dependencies
 
-**Narrow state scope to reduce update fan-out.** Instead of passing an entire `@Observable` model to a row view (which creates a dependency on all accessed properties), pass only the specific values the view needs as `let` properties.
+**Narrow state scope to reduce update fan-out.** Passing an entire `@Observable` model to a row view creates a dependency on all accessed properties. Instead, pass only the specific values the view needs as `let` properties.
 
 ```swift
 // Bad - broad dependency on entire model
@@ -238,13 +238,13 @@ struct ItemRow: View {
 }
 ```
 
-For rapidly changing environment values, stable defaults, and closure comparison pitfalls, consult `references/environment-patterns.md`. Moving a raw value into `@Observable` is not enough by itself; readers need a coarsened or per-item property that changes less often.
+For rapidly changing environment values, stable defaults, and closure comparison pitfalls, read `references/environment-patterns.md`. Moving a raw value into `@Observable` is not enough by itself; readers need a coarsened or per-item property that changes less often.
 
 > Source: "Optimize SwiftUI performance with Instruments" (WWDC25, session 306)
 
 ### 10. @Observable Dependency Granularity
 
-**Consider per-item `@Observable` state holders (one per row/item) to narrow update scope.** When multiple list items share a dependency on the same `@Observable` array, changing one element causes all items to re-evaluate their bodies.
+Consider per-item `@Observable` state holders (one per row or item) to narrow update scope. When multiple list items share an `@Observable` array, changing one element causes all items to re-evaluate their bodies.
 
 ```swift
 // BAD - all item views depend on the full favorites array
@@ -292,13 +292,13 @@ struct LandmarkRow: View {
 }
 ```
 
-**Why**: With the bad pattern, toggling one favorite marks the entire array as changed, causing every `LandmarkRow` to re-run its body. With per-item view models, only the toggled item's body runs.
+**Why:** With the bad pattern, toggling one favorite marks the entire array as changed, which causes every `LandmarkRow` to re-run its body. With per-item view models, only the toggled item runs its body.
 
 > Source: "Optimize SwiftUI performance with Instruments" (WWDC25, session 306)
 
 ### 11. Off-Main-Thread Closures
 
-**SwiftUI may call certain closures on a background thread for performance.** These closures must be `Sendable` and should avoid accessing `@MainActor`-isolated state directly. Instead, capture needed values in the closure's capture list.
+**SwiftUI may call certain closures on a background thread for performance.** These closures must be `Sendable` and must not access `@MainActor`-isolated state directly. Instead, capture needed values in the closure capture list.
 
 Closures that may run off the main thread:
 - `Shape.path(in:)`
@@ -322,14 +322,14 @@ Closures that may run off the main thread:
 
 ### 12. Common Performance Issues
 
-**Be aware of common performance bottlenecks in SwiftUI:**
+**Watch for common performance bottlenecks in SwiftUI:**
 
 - View invalidation storms from broad state changes
 - Unstable identity in lists causing excessive diffing
 - Heavy work in `body` (formatting, sorting, image decoding)
 - Layout thrash from deep stacks or preference chains
 
-**When performance issues arise**, suggest the user profile with Instruments (SwiftUI template, which needs iOS 26, macOS 26, or later on the target) to identify specific bottlenecks.
+**When performance issues arise**, suggest profiling with the Instruments SwiftUI template (requires iOS 26, macOS 26, or later) to identify specific bottlenecks.
 
 ## Anti-Patterns
 
@@ -357,7 +357,7 @@ var body: some View {
 
 ### 2. Heavy Computation in Body
 
-**Keep view body simple and pure.** Avoid side effects, dispatching, or complex logic.
+**Keep the view `body` simple and pure.** Avoid side effects, dispatching, or complex logic.
 
 ```swift
 // BAD - sorts array every body call
@@ -376,7 +376,7 @@ var body: some View {
 }
 ```
 
-Move sorting and filtering into the model as cached values. A computed property on the view does not help: it runs again on every body call. The `body` should be a pure structural representation of state.
+Move sorting and filtering into the model as cached values. A computed property on the view does not help because it runs again on every body call. The `body` must be a pure structural representation of state.
 
 ### 3. Unnecessary State
 
@@ -393,17 +393,17 @@ var itemCount: Int { items.count }  // Computed property
 
 ## Summary Checklist
 
-- [ ] Frequent writes to `@Published` or non-`Equatable` observable properties check for changes first
-- [ ] Hot paths minimize state updates
-- [ ] Pass only needed values to views (avoid large config objects)
-- [ ] Large lists use `LazyVStack`/`LazyHStack`
-- [ ] No object creation in `body`
-- [ ] Heavy computation moved out of `body`
-- [ ] Body kept simple and pure (no side effects)
-- [ ] Derived state computed, not stored
+- [ ] Check for changes before frequent writes to `@Published` or non-`Equatable` observable properties
+- [ ] Minimize state updates in hot paths
+- [ ] Pass only needed values to views instead of large config objects
+- [ ] Use `LazyVStack` or `LazyHStack` for large lists
+- [ ] Avoid object creation in `body`
+- [ ] Move heavy computation out of `body`
+- [ ] Keep `body` simple and pure with no side effects
+- [ ] Compute derived state instead of storing it
 - [ ] Use `Self._logChanges()` or `Self._printChanges()` to debug unexpected updates
-- [ ] Equatable conformance for expensive views (when appropriate)
+- [ ] Add `Equatable` conformance for expensive views when appropriate
 - [ ] Consider POD view wrappers for advanced optimization
-- [ ] Consider using granular @Observable dependencies for list items (smaller observable units per row when it measurably reduces updates)
-- [ ] Frequently-changing values not stored in the environment
-- [ ] Sendable closures (Shape, visualEffect, Layout) capture values instead of accessing @MainActor state
+- [ ] Consider granular `@Observable` dependencies per row when it measurably reduces updates
+- [ ] Avoid storing frequently changing values in the environment
+- [ ] Capture values in `Sendable` closures (`Shape`, `visualEffect`, `Layout`) instead of accessing `@MainActor` state

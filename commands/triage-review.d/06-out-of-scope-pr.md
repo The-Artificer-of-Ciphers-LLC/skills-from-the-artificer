@@ -1,15 +1,12 @@
 # Step 6: record denied requests in `.out-of-scope/`
 
-Every denial from this run goes into `.out-of-scope/` on `next`, in one PR that this session merges. A denial that lives only in a closed issue is not found next time, and
-the same request is argued again.
+Record every denial from this run in `.out-of-scope/` on `next` in one PR that this session merges. If a denial stays in a closed issue, future runs miss it. The request is then re-argued.
 
-- Nothing denied: write `{"entries":[]}` to `40-oos-queue.json`. That completes the step.
-- `--dry-run`: list the entries in the summary, then write `{"entries":[]}`.
+- If nothing was denied, write `{"entries":[]}` to `40-oos-queue.json` and finish this step.
+- Under `--dry-run`, list the entries in the summary and write `{"entries":[]}`.
 
-1. **Worktree and branch.** `git fetch origin next`, then in a separate call
-   `git worktree add -b docs/<lowest issue>-out-of-scope-<slug> <main checkout>/.claude/worktrees/triage-kb-<lowest issue> origin/next`.
-   Write the `worktree` (absolute path) and `branch` to `40-oos-queue.json` at once: cleanup removes only what is recorded there.
-2. **Write the entries.** Read a neighbouring file first and match it. Check every symbol, path and ruling the entry names against `30-decisions.json` and the source.
+1. **Worktree and branch.** Run `git fetch origin next`. In a separate call, run `git worktree add -b docs/<lowest issue>-out-of-scope-<slug> <main checkout>/.claude/worktrees/triage-kb-<lowest issue> origin/next`. Write the absolute `worktree` path and `branch` to `40-oos-queue.json` immediately so cleanup can remove them.
+2. **Write the entries.** Read a neighboring file first and match its format. Verify every symbol, path, and ruling against `30-decisions.json` and the source.
    ```markdown
    # <Title of the rejected capability>
 
@@ -23,28 +20,23 @@ the same request is argued again.
    ## Re-open criteria
    ## Related
    ```
-   *What this does NOT cover* names nearby requests that are still welcome. Without it, a later keyword match denies something nobody ruled on.
-   *Re-open criteria* are conditions someone can check.
-3. **Commit** as `docs(#<issue>): record <thing> as out-of-scope`. `git diff --name-only origin/next...HEAD` may show `.out-of-scope/*.md` and nothing else.
-4. **Check** in that worktree, after `npm ci` and `npm run build`:
+   In *What this does NOT cover*, name nearby requests that remain welcome so future keyword matches do not deny unreviewed requests. In *Re-open criteria*, state verifiable conditions.
+3. **Commit** the files with the message `docs(#<issue>): record <thing> as out-of-scope`. Ensure `git diff --name-only origin/next...HEAD` lists only `.out-of-scope/*.md`.
+4. **Run checks** in that worktree after `npm ci` and `npm run build`:
    - `npm run lint:ci` exits 0
-   - `GITHUB_BASE_REF=next node scripts/changeset/lint.cjs` says `ok_no_user_facing_changes`
-   - `GITHUB_BASE_REF=next node scripts/lint-docs-required.cjs` says `ok_no_triggering_fragments`
+   - `GITHUB_BASE_REF=next node scripts/changeset/lint.cjs` prints `ok_no_user_facing_changes`
+   - `GITHUB_BASE_REF=next node scripts/lint-docs-required.cjs` prints `ok_no_triggering_fragments`
 
-   Without `GITHUB_BASE_REF` the last two pass without looking. No test run and no review pass: the push and PR gates exempt a diff of only `.out-of-scope/*.md`. Never add an override
-   token. A gate that denies such a diff is a defect in the gate: ask the maintainer, with the denial quoted.
-5. **Open the PR** against `next` with `--body-file`. Title as the commit. The body starts with
-   ``<!-- pr-template-exempt: doc-only — adds `.out-of-scope/` knowledge-base document(s). No code, no runtime-loaded text, no behavior change. -->``, says what was denied, and gives the check results.
-   - Issue closed in this run: `Closes #N`.
-   - Issue that must **stay open** (part approved): `Refs #N`. GitHub ignores negation, so no form of close, fix or resolve may stand before `#N` anywhere in the text. Check that
-     `gh pr view <PR> --json closingIssuesReferences` does not list it.
+   Without `GITHUB_BASE_REF`, the last two scripts pass without inspecting the diff. Do not run tests or review passes because push and PR gates exempt `.out-of-scope/*.md`-only diffs. Never add an override token; if a gate denies this diff, ask the maintainer and quote the denial.
+5. **Open the PR** against `next` using `--body-file` with the commit message as the title. Start the body with ``<!-- pr-template-exempt: doc-only — adds `.out-of-scope/` knowledge-base document(s). No code, no runtime-loaded text, no behavior change. -->``, state what was denied, and include the check results.
+   - For an issue closed in this run, write `Closes #N`.
+   - For an issue that must stay open (partially approved), write `Refs #N`. GitHub ignores negation, so never place any form of close, fix, or resolve before `#N`. Verify that `gh pr view <PR> --json closingIssuesReferences` does not list it.
 
-   Write the PR number into each entry's `pr`.
-6. **Merge it.** This is part of the command; do not ask. Watch the checks in the background (`gh pr checks <PR> --repo … --watch --interval 30`), then:
-   - All passed or skipped → `gh pr merge <PR> --repo …`. `next` has a merge queue, so no `--admin` and no `--delete-branch`.
-   - A check fails → read its log, fix the entry, push. A failure outside this diff is put to the maintainer with the log line.
-   - Say "queued" while it is queued, and "merged" only when `gh pr view <PR> --json state` says `MERGED`.
-7. **Afterwards.** Issues that had to stay open are still open; reopen one that was closed by mistake, with one line of explanation. Bring the local `next` up to date: in the checkout that has
-   `next`, `git merge --ff-only origin/next`; if no checkout has it, `git fetch origin next:next`. Leave the worktree and branch to step 8.
+   Write the PR number into each entry's `pr` field.
+6. **Merge the PR.** Do not ask before merging. Watch checks in the background with `gh pr checks <PR> --repo … --watch --interval 30`:
+   - If all checks pass or skip, run `gh pr merge <PR> --repo …`. Because `next` uses a merge queue, omit `--admin` and `--delete-branch`.
+   - If a check fails, read its log, fix the entry, and push. If the failure is outside this diff, report the log line to the maintainer.
+   - Report the PR as "queued" while in the queue, and "merged" only after `gh pr view <PR> --json state` returns `MERGED`.
+7. **After merging.** Verify that issues meant to stay open remain open. Reopen any closed by mistake with a one-line explanation. Update local `next`: in a checkout on `next`, run `git merge --ff-only origin/next`; otherwise run `git fetch origin next:next`. Leave the worktree and branch for step 8.
 
-While the PR is in the queue, go on with step 7 of the command. Step 8 comes after the merge.
+While the PR is in the merge queue, continue with step 7 of the command. Run step 8 after the PR merges.

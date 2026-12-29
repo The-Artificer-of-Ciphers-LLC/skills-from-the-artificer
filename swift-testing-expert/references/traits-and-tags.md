@@ -9,18 +9,18 @@
 - [Availability](#availability)
 - [Tags](#tags)
 - [Inheritance and scope](#inheritance-and-scope)
-- [Do / Don't](#do--dont)
+- [Do and Do Not](#do-and-do-not)
 - [Review checklist](#review-checklist)
 
 ## When to use this reference
 
-Use this file when controlling test execution behavior, linking bug context, and organizing large test suites for targeted runs and CI filtering.
+Use this file to control test execution behavior and link bug context. It also helps organize large test suites for targeted runs and CI filtering.
 
 ## Trait categories
 
-- **Informational**: display names, bug links, tags.
-- **Conditional**: `.enabled(if:)`, `.disabled(...)`, availability attributes.
-- **Behavioral**: `.timeLimit(...)`, `.serialized`, custom traits with `TestScoping` (setup and teardown around a test), `.compactMapIssues` and `.filterIssues` (rewrite or drop recorded issues).
+- **Informational**: display names, bug links, and tags.
+- **Conditional**: `.enabled(if:)`, `.disabled(...)`, and availability attributes.
+- **Behavioral**: `.timeLimit(...)`, `.serialized`, custom traits with `TestScoping` (setup and teardown around a test), `.compactMapIssues`, and `.filterIssues` (rewrite or drop recorded issues).
 
 ## Basic trait examples
 
@@ -42,8 +42,8 @@ func temporaryDisabledTest() {
 ## Conditions and disabling
 
 - Use `.enabled(if:)` or `.disabled(if:)` for runtime-evaluated environments.
-- Use `.disabled("reason")` instead of commenting tests out.
-- Include actionable reason text in disabled traits for CI/test reports.
+- Use `.disabled("reason")` instead of commenting out tests.
+- Include actionable reason text in disabled traits for CI and test reports.
 - Add `.bug(...)` to link issue trackers and aid future cleanup.
 
 ### Runtime condition example
@@ -63,7 +63,7 @@ func ciOnlySmokeTest() {
 
 ## Availability
 
-- Use `@available` on tests when entire behavior is OS-gated.
+- Use `@available` on tests when OS version gates the entire behavior.
 - Prefer `@available` over inline runtime checks for clearer reporting semantics.
 
 ```swift
@@ -77,10 +77,10 @@ import Testing
 
 ## Tags
 
-- Declare custom tags and apply to tests/suites for cross-suite grouping.
-- Use tags for test-plan include/exclude, navigator filtering, and failure analytics.
+- Declare custom tags and apply them to tests or suites for cross-suite grouping.
+- Use tags for test-plan include or exclude rules, navigator filtering, and failure analytics.
 - Treat tags as cross-cutting metadata, not a replacement for suite structure.
-- Use meaningful domain labels (e.g. `networking`, `regression`, `spicy`) over vague terms.
+- Use meaningful domain labels (such as `networking`, `regression`, or `spicy`) instead of vague terms.
 
 ### Defining and applying tags
 
@@ -110,18 +110,18 @@ struct CheckoutTests {
 ## Inheritance and scope
 
 - Traits and tags on suites cascade to contained tests.
-- Apply at suite level when broadly true; apply per test when specific.
+- Apply traits at the suite level when broadly true, and apply them per test when specific.
 - Keep trait intent explicit to avoid accidental broad behavior changes.
 
-## Do / Don't
+## Do and Do Not
 
-- Do put shared tags at suite level for consistency.
-- Do attach bug links for temporary disables or known failures.
-- Don't use tags as a replacement for meaningful suite grouping.
-- Don't overuse `.serialized` as a blanket reliability fix.
+- Do: Put shared tags at the suite level for consistency.
+- Do: Attach bug links for temporary disables or known failures.
+- Do not: Use tags as a replacement for meaningful suite grouping.
+- Do not: Overuse `.serialized` as a blanket reliability fix.
 
 ## Review checklist
 
 - Every disabled test has a reason (and ideally a bug link).
-- Tags reflect domain concerns and are reused consistently.
-- Availability and condition traits are applied to the smallest correct scope.
+- Tags reflect domain concerns and appear consistently across suites.
+- Availability and condition traits apply to the smallest correct scope.

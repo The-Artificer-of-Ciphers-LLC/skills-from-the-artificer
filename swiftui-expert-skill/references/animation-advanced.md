@@ -1,8 +1,8 @@
 # SwiftUI Advanced Animations
 
-Transactions, phase animations (iOS 17+), keyframe animations (iOS 17+), completion handlers (iOS 17+), and `@Animatable` macro (Xcode 26+).
+This reference covers transactions, phase animations (iOS 17+), keyframe animations (iOS 17+), completion handlers (iOS 17+), and the `@Animatable` macro (Xcode 26+).
 
-## Table of Contents
+## Contents
 - [Transactions](#transactions)
 - [Phase Animations (iOS 17+)](#phase-animations-ios-17)
 - [Keyframe Animations (iOS 17+)](#keyframe-animations-ios-17)
@@ -14,7 +14,7 @@ Transactions, phase animations (iOS 17+), keyframe animations (iOS 17+), complet
 
 ## Transactions
 
-The underlying mechanism for all animations in SwiftUI.
+Transactions are the underlying mechanism for all animations in SwiftUI.
 
 ### Basic Usage
 
@@ -37,11 +37,11 @@ Rectangle()
     }
 ```
 
-**Note:** This behaves like the deprecated `.animation(_:)` without value parameter - it animates on every state change. On iOS 17+, use `.transaction(value:_:)` to limit it to one value, and apply either form to leaf views rather than containers.
+**Note:** This modifier behaves like the deprecated `.animation(_:)` without a value parameter, and it animates on every state change. On iOS 17+, use `.transaction(value:_:)` to limit the modifier to one value. Apply either form to leaf views rather than containers.
 
 ### Animation Precedence
 
-**Implicit animations override explicit animations** (later in view tree wins).
+**Implicit animations override explicit animations** because modifiers later in the view tree take precedence.
 
 ```swift
 Button("Tap") {
@@ -64,7 +64,7 @@ Button("Tap") {
 
 ### Custom Transaction Keys (iOS 17+)
 
-Pass metadata through transactions. With Xcode 16 or later, `@Entry var changeSource: String = "unknown"` in the `Transaction` extension replaces the key type and accessors below.
+Pass metadata through transactions with a custom key. In Xcode 16 or later, use `@Entry var changeSource: String = "unknown"` in the `Transaction` extension instead of the key type and accessors below.
 
 ```swift
 struct ChangeSourceKey: TransactionKey {
@@ -97,7 +97,7 @@ withTransaction(transaction) { flag.toggle() }
 
 ## Phase Animations (iOS 17+)
 
-Cycle through discrete phases automatically. Each phase change is a separate animation.
+Phase animations cycle through discrete phases automatically. Each phase change is a separate animation.
 
 ### Basic Usage
 
@@ -179,7 +179,7 @@ Button("Animate") {
 
 ## Keyframe Animations (iOS 17+)
 
-Precise timing control with exact values at specific times.
+Keyframe animations provide precise timing control with exact values at specific times.
 
 ### Basic Usage
 
@@ -221,7 +221,7 @@ struct AnimationValues {
 
 ### Multiple Synchronized Tracks
 
-Tracks run **in parallel**, each animating one property.
+Tracks run **in parallel**, and each track animates one property.
 
 ```swift
 // GOOD - bell shake with synchronized rotation and scale
@@ -265,7 +265,7 @@ Image(systemName: "bell.fill")
 
 ### KeyframeTimeline (iOS 17+)
 
-Query animation values directly for testing or non-SwiftUI use.
+Query animation values directly with `KeyframeTimeline` for testing or non-SwiftUI use.
 
 ```swift
 let timeline = KeyframeTimeline(initialValue: AnimationValues()) {
@@ -283,7 +283,7 @@ print(midpoint.scale)  // Value at 0.25 seconds
 
 ## Animation Completion Handlers (iOS 17+)
 
-Execute code when animations finish.
+Use completion handlers to run code when animations finish.
 
 ### With withAnimation
 
@@ -326,7 +326,7 @@ Circle()
 
 ## @Animatable Macro (Xcode 26+)
 
-The macro needs Xcode 26 or later to build, but the code runs on iOS 13+ and the aligned releases, so it needs no `#available` check. The `@Animatable` macro auto-synthesizes `animatableData` from all animatable stored properties, eliminating verbose manual conformance. Use `@AnimatableIgnored` to exclude properties that should not animate.
+The `@Animatable` macro requires Xcode 26 or later to build. The compiled code runs on iOS 13+ and aligned releases without an `#available` check. The macro synthesizes `animatableData` from all animatable stored properties and removes manual conformance. Use `@AnimatableIgnored` to exclude properties that must not animate.
 
 ### Before (Manual)
 
@@ -362,18 +362,18 @@ struct Wedge: Shape {
 ```
 
 ### When to Use
-- **Prefer `@Animatable`** for any custom `Shape` or type conforming to `Animatable` with multiple properties
-- **Conform `ViewModifier` types to `Animatable` directly** — not `AnimatableModifier` (soft-deprecated)
-- **Use `@AnimatableIgnored`** for properties that control behavior but should not interpolate (e.g., directions, flags, identifiers)
-- The macro works on any struct, class, or enum with properties, not just `Shape`; it adds the `Animatable` conformance if the type lacks it
-- Every included property must be `VectorArithmetic` or `Animatable`; for others the compiler asks for `@AnimatableIgnored`
-- Computed properties are not included
+- Use `@Animatable` for any custom `Shape` or type that conforms to `Animatable` with multiple properties.
+- Conform `ViewModifier` types to `Animatable` directly instead of `AnimatableModifier` (soft-deprecated).
+- Use `@AnimatableIgnored` for properties that control behavior without interpolation, such as directions, flags, or identifiers.
+- Apply the macro to any struct, class, or enum with properties; it adds `Animatable` conformance if missing.
+- Every included property must conform to `VectorArithmetic` or `Animatable`; otherwise, the compiler requires `@AnimatableIgnored`.
+- The macro ignores computed properties.
 
 > Source: "What's new in SwiftUI" (WWDC25, session 256)
 
 ### When to Implement `animatableData` Manually
 
-Reach for an explicit `animatableData` (instead of the macro) when the interpolated value needs custom logic that doesn't map 1:1 to a stored property — normalization, clamping, or driving a derived value. For a deployment target of iOS 26+, use `AnimatableValues`; for earlier targets, use `AnimatablePair`.
+Use an explicit `animatableData` property when the interpolated value needs custom logic, such as normalization, clamping, or a derived value. For a deployment target of iOS 26+, use `AnimatableValues`. For earlier targets, use `AnimatablePair`.
 
 ```swift
 // iOS 26+: keep phase in 0..<2π and clamp amplitude during interpolation
@@ -394,39 +394,39 @@ struct WaveShape: Shape {
 }
 ```
 
-On earlier deployment targets, the same logic uses `AnimatablePair` with `newValue.first` / `newValue.second`.
+On earlier deployment targets, the same logic uses `AnimatablePair` with `newValue.first` and `newValue.second`.
 
 ---
 
 ## Quick Reference
 
 ### Transactions (All iOS versions)
-- `withTransaction` is the explicit form of `withAnimation`
-- Implicit animations override explicit (later in view tree wins)
-- Use `disablesAnimations` to prevent override
-- Use `.transaction { $0.animation = nil }` to remove animation
+- `withTransaction` is the explicit form of `withAnimation`.
+- Implicit animations override explicit animations because later modifiers in the view tree win.
+- Use `disablesAnimations` to prevent overrides.
+- Use `.transaction { $0.animation = nil }` to remove an animation.
 
 ### Custom Transaction Keys (iOS 17+)
-- Pass metadata through animation system via `TransactionKey`
+- Pass metadata through the animation system with `TransactionKey`.
 
 ### Phase Animations (iOS 17+)
-- Use for multi-step sequences returning to start
-- Prefer enum phases for clarity
-- Each phase change is a separate animation
-- Use `trigger` parameter for one-shot animations
+- Use phase animations for multi-step sequences that return to the start.
+- Use enum phases for clarity.
+- Each phase change is a separate animation.
+- Use the `trigger` parameter for one-shot animations.
 
 ### Keyframe Animations (iOS 17+)
-- Use for precise timing control
-- Tracks run in parallel
-- Use `KeyframeTimeline` for testing/advanced use
-- Prefer over manual DispatchQueue timing
+- Use keyframe animations for precise timing control.
+- Tracks run in parallel.
+- Use `KeyframeTimeline` for testing or advanced use.
+- Use keyframe animations instead of manual `DispatchQueue` timing.
 
 ### Completion Handlers (iOS 17+)
-- Use `withAnimation(.spring) { } completion: { }` for one-shot completion handlers
-- Use `.transaction(value:)` for handlers that should refire on every value change
-- Without the `value:` parameter, the closure runs for unrelated transactions too
+- Use `withAnimation(.spring) { } completion: { }` for one-shot completion handlers.
+- Use `.transaction(value:)` for handlers that must run again on every value change.
+- Without the `value:` parameter, the closure runs for unrelated transactions too.
 
 ### @Animatable Macro (Xcode 26+)
-- Use `@Animatable` to auto-synthesize `animatableData` from stored properties
-- Use `@AnimatableIgnored` to exclude non-animatable properties
-- Replaces verbose manual `animatableData` getters/setters
+- Use `@Animatable` to synthesize `animatableData` from stored properties.
+- Use `@AnimatableIgnored` to exclude non-animatable properties.
+- Replace manual `animatableData` getters and setters with `@Animatable`.

@@ -1,133 +1,134 @@
 ---
 name: adr-phase-coverage
 description: >-
-  Use when a user needs to turn a design doc, ADR, RFC, or spec into a phased implementation plan
-  — or verify that an existing phase breakdown actually covers everything the design promised. The
-  failure mode this catches: Phase N defers a deliverable to Phase N+1, Phase N+1 never claims it,
-  and it ships as promised-but-not-built. Trigger when users say: 'break this into phases', 'turn
-  this ADR/RFC into a roadmap', 'is my phase plan complete', 'what slips between phases', 'sanity
-  check my phase breakdown', 'audit this epic for coverage gaps', or ask to sequence any architectural
-  work into milestones. Also trigger on `/adr-phase-coverage`. Do NOT trigger for: authoring a new
-  ADR, updating ADR rationale, writing a PRD, debugging a stuck deploy, or dependency analysis.
+  Use this skill to convert a design document, ADR, RFC, or specification into a phased
+  implementation plan, or to verify that a phase breakdown covers every design promise. It
+  catches deliverables that Phase N defers to Phase N+1 when Phase N+1 never claims them. Trigger
+  when users say 'break this into phases', 'turn this ADR/RFC into a roadmap', 'is my phase plan
+  complete', 'what slips between phases', 'sanity check my phase breakdown', 'audit this epic for
+  coverage gaps', or ask to sequence architectural work into milestones. Also trigger on
+  `/adr-phase-coverage`. Do not trigger for authoring a new ADR, updating ADR rationale, writing a
+  PRD, debugging a failed deploy, or reviewing dependencies.
 ---
 
 # ADR phase coverage: nothing falls between phases
 
 ## Why this exists
 
-When a design document is sliced into implementation phases, the failure mode is rarely a phase
-doing its job badly — it is a deliverable that is **nobody's job**. Each phase has locally-coherent
-acceptance criteria, so each can honestly call itself "done," while a cross-cutting deliverable falls
-into the seam between two phase boundaries. The classic shape: Phase 4 builds the *library* and says
-"the user-facing command lands in Phase 5"; Phase 5's actual scope is something else; the command is
-now owned by no one — and the docs cheerfully describe it as shipping. (A real case study is in
-`references/anti-patterns.md`.)
+When you slice a design document into implementation phases, a deliverable can become nobody's job.
+Each phase has coherent local acceptance criteria and can report itself as complete. Meanwhile, a
+cross-cutting deliverable falls into the seam between two phase boundaries.
 
-This skill makes that gap **mechanically visible** before the plan is locked. You extract a small
-trace of decisions↔phases; a deterministic checker does the exhaustive cross-referencing humans get
-wrong. It is language-, framework-, and process-agnostic — it reads *your* decisions and *your*
-phases, whatever form they take.
+In a typical failure, Phase 4 builds the library and defers the user-facing command to Phase 5.
+Phase 5 covers a different scope, so no phase owns the command, even though documentation describes
+it as shipping. See `references/anti-patterns.md` for a full case study.
 
-The deep "why" — requirements traceability, walking skeletons, vertical slicing, the horizontal-
-layering trap — is in `references/methodology.md` (with citations). You don't need it to run the check.
+This skill makes that gap visible before you lock the plan. You extract a small trace of decisions
+and phases. A deterministic checker then performs the cross-referencing that humans often miss. The
+checker works with any language, framework, or process because it reads your decisions and phases.
+
+See `references/methodology.md` for the background on requirements traceability, walking skeletons,
+vertical slicing, and horizontal layering. You do not need that background to run the check.
 
 ## The four gaps it catches
 
-1. **Orphaned decision** — an ADR decision owned by no phase.
-2. **Dangling deferral** — Phase N says "handled in Phase M," but Phase M neither owns nor accepts
-   it. The hand-off points into the void.
-3. **Multi-owner ambiguity** — two phases both claim a decision; confirm it's a deliberate split, not
-   two phases each assuming the other does it.
-4. **Keystone unwired** — a *user-facing* capability (a command/route/UI the user invokes) is owned,
-   but no owning phase's acceptance criteria wire a user-reachable surface. A library can be fully
-   built and still be unreachable; this forces an explicit "user can invoke X" acceptance.
+1. **Orphaned decision** — No phase owns the ADR decision.
+2. **Dangling deferral** — Phase N defers an item to Phase M, but Phase M neither owns nor accepts
+   that item.
+3. **Multi-owner ambiguity** — Two phases claim the same decision. Confirm that this split is
+   intentional rather than an assumption.
+4. **Keystone unwired** — A phase owns a user-facing capability, but no owning phase requires a
+   user-reachable surface. A library can be complete while users cannot reach it. This check forces
+   an explicit "user can invoke X" criterion.
 
 ## Workflow
 
-Do this when decomposing a design into phases, or to audit an existing decomposition.
+Run this workflow when you decompose a design into phases, or when you audit an existing plan.
 
 ### 1. Gather the two inputs
 
-- **The design**: the ADR / RFC / spec / design doc.
-- **The decomposition**: the phase breakdown / roadmap / epic — proposed or existing.
+- **The design**: the ADR, RFC, specification, or design document.
+- **The decomposition**: the proposed or existing phase breakdown, roadmap, or epic.
 
-These live wherever your project keeps them (a `docs/adr/*.md`, an RFC in the wiki, a roadmap file, a
-tracker epic with sub-issues). See `references/adapting-to-your-repo.md` for how to locate decisions
-and phases across common conventions.
+Locate these documents in your project (such as `docs/adr/*.md`, a wiki RFC, or a roadmap). See
+`references/adapting-to-your-repo.md` for ways to find decisions and phases across common
+conventions.
 
-### 2. Extract decisions — and separate internal from user-facing
+### 2. Extract decisions and separate internal from user-facing
 
-List every decision the design makes (numbered decisions, "Decision"/"Consequences" bullets, or
-requirements). Then do the step that prevents the keystone miss: **add a row for every user-facing
-capability the design promises** — every "user can …" story, every command/route/screen the design
-(or the docs describing it) says will exist. These are often *not* their own decision heading; they
-are implied by the decisions, which is exactly why they get orphaned. Mark them `user_facing: true`.
+1. List every decision in the design (numbered decisions, Decision or Consequences bullets, or
+   requirements).
+2. Add a row for every user-facing capability that the design promises, including every "user can"
+   story, command, route, or screen.
+3. Mark each user-facing capability with `user_facing: true`.
 
-A reliable source is any documentation that describes the feature as shipping: if a doc says a
-command/endpoint exists, that is a user-facing capability some phase must own **and wire**.
+Design documents often imply user-facing capabilities without giving them a separate heading. If
+any document describes a command or endpoint as shipping, treat it as a user-facing capability that
+a phase must own and wire.
 
-### 3. Extract each phase's owns / accepts / defers
+### 3. Extract each phase's owns, accepts, and defers
 
-For each phase capture:
-- `owns`: the decision/capability ids this phase is responsible for delivering.
-- `accepts`: its acceptance criteria — what is observably TRUE when the phase is done. For a
-  user-facing capability, at least one accept must name the **wired surface** ("user can run the
-  `foo` command", "route `/x` returns …"), not just "the library exists."
-- `defers`: explicit hand-offs `{to: <phaseId>, what: <id or text>}` for anything this phase
-  consciously pushes to a later phase. Capture every "see Phase N", "handled later", "deferred to" —
-  those are the seams.
+For each phase, record these three fields:
+
+- `owns`: the decision or capability IDs that this phase must deliver.
+- `accepts`: the observable acceptance criteria that prove the phase is complete. For a user-facing
+  capability, include a criterion that names the wired surface. For example, write "user can run
+  `foo`" or "route `/x` returns 200."
+- `defers`: explicit hand-offs `{to: <phaseId>, what: <id or text>}` for items that this phase
+  postpones to a later phase. Record every "see Phase N", "handled later", or "deferred to" note.
 
 ### 4. Write the trace file and run the checker
 
-Write a JSON trace mirroring `assets/trace.example.json` (a passing example you can copy). Then:
+Write a JSON trace file that follows `assets/trace.example.json`. Then run the checker:
 
 ```bash
 python3 scripts/check_coverage.py <your-trace>.json
 ```
 
-It prints the traceability matrix + findings and **exits 1 if any ERROR exists** (`--json` for a
-machine-readable result you can gate in CI). The matrix alone is valuable — a decision row showing
-`owning phase(s): — NONE` is the gap, at a glance. (Pure Python 3 stdlib; no dependencies.)
+The checker prints the traceability matrix and findings, and exits 1 if any `ERROR` exists. Pass
+`--json` for machine-readable output in CI. The matrix highlights gaps immediately, such as a
+decision row showing `owning phase(s): — NONE`. This script uses only Python 3 stdlib and needs no
+external dependencies.
 
 ### 5. Fix every ERROR before locking the plan
 
-- **orphan-decision** → assign the decision to a phase's `owns` (with a real acceptance criterion).
-- **dangling-deferral** → go to the target phase and add the deferred item to its `owns`/`accepts`,
-  by the same id/name. "Deferred to Phase M" is not coverage until Phase M says "I own this."
-- **keystone-unwired** → add an acceptance criterion to an owning phase that names the user-reachable
-  surface and its wiring ("user can run `X`, dispatched to the Phase-K library"). If no phase wires
-  it, you have found the next stranded keystone — schedule the owning work now.
-- **multi-owner** (warning) → confirm the split is intentional; otherwise consolidate ownership.
+- **orphan-decision**: Assign the decision to a phase's `owns` list with a concrete acceptance
+  criterion.
+- **dangling-deferral**: Open the target phase and add the deferred item to its `owns` or `accepts`
+  list. A deferral is not covered until the target phase claims it.
+- **keystone-unwired**: Add an acceptance criterion naming the surface and wiring (such as "user can
+  run `X`"). If no phase wires the surface, schedule that work now.
+- **multi-owner** (warning): Confirm that the split is intentional, or consolidate ownership into one
+  phase.
 
-Re-run until the result is ✅. Then the decomposition is safe to lock.
+Run the checker again until all checks pass. Then you can lock the decomposition safely.
 
 ### 6. After the owning phase ships (optional, code-layer)
 
-The checker works at the *planning* layer (before code exists). Its real-code counterpart is a
-reachability / dead-code pass: confirm each new exported symbol is reachable from a registered entry
-point (CLI parser, HTTP router, event handler). If an export has no such path, the phase built a
-layer without wiring it. See `references/methodology.md` §4 for tools per ecosystem (Knip, ts-prune,
-Go `deadcode`, Vulture). Use both: the plan check prevents the gap; the code check proves it stayed
-closed.
+The checker operates at the planning layer before code exists. After implementation, run a
+reachability check. Verify that a registered entry point (CLI parser, HTTP router, or event handler)
+reaches each new export. If an export has no path from an entry point, the phase built an unwired
+layer. See `references/methodology.md` §4 for ecosystem tools (Knip, `ts-prune`, Go `deadcode`, and
+Vulture). Use the plan check to prevent gaps and the code check to prove they stay closed.
 
 ## Authoring the trace from messy docs
 
-The script is deliberately dumb — it does exhaustive set-math, not reading comprehension. *You* do
-the reading: pull decisions and user-facing capabilities out of prose, infer the implied commands,
-and be honest about `defers`. The leverage is entirely in step 2 (naming the user-facing capabilities
-the design never gave their own heading) and step 3 (recording every "handled later" as a real
-`defers` edge). Skip those and the checker has nothing to catch.
+The script performs set-math rather than reading comprehension. You must read the source documents,
+extract decisions and user-facing capabilities, infer implied commands, and record `defers`
+accurately. Your accuracy in step 2 (naming implied user-facing capabilities) and step 3 (recording
+every deferral) determines what the checker can catch.
 
-When unsure whether something is `user_facing`, ask: "is there a sentence anywhere — in the design,
-the PRD, or the docs — that a *user* would read as 'I can do X'?" If yes, it's user-facing and needs
-a phase that wires it.
+Ask whether the design, PRD, or docs tell a user "I can do X". If yes, mark it `user_facing` and
+assign a phase to wire it.
 
 ## Files
 
-- `scripts/check_coverage.py` — the deterministic checker (Python 3 stdlib; no dependencies).
-- `assets/trace.example.json` — a passing trace to copy.
-- `assets/trace.adr1244-broken.json` — a real-world gap; run the checker on it to see a live catch.
-- `references/methodology.md` — RTM, walking skeleton / tracer bullet, vertical slicing, with sources.
-- `references/adapting-to-your-repo.md` — locating decisions & phases across ADR/RFC/roadmap/tracker
-  conventions (with one worked example).
-- `references/anti-patterns.md` — the catalog, with a full case study end-to-end.
+- `scripts/check_coverage.py` — deterministic checker using Python 3 stdlib with no dependencies.
+- `assets/trace.example.json` — passing trace example you can copy.
+- `assets/trace.adr1244-broken.json` — real-world gap example; run the checker on it to see a live
+  catch.
+- `references/methodology.md` — RTM, walking skeleton, tracer bullet, and vertical slicing with
+  sources.
+- `references/adapting-to-your-repo.md` — guide to locating decisions and phases across conventions
+  with a worked example.
+- `references/anti-patterns.md` — anti-pattern catalog with an end-to-end case study.

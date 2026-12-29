@@ -1,76 +1,83 @@
 ---
 name: post-fix-trace
-description: "Second-pass regression trace after a bug fix, to catch what the fix itself broke. Use after completing a fix from your debug workflow (trace-based debugging, systematic debugging) and before marking the session done, especially when the fix touched shared code, changed control flow, modified model relationships, altered sync or persistence behavior, or moved work between threads or actors. Maps the blast radius, checks adjacent user flows, and runs impacted tests. Triggers: 'verify the fix didn't break anything', 'regression check', 'second trace', 'check for side effects'."
+description: >-
+  Run a second-pass regression trace after a bug fix to catch side effects. Triggers: 'verify the
+  fix did not break anything', 'regression check', 'second trace', 'check for side effects'. Use
+  after you complete a fix from your debug workflow (trace-based debugging, systematic debugging)
+  and before you mark the session done. Run it especially when the fix touches shared code, changes
+  control flow, modifies model relationships, alters sync or persistence behavior, or moves work
+  between threads or actors. Maps the blast radius, checks adjacent user flows, and runs impacted
+  tests.
 ---
 
 # Post-Fix Regression Trace
 
-After you fix a bug, you've changed the system. That change might fix the original problem and quietly break something else: a calculation that stops recomputing, a field that is no longer persisted, a query that now includes soft-deleted records, a new main-thread bottleneck. The first trace found the disease; this trace checks whether the surgery nicked an artery.
+After you fix a bug, you change the system. That change can fix the original problem and silently break another behavior. Examples include a calculation that stops recomputing, a field that no longer persists, a query that includes soft-deleted records, or a new main-thread bottleneck. The first trace finds the bug; this trace verifies that the fix did not break adjacent paths.
 
 ## When This Runs
 
-This skill activates after a fix is applied: after the fix gate of your debug workflow, after the fix phase of systematic debugging, or after any bug-fix commit. It runs before the debug session is considered complete. A fix that hasn't been traced for side effects is not yet done.
+Run this skill after you apply a fix. Activate it after your debug fix gate or a bug-fix commit. Complete this trace before you mark the debug session done.
 
-### Precondition: is the debug session actually done?
+### Precondition: Is the Debug Session Done?
 
-Check whether the user is still providing diagnostic input. If they are pasting logs, sharing crash reports, describing new symptoms, or asking questions about the bug, the session is still active and your fix is a hypothesis. Don't run this yet. Wait for them to finish, or ask: "Are there more symptoms to look at before I verify this fix?"
+Check whether the user is still supplying diagnostic input. If the user shares logs, crash reports, new symptoms, or questions, the session is still active. Do not run this trace yet because your fix is still a hypothesis. Wait for the user to finish, or ask: "Are there more symptoms to look at before I verify this fix?"
 
-Treating a single fix commit as final while the user is mid-paste on crash logs is a common failure: more fixes usually follow, and anything shipped in between is built on a provisional diagnosis.
+Do not treat a single fix commit as final while the user is still sending crash logs. More fixes usually follow, and intermediate changes rely on an incomplete diagnosis.
 
-## Progress checklist
+## Progress Checklist
 
-- [ ] Precondition: the user has stopped supplying diagnostic input
-- [ ] Step 1: blast radius written as a file:line list (callers, callees, shared state)
+- [ ] Precondition: the user stopped supplying diagnostic input
+- [ ] Step 1: blast radius written as a `file:line` list (callers, callees, shared state)
 - [ ] Step 2: every blast-radius path checked (data integrity, threading, persistence and sync, control flow)
-- [ ] Step 3: adjacent user flows enumerated and traced; state pollution checked
-- [ ] Step 3.5: deletion verification (only if more than ~50 lines of view or feature code were deleted)
-- [ ] Step 4: zero-warning build on every target platform; impacted and adjacent suites run
+- [ ] Step 3: adjacent user flows listed and traced; state pollution checked
+- [ ] Step 3.5: deletion verification completed (only if more than ~50 lines of view or feature code were deleted)
+- [ ] Step 4: zero-warning build completed on every target platform; impacted and adjacent suites run
 - [ ] Step 5: report written with a CLEAN or BLOCKED verdict
 - [ ] Step 6: any secondary issue fixed, then this trace re-run until CLEAN
 - [ ] Step 7: `debug-test-capture` run
 
 ## The Second Trace
 
-### Step 1: Map the blast radius
+### Step 1: Map the Blast Radius
 
-Read the diff of the fix. For every changed line, answer:
+Read the diff of the fix. For every changed line, answer these three questions:
 
-1. **What else calls this code?** Trace callers up: which views, view models and services call the function you changed?
-2. **What does this code feed into?** Trace callees down: if you changed how a value is calculated, where is it displayed, persisted, exported, aggregated?
-3. **What shares state with this code?** Look for shared mutable state: the same context object, singleton, observable property, or stored record type.
+1. **What else calls this code?** Trace callers up to find which views, view models, and services call the changed function.
+2. **What does this code feed into?** Trace callees down to see where changed values are displayed, persisted, exported, or aggregated.
+3. **What shares state with this code?** Check context objects, singletons, observable properties, and stored record types.
 
-Write the blast radius as a list of file:line references. Not "various views use this" - name them.
+Write the blast radius as a list of `file:line` references. Name every file and line instead of writing "various views use this".
 
-### Step 2: Check each blast radius path
+### Step 2: Check Each Blast Radius Path
 
-For each path from Step 1, verify the fix didn't break it. Check:
+For each path from Step 1, verify that the fix did not break it.
 
 **Data integrity:**
-- Are derived or cached values still recalculated everywhere they should be?
-- Are soft-delete or visibility filters still present on every query touching this model?
-- Does every field that is persisted or synced still have its mapping or registry entry?
-- Are sensitive fields still stored through the protected path?
+- Verify that derived or cached values still recalculate everywhere they are needed.
+- Verify that soft-delete or visibility filters remain present on every query that touches this model.
+- Verify that every persisted or synced field still has its mapping or registry entry.
+- Verify that sensitive fields still store through the protected path.
 
 **Threading:**
-- Did the fix move work off the main thread or actor? Verify that data-store access didn't follow it.
-- Did the fix add a task or async hop? Verify no non-sendable model objects cross the boundary.
-- Did the fix add `await`? Verify callers handle the new asynchrony.
+- If the fix moved work off the main thread or actor, verify that data-store access did not follow it.
+- If the fix added a task or async hop, verify that no non-sendable model objects cross the boundary.
+- If the fix added `await`, verify that callers handle the new asynchrony.
 
 **Persistence and sync:**
-- Did the fix change how a model is saved? Verify the designated save path is still used, not a direct write that bypasses it.
-- Did the fix change a field? Verify the sync mapping exists and has the right protection.
-- Did the fix change conflict resolution? Check the strategy is still appropriate.
+- If the fix changed how a model saves, verify that code still uses the designated save path instead of a direct write.
+- If the fix changed a field, verify that the sync mapping exists and has the correct protection.
+- If the fix changed conflict resolution, verify that the strategy remains appropriate.
 
 **Control flow:**
-- Did the fix add an early return? What code below it no longer runs, and was any of it important?
-- Did the fix change a guard or condition? Which cases now take the other branch?
-- Did the fix catch an error differently? What used to propagate that no longer does?
+- If the fix added an early return, check what code below it no longer runs and verify that skipped code is not needed.
+- If the fix changed a guard or condition, check which cases now take the other branch.
+- If the fix changed error handling, check what errors used to propagate that no longer do.
 
-### Step 3: Identify adjacent user flows
+### Step 3: Identify Adjacent User Flows
 
-Fixes cascade when only the original symptom is retested. A fix for one bug can create an infinite loop elsewhere, and the fix for that loop can leave stuck pending state that causes flicker. Each fix is shipped after checking just the thing it was meant to fix.
+Fixes cascade when you retest only the original symptom. A fix for one bug can create an infinite loop elsewhere. Fixing that loop can leave stuck pending state that causes UI flicker.
 
-For the subsystem your fix touches, enumerate all user-facing flows that pass through it, not just the one that was broken. Use a table like this and fill in your own subsystems:
+For the subsystem your fix touches, list all user-facing flows that pass through it, not only the broken flow. Use a table like this and add your own subsystems:
 
 | If you touched... | Also verify these flows |
 |---|---|
@@ -78,28 +85,28 @@ For the subsystem your fix touches, enumerate all user-facing flows that pass th
 | Import pipeline | Totals correct after import, no duplicate records, sync triggers correctly, search works on imported data |
 | Reset / wipe | Sync state clears, re-import works, no orphaned records, no crash on next launch |
 | Financial or aggregate calculations | Every account/record type shows the right total, dependent summaries and exports match |
-| Schema or model changes | Field mapping exists, round trip through the backend works, existing data migrates, sync doesn't drop the field |
-| Dedup / merge | No sync loop, the discarded record's cached state is handled, derived values recalculated on the survivor, children re-parented |
+| Schema or model changes | Field mapping exists, round trip through the backend works, existing data migrates, sync does not drop the field |
+| Dedup / merge | No sync loop, discarded record cached state handled, derived values recalculated on survivor, children re-parented |
 | Sharing / multi-user | Owner and member both see data, permission changes propagate, invite flow completes |
 
-For each adjacent flow, trace the code path and confirm it still works. "I didn't change that code" is not sufficient: a sync loop can be caused by code that was not changed (a framework's internal retry) reacting to state left behind by code that was.
+For each adjacent flow, trace the code path and confirm that it still works. Do not assume unchanged code is safe. Unchanged code (such as a framework retry) can enter a sync loop when it reacts to state left by changed code.
 
-Check specifically for state pollution: does your fix leave any state (flags, cached records, pending operations, session guards) that a later operation might misinterpret? Pending saves with no cached counterpart that a framework retries forever are the classic example.
+Check specifically for state pollution. Verify whether your fix leaves flags, cached records, pending operations, or session guards that a later operation can misinterpret. For example, a pending save without a cached counterpart can cause a framework to retry forever.
 
-### Step 3.5: Code deletion verification
+### Step 3.5: Code Deletion Verification
 
-If the fix or refactor deleted more than about 50 lines of view or feature code, this step is mandatory. Consolidations can leave the services working and the entry points present while the user-facing journey quietly changes, and the feature appears gone.
+If the fix or refactor deleted more than about 50 lines of view or feature code, complete this step. Consolidations can leave services working and entry points present while the user-facing flow changes or disappears.
 
-1. **What capability did the deleted code give users?** Not what it did internally, but what a user could do before that they can't now.
-2. **Is it handled by a different path?** If so, trace the full user journey through the new path and confirm the task can still be completed.
-3. **Does the new path need more steps?** One click turning into three clicks plus a sheet is a UX regression worth documenting.
-4. **Are there tests for the surviving path?** If neither the deleted nor the surviving code had tests, you are shipping an unverified consolidation. At minimum add a smoke test that exercises the flow end to end.
+1. **User capability:** Identify what a user could do before that is now missing.
+2. **Alternative path:** Trace the full user journey through any replacement path to confirm task completion.
+3. **Extra steps:** Document any UX regression, such as one click becoming three clicks plus a sheet.
+4. **Test coverage:** If the surviving path lacks tests, add a smoke test for the end-to-end flow.
 
-If `git diff --stat` shows more than 50 deletions in view files, this step applies even if it felt like a small change.
+If `git diff --stat` shows more than 50 deletions in view files, run this step even when the change looks small.
 
-### Step 4: Build with zero warnings and run impacted tests
+### Step 4: Build With Zero Warnings and Run Impacted Tests
 
-First build every platform the project targets and read the compiler warnings. "We didn't touch that file" is not a reason to ignore one: deprecation warnings become crashes, conversion warnings become data corruption, concurrency warnings become hard errors in the next language mode.
+First, build every platform that the project targets and read all compiler warnings. Do not ignore warnings in untouched files. Deprecation warnings can cause crashes, conversion warnings can corrupt data, and concurrency warnings become hard errors in newer language modes.
 
 ```bash
 # Example: build each target platform and list unique warnings
@@ -109,7 +116,7 @@ xcodebuild -project App.xcodeproj -scheme App -destination 'platform=macOS' buil
 
 If warnings exist, fix them and list each one under a "Compiler Warnings" section of the report.
 
-Then run impacted tests. Don't run only the test for the original bug: run tests for every path in the blast radius and every adjacent flow from Step 3.
+Next, run impacted tests. Run tests for every blast-radius path and adjacent flow from Step 3. Do not run only the original bug test.
 
 ```
 # Fix was in a service: run that service's tests
@@ -122,7 +129,7 @@ xcodebuild test ... -only-testing:AppTests/SyncTests
 xcodebuild test ... -only-testing:AppTests/ModelTests
 ```
 
-If no suite exists for a blast radius path, note it as a gap and still verify the path by reading the code.
+If no test suite exists for a blast radius path, record it as a gap and verify the path by reading the code.
 
 ### Step 5: Report
 
@@ -166,27 +173,27 @@ If no suite exists for a blast radius path, note it as a gap and still verify th
 - A clean verdict means the fix is verified. It does not authorize a release or build; that needs the user's explicit go-ahead and your normal release checks.
 ```
 
-### Step 6: If secondary issues are found
+### Step 6: If Secondary Issues Are Found
 
-If the second trace finds a regression:
+If the second trace finds a regression, follow these steps:
 
-1. **Fix it now.** Deferring it or opening a ticket leaves a known break in place.
-2. After fixing, run this trace again on the secondary fix, including Step 3 (adjacent flows).
-3. Repeat until the trace comes back clean.
+1. **Fix the regression immediately.** Do not defer it or open a ticket, because that leaves a known break in place.
+2. After you fix it, run this trace again on the secondary fix, including Step 3 (adjacent flows).
+3. Repeat until the trace returns a CLEAN verdict.
 
-This isn't an infinite loop in practice, since each secondary fix has a smaller blast radius than the last. If you're on your third cycle, the original fix is probably wrong and you should reconsider the approach.
+Each secondary fix usually has a smaller blast radius than the previous one. If you reach a third cycle, reconsider the original fix approach.
 
-**Two-fix rule:** if a single debug session produces two or more secondary fixes, stop before committing. You are in cascade territory. Re-read the original fix and ask: "Am I treating the root cause or patching symptoms?" A chain of fixes where each patches the side effect of the previous one usually means a single root cause (such as a schema or configuration gap) was never addressed. Fix that once instead of patching downstream symptoms.
+**Two-fix rule:** If one debug session produces two or more secondary fixes, stop before you commit. Re-read the original fix and check whether you are treating the root cause or patching symptoms. A chain of fixes that each patch a previous side effect usually indicates an unaddressed root cause, such as a schema or configuration gap. Fix the root cause once instead of patching downstream symptoms.
 
-## Step 7: Capture as tests
+## Step 7: Capture as Tests
 
-After a clean verdict, run your debug-test-capture step (the `debug-test-capture` skill). The session produced a reproduction case, a root cause, and a verified fix, which are all the ingredients for a regression test. The session is fully complete only when that regression test exists and passes.
+After a CLEAN verdict, run the `debug-test-capture` skill. Your debug session produced a reproduction case, a root cause, and a verified fix. The session is complete only when a passing regression test exists.
 
-For secondary issues found in Step 3, also capture tests for the adjacent flow that would have broken. If a sync loop was the secondary issue, write a test that imports data, runs sync, and asserts that sync terminates. These adjacent-flow tests are what prevent the next fix cascade.
+For secondary issues found in Step 3, also write tests for the adjacent flow that would have broken. For example, if a sync loop was a secondary issue, write a test that imports data, runs sync, and asserts that sync terminates. These adjacent-flow tests prevent future fix cascades.
 
-## What Not To Do
+## What Not to Do
 
-- Don't skip this because the fix "looks safe." Fixes that look safe are the ones that ship unexamined side effects.
-- Don't just re-run the original reproduction case. That belongs to your debug workflow's verification gate. This trace checks the paths you did not originally test.
-- Don't eyeball the diff and say "looks fine." Trace the callers and read the code.
-- Don't run only the directly related test suite. Run adjacent ones too.
+- Do not skip this trace because the fix looks safe. Fixes that look safe often ship unexamined side effects.
+- Do not only re-run the original reproduction case. The original verification gate checks that case; this trace checks untested paths.
+- Do not skim the diff and assume it works. Trace the callers and read the code.
+- Do not run only the directly related test suite. Run adjacent test suites too.

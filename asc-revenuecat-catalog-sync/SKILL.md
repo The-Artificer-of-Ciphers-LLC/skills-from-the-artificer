@@ -1,30 +1,30 @@
 ---
 name: asc-revenuecat-catalog-sync
-description: Reconcile App Store Connect subscriptions and in-app purchases with RevenueCat products, entitlements, offerings, and packages using asc and RevenueCat MCP. Use when setting up or syncing subscription catalogs across ASC and RevenueCat.
+description: Reconcile App Store Connect subscriptions and in-app purchases with RevenueCat products, entitlements, offerings, and packages using asc and RevenueCat MCP. Use this skill when configuring or syncing subscription catalogs across ASC and RevenueCat.
 ---
 
 # asc RevenueCat catalog sync
 
-Use this skill to keep App Store Connect (ASC) and RevenueCat aligned, including creating missing ASC items and mapping them to RevenueCat resources.
+Use this skill to keep App Store Connect (ASC) and RevenueCat aligned. This workflow includes creating missing ASC items and mapping them to RevenueCat resources.
 
 ## When to use
-- You want to bootstrap RevenueCat from an existing ASC catalog.
-- You want to create missing ASC subscriptions/IAPs, then map them into RevenueCat.
-- You need a drift audit before release.
-- You want deterministic product mapping based on identifiers.
+- Bootstrap RevenueCat from an existing ASC catalog.
+- Create missing ASC subscriptions or IAPs, then map them into RevenueCat.
+- Run a drift audit before release.
+- Enforce deterministic product mapping based on identifiers.
 
 ## Preconditions
-- `asc` authentication is configured (`asc auth login` or `ASC_*` env vars).
-- RevenueCat MCP server is configured and authenticated.
-- In Cursor and VS Code, OAuth auth is available for RevenueCat MCP. API key auth is also supported.
-- You know:
+- Configure `asc` authentication with `asc auth login` or `ASC_*` environment variables.
+- Configure and authenticate the RevenueCat MCP server.
+- Cursor and VS Code support OAuth authentication for RevenueCat MCP. RevenueCat MCP also supports API key authentication.
+- Gather these required values:
   - ASC app ID (`APP_ID`)
   - RevenueCat `project_id`
-  - target RevenueCat app type (`app_store` or `mac_app_store`) and bundle ID for create flows
+  - Target RevenueCat app type (`app_store` or `mac_app_store`) and bundle ID for create flows
 - Use a write-enabled RevenueCat API v2 key when applying changes.
 
 ## Safety defaults and agent behavior
-- Start in **audit mode** (read-only), and run the audit first even when apply mode was requested.
+- Start in **audit mode** (read-only), and run the audit first even if the user requested apply mode.
 - Ask for explicit confirmation before any create or update; never delete resources in this workflow.
 - Match by `store_identifier` first; never use display names as identifiers.
 - Use full pagination (`--paginate` for ASC, `starting_after` for RevenueCat tools).
@@ -37,25 +37,25 @@ Use this skill to keep App Store Connect (ASC) and RevenueCat aligned, including
 
 ## Scope boundary
 - RevenueCat MCP configures RevenueCat resources; it does not create App Store Connect products directly.
-- Use `asc` commands to create missing ASC subscription groups, subscriptions, and IAPs before RevenueCat mapping.
+- Run `asc` commands to create missing ASC subscription groups, subscriptions, and IAPs before RevenueCat mapping.
 
 ## Modes
 
 ### 1) Audit mode (default)
-1. Read ASC source catalog.
-2. Read RevenueCat target catalog.
-3. Build a diff with actions:
-   - missing in ASC
-   - missing in RevenueCat
-   - mapping conflicts (identifier/type/app mismatch)
+1. Read the ASC source catalog.
+2. Read the RevenueCat target catalog.
+3. Build a diff with these action categories:
+   - Missing in ASC
+   - Missing in RevenueCat
+   - Mapping conflicts (identifier, type, or app mismatch)
 4. Present a plan and wait for confirmation.
 
 ### 2) Apply mode (explicit)
 Execute approved actions in this order:
-- [ ] 1. Ensure ASC groups/subscriptions/IAP exist.
-- [ ] 2. Ensure RevenueCat app/products exist.
+- [ ] 1. Ensure ASC groups, subscriptions, and IAPs exist.
+- [ ] 2. Ensure RevenueCat app and products exist.
 - [ ] 3. Ensure entitlements and product attachments.
-- [ ] 4. Ensure offerings/packages and package attachments.
+- [ ] 4. Ensure offerings, packages, and package attachments.
 - [ ] 5. Verify and print a final reconciliation summary.
 
 ## Step-by-step workflow
@@ -71,7 +71,7 @@ asc subscriptions list --group-id "GROUP_ID" --paginate --output json
 
 ### Step B - Read current RevenueCat catalog (MCP)
 
-Use these MCP tools (with `project_id` and pagination where applicable):
+Call these MCP tools (with `project_id` and pagination where applicable):
 - `mcp_RC_get_project`
 - `mcp_RC_list_apps`
 - `mcp_RC_list_products`
@@ -88,9 +88,9 @@ Map ASC product types to RevenueCat product types:
 - ASC IAP `NON_RENEWING_SUBSCRIPTION` -> RevenueCat `non_renewing_subscription`
 
 Suggested entitlement policy:
-- subscriptions: one entitlement per subscription group (or explicit map provided by user)
-- non-consumable IAP: one entitlement per product
-- consumable IAP: no entitlement by default unless user asks
+- Subscriptions: one entitlement per subscription group, or an explicit map from the user
+- Non-consumable IAP: one entitlement per product
+- Consumable IAP: no entitlement by default unless the user requests one
 
 ### Step D - Ensure missing ASC items (if requested)
 
@@ -115,7 +115,7 @@ asc iap create \
   --product-id "com.example.lifetime"
 ```
 
-These commands create the bare products. Before a product can be reviewed or sold it also needs a localization on its version (`asc-subscription-localization`), a price and availability (`asc-ppp-pricing`), and an App Review screenshot. Check that, and fix what is reported, before mapping it in RevenueCat:
+These commands create bare products. Before review or sale, each product also needs a version localization (`asc-subscription-localization`), a price and availability (`asc-ppp-pricing`), and an App Review screenshot. Run these checks and fix any reported issues before mapping in RevenueCat:
 
 ```bash
 asc validate subscriptions --app "APP_ID" --strict --output table
@@ -124,31 +124,31 @@ asc validate iap --app "APP_ID" --strict --output table
 
 ### Step E - Ensure RevenueCat app and products
 
-Use MCP:
-- create app if missing: `mcp_RC_create_app`
-- create products: `mcp_RC_create_product`
+Use MCP tools:
+- Create app if missing: `mcp_RC_create_app`
+- Create products: `mcp_RC_create_product`
   - `store_identifier` = ASC `productId`
   - `app_id` = RevenueCat app ID
   - `type` from mapping above
 
 ### Step F - Ensure entitlements and attachments
 
-Use MCP:
-- list/create entitlements: `mcp_RC_list_entitlements`, `mcp_RC_create_entitlement`
-- attach products: `mcp_RC_attach_products_to_entitlement`
-- verify attachments: `mcp_RC_get_products_from_entitlement`
+Use MCP tools:
+- List or create entitlements: `mcp_RC_list_entitlements`, `mcp_RC_create_entitlement`
+- Attach products: `mcp_RC_attach_products_to_entitlement`
+- Verify attachments: `mcp_RC_get_products_from_entitlement`
 
 ### Step G - Ensure offerings and packages (optional)
 
-Use MCP:
-- list/create/update offerings:
+Use MCP tools:
+- List, create, or update offerings:
   - `mcp_RC_list_offerings`
   - `mcp_RC_create_offering`
   - `mcp_RC_update_offering` (`is_current=true` only if requested)
-- list/create packages:
+- List or create packages:
   - `mcp_RC_list_packages`
   - `mcp_RC_create_package`
-- attach products to packages:
+- Attach products to packages:
   - `mcp_RC_attach_products_to_package` with `eligibility_criteria: "all"`
 
 Recommended package keys:
@@ -164,11 +164,11 @@ Recommended package keys:
 ## Expected output format
 
 Return a final summary with:
-- ASC created counts (groups/subscriptions/IAP)
-- RevenueCat created counts (apps/products/entitlements/offerings/packages)
-- attachment counts (entitlement-products, package-products)
-- skipped existing items
-- failed items with actionable errors
+- ASC created counts (groups, subscriptions, IAPs)
+- RevenueCat created counts (apps, products, entitlements, offerings, packages)
+- Attachment counts (entitlement-products, package-products)
+- Skipped existing items
+- Failed items with actionable errors
 
 Example:
 
@@ -183,9 +183,9 @@ Failures:
 ## Common pitfalls
 - Wrong RevenueCat `project_id` or app ID.
 - Creating RC products under the wrong platform app.
-- Accidentally assigning consumables to entitlements.
+- Assigning consumables to entitlements by mistake.
 - Skipping the post-create ASC re-read step.
-- Missing offering/package verification after product creation.
+- Missing offering or package verification after product creation.
 
 ## Additional resources
 - Workflow examples: [examples.md](examples.md)

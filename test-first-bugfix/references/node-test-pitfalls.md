@@ -1,8 +1,6 @@
-# Node / TypeScript test pitfalls
+# Node / TypeScript Test Pitfalls
 
-Companion to the `test-first-bugfix` skill. Everything here was learned from real CI failures in a
-Node `node:test` + TypeScript project; the commands and config names are that project's, so adapt
-them. Read before pushing test changes in such a repo; ignore for other stacks.
+Companion to the `test-first-bugfix` skill. These notes come from real CI failures in a Node `node:test` and TypeScript project, so adapt the commands and config names to your repo. Read this file before you push test changes in a Node/TypeScript repo; ignore it for other stacks.
 
 ## Contents
 
@@ -11,7 +9,7 @@ them. Read before pushing test changes in such a repo; ignore for other stacks.
 
 ## Pre-Push Verification (CI/CD Prevention)
 
-Before pushing test changes, run these checks locally. These catch the exact failures that have repeatedly broken CI:
+Before you push test changes, run these local checks to catch common CI failures:
 
 ### Required Local Checks
 
@@ -29,7 +27,7 @@ done
 npm run test:unit -- --test-name-pattern "pattern"
 ```
 
-### Known Pitfalls (from real CI failures)
+### Known Pitfalls (From Real CI Failures)
 
 **1. `t.after()` requires `(t)` parameter**
 ```typescript
@@ -90,14 +88,14 @@ const result = doSomething();
 ```
 
 **6. Two tsconfigs catch different errors**
-- Root `tsconfig.json` **excludes** `src/resources/` — so `npx tsc --noEmit` won't catch errors in extension test files
-- CI uses `tsconfig.extensions.json` which **includes** `src/resources/`
-- **Always check both** before pushing
+- Root `tsconfig.json` excludes `src/resources/`, so `npx tsc --noEmit` misses errors in extension test files.
+- CI uses `tsconfig.extensions.json`, which includes `src/resources/`.
+- Always check both configs before you push.
 
 **7. Missing semicolons in refactored code**
-When moving code between blocks (e.g., extracting from try/finally into t.after), ensure statement terminators are preserved. Node's ASI (Automatic Semicolon Insertion) doesn't always save you — especially before `(` or `[` on the next line.
+When you move code between blocks (such as extracting from `try/finally` into `t.after()`), preserve statement terminators. Node Automatic Semicolon Insertion (ASI) does not protect lines that start with `(` or `[`.
 
-### When to use `t.after()` vs `try/finally`
+### When to Use `t.after()` vs `try/finally`
 
 | Scenario | Use | Reason |
 |----------|-----|--------|
@@ -108,7 +106,7 @@ When moving code between blocks (e.g., extracting from try/finally into t.after)
 
 ## PR Freshness (Preventing Stale Base Failures)
 
-The #1 cause of CI failures (45% in our analysis) is **stale base branches**. When a PR sits open for more than a few hours on an active repo, main evolves and the PR's tests may fail against the new code.
+Stale base branches caused 45% of analyzed CI failures. When a PR stays open for hours on an active repo, `main` advances and PR tests can fail against new code.
 
 ### Before Pushing Any PR
 
@@ -132,7 +130,7 @@ git log --oneline HEAD..origin/main | wc -l  # commits ahead on main
 
 ### Template Literal Indentation (Test-Specific)
 
-When test fixtures use template literals inside `describe`/`test` blocks, every line inherits the block's indentation. Regex anchors like `^###` fail because the content starts with spaces.
+When test fixtures use template literals inside `describe` or `test` blocks, every line inherits the block indentation. Regex anchors such as `^###` fail because each line starts with spaces.
 
 ```typescript
 // WRONG — 2-space indent breaks ^### regex
@@ -156,7 +154,7 @@ test("parses heading", () => {
 
 ### Top-Level Await Race (Test-Specific)
 
-`node:test` serializes registered `test()` calls, but top-level `await` runs during module evaluation — **before test registration completes**. If a top-level block and a `test()` both use a shared singleton (like a DB connection), they race.
+`node:test` serializes registered `test()` calls, but top-level `await` runs during module evaluation before test registration completes. If a top-level block and a `test()` call both use a shared singleton (such as a DB connection), they race.
 
 ```typescript
 // WRONG — top-level block runs concurrently with test() calls

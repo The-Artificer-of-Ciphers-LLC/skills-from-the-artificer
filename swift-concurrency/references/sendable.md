@@ -1,47 +1,54 @@
 # Sendable
 
-Use this when:
+Use this reference when:
 
-- A value or reference type must cross an isolation boundary safely.
-- You are resolving "non-Sendable type" compiler diagnostics.
-- You need to decide between value types, `@unchecked Sendable`, actors, or region-based isolation.
+- A value type or reference type must cross an isolation boundary safely.
+- You resolve "non-Sendable type" compiler diagnostics.
+- You must choose between value types, `@unchecked Sendable`, actors, or region-based isolation.
 
 Skip this file if:
 
-- The issue is about which actor should own the state. Use `actors.md`.
+- The issue is about which actor owns the state. Use `actors.md`.
 - The issue is about how async functions execute. Use `threading.md`.
 
-Jump to:
+## Contents
 
-- Isolation Domains
-- Value Types (Structs, Enums)
-- Reference Types (Classes)
-- Functions and Closures (@Sendable)
-- @unchecked Sendable
-- Saying a type is not Sendable (`~Sendable`, `weak let`)
-- Region-Based Isolation / `sending`
-- Global Variables
-- Decision Tree
+- [What is Sendable?](#what-is-sendable)
+- [Isolation Domains](#isolation-domains)
+- [Data Races vs Race Conditions](#data-races-vs-race-conditions)
+- [Value Types (Structs, Enums)](#value-types-structs-enums)
+- [Reference Types (Classes)](#reference-types-classes)
+- [Functions and Closures (@Sendable)](#functions-and-closures-sendable)
+- [@unchecked Sendable](#unchecked-sendable)
+- [Saying a Type Is Not Sendable (Swift 6.4)](#saying-a-type-is-not-sendable-swift-64)
+- [Region-Based Isolation](#region-based-isolation)
+- [The sending Keyword](#the-sending-keyword)
+- [Global Variables](#global-variables)
+- [Custom Locks and Sendable](#custom-locks-and-sendable)
+- [Decision Tree](#decision-tree)
+- [Common Patterns](#common-patterns)
+- [Best Practices](#best-practices)
+- [Further Learning](#further-learning)
 
 ## What is Sendable?
 
-`Sendable` indicates a type is safe to share across isolation domains (actors, tasks, threads). The compiler verifies thread-safety at compile time.
+`Sendable` indicates that a type is safe to share across isolation domains such as actors, tasks, and threads. The compiler verifies thread safety at compile time.
 
 ```swift
 public protocol Sendable {}
 ```
 
-Empty protocol, but triggers compiler verification of thread-safety.
+`Sendable` is an empty protocol, but it triggers compiler verification of thread safety.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.1: Explaining the concept of Sendable in Swift](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.1: Explaining the concept of Sendable in Swift](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## Isolation Domains
 
-Three types of isolation in Swift Concurrency:
+Swift Concurrency defines three types of isolation.
 
 ### 1. Nonisolated (default)
 
-No concurrency restrictions, but can't modify isolated state:
+Nonisolated code has no concurrency restrictions, but it cannot modify isolated state:
 
 ```swift
 func computeValue(a: Int, b: Int) -> Int {
@@ -51,7 +58,7 @@ func computeValue(a: Int, b: Int) -> Int {
 
 ### 2. Actor-isolated
 
-Dedicated isolation domain with serialized access:
+An actor provides a dedicated isolation domain with serialized access:
 
 ```swift
 actor Library {
@@ -68,7 +75,7 @@ await library.addBook("Swift Concurrency")
 
 ### 3. Global actor-isolated
 
-Shared isolation domain across types:
+A global actor provides a shared isolation domain across types:
 
 ```swift
 @MainActor
@@ -81,7 +88,7 @@ func updateUI() {
 
 ### Data Race
 
-Multiple threads access shared mutable state, at least one writes, without synchronization:
+A data race occurs when multiple threads access shared mutable state without synchronization and at least one thread writes:
 
 ```swift
 // ⚠️ Data race
@@ -90,9 +97,9 @@ DispatchQueue.global().async { counter += 1 }
 DispatchQueue.global().async { counter += 1 }
 ```
 
-**Detection**: Enable Thread Sanitizer in scheme settings.
+**Detection**: Enable Thread Sanitizer in the scheme settings.
 
-**Prevention**: Use actors or Sendable types:
+**Prevention**: Use actors or `Sendable` types:
 
 ```swift
 actor Counter {
@@ -106,7 +113,7 @@ actor Counter {
 
 ### Race Condition
 
-Timing-dependent behavior leading to unpredictable results:
+A race condition is timing-dependent behavior that leads to unpredictable results:
 
 ```swift
 let counter = Counter()
@@ -119,15 +126,15 @@ for _ in 1...10 {
 print(await counter.getValue())
 ```
 
-**Key difference**: Swift Concurrency prevents data races but not race conditions. You must still ensure proper sequencing.
+**Key difference**: Swift Concurrency prevents data races, but it does not prevent race conditions. You must still ensure proper sequencing.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.2: Understanding Data Races vs. Race Conditions: Key Differences Explained](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.2: Understanding Data Races vs. Race Conditions: Key Differences Explained](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## Value Types (Structs, Enums)
 
 ### Implicit conformance
 
-Non-public structs/enums with Sendable members:
+Non-public structs and enums with `Sendable` members conform to `Sendable` implicitly:
 
 ```swift
 // Implicitly Sendable
@@ -138,7 +145,7 @@ struct Person {
 
 ### Explicit conformance required
 
-Public types need explicit declaration:
+Public types require an explicit `Sendable` declaration:
 
 ```swift
 public struct Person: Sendable {
@@ -146,11 +153,11 @@ public struct Person: Sendable {
 }
 ```
 
-**Why**: Compiler can't verify internal details of public types across modules.
+**Why**: The compiler cannot verify the internal details of public types across modules.
 
 ### Frozen types
 
-Public frozen types can be implicitly Sendable:
+Public `@frozen` types can conform to `Sendable` implicitly:
 
 ```swift
 @frozen
@@ -161,6 +168,8 @@ public struct Point: Sendable {
 ```
 
 ### All members must be Sendable
+
+All stored properties of a `Sendable` struct must also conform to `Sendable`:
 
 ```swift
 public struct Person: Sendable {
@@ -173,9 +182,11 @@ public struct Location: Sendable {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.3: Conforming your code to the Sendable protocol](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.3: Conforming your code to the Sendable protocol](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ### Copy-on-write makes mutability safe
+
+Value types use copy-on-write semantics for mutable stored properties:
 
 ```swift
 public struct Person: Sendable {
@@ -183,19 +194,19 @@ public struct Person: Sendable {
 }
 ```
 
-Each mutation creates a copy, preventing concurrent access to same instance.
+Each mutation creates a copy, which prevents concurrent access to the same instance.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.4: Sendable and Value Types](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.4: Sendable and Value Types](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## Reference Types (Classes)
 
 ### Requirements for Sendable classes
 
-Must be:
-1. `final` (no inheritance)
-2. Immutable stored properties only
-3. All properties Sendable
-4. No superclass or `NSObject` only
+A `Sendable` class must meet these requirements:
+1. It must be `final` with no inheritance.
+2. It must contain only immutable stored properties.
+3. All stored properties must be `Sendable`.
+4. It must have no superclass, or inherit from `NSObject` only.
 
 ```swift
 final class User: Sendable {
@@ -209,9 +220,9 @@ final class User: Sendable {
 }
 ```
 
-### Why non-final classes can't be Sendable
+### Why non-final classes cannot be Sendable
 
-Child classes could introduce unsafe mutability:
+Subclasses can introduce unsafe mutability:
 
 ```swift
 // Can't be Sendable
@@ -227,6 +238,8 @@ class GamePurchaser: Purchaser {
 
 ### Actor isolation makes classes Sendable
 
+A class isolated to a global actor is implicitly `Sendable`:
+
 ```swift
 @MainActor
 class ViewModel {
@@ -236,6 +249,8 @@ class ViewModel {
 ```
 
 ### Composition over inheritance
+
+Prefer composition over inheritance to keep classes `Sendable`:
 
 ```swift
 final class Purchaser: Sendable {
@@ -248,11 +263,11 @@ final class GamePurchaser {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.5: Sendable and Reference Types](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.5: Sendable and Reference Types](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## Functions and Closures (@Sendable)
 
-Mark functions/closures that cross isolation domains:
+Mark functions and closures that cross isolation domains with `@Sendable`:
 
 ```swift
 actor ContactsStore {
@@ -263,6 +278,8 @@ actor ContactsStore {
 ```
 
 ### Captured values must be Sendable
+
+Closures marked `@Sendable` can only capture `Sendable` immutable values:
 
 ```swift
 let query = "search"
@@ -282,6 +299,8 @@ store.filter { contact in
 
 ### Capture lists for mutable values
 
+Use a capture list to capture an immutable copy of a mutable variable:
+
 ```swift
 var query = "search"
 
@@ -291,15 +310,15 @@ store.filter { [query] contact in
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.6: Using @Sendable with closures](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.6: Using @Sendable with closures](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## @unchecked Sendable
 
-**Use as last resort.** Tells compiler to skip verification—you guarantee thread-safety.
+**Use `@unchecked Sendable` as a last resort.** It tells the compiler to skip verification, so you guarantee thread safety.
 
 ### When to use
 
-Manual locking mechanisms the compiler can't verify:
+Use `@unchecked Sendable` only for manual locking mechanisms that the compiler cannot verify:
 
 ```swift
 final class Cache: @unchecked Sendable {
@@ -322,9 +341,9 @@ final class Cache: @unchecked Sendable {
 
 ### Risks
 
-- No compile-time safety
-- Easy to introduce data races
-- Must manually ensure all access uses lock
+- You get no compile-time safety checks.
+- You can easily introduce data races.
+- You must manually ensure that every access uses the lock.
 
 ```swift
 final class Cache: @unchecked Sendable {
@@ -338,7 +357,7 @@ final class Cache: @unchecked Sendable {
 }
 ```
 
-**Better**: Use actor instead:
+**Better**: Use an actor instead:
 
 ```swift
 actor Cache {
@@ -356,11 +375,11 @@ actor Cache {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.7: Using @unchecked Sendable](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.7: Using @unchecked Sendable](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
-## Saying a type is not Sendable (Swift 6.4)
+## Saying a Type Is Not Sendable (Swift 6.4)
 
-`~Sendable` records that a type was reviewed and must stay in one isolation domain. It also stops the compiler from inferring `Sendable` for an internal struct or enum:
+`~Sendable` records that you reviewed a type and that it must stay in one isolation domain. It also stops the compiler from inferring `Sendable` for an internal struct or enum:
 
 ```swift
 struct ParserState: ~Sendable {
@@ -368,13 +387,13 @@ struct ParserState: ~Sendable {
 }
 ```
 
-It replaces the older `@available(*, unavailable) extension ParserState: Sendable {}`. A subclass may still be `Sendable`.
+It replaces the older `@available(*, unavailable) extension ParserState: Sendable {}` pattern. A subclass may still conform to `Sendable`.
 
-A `Sendable` class can hold a weak reference if it never changes: `weak let owner: Owner?` (Swift 6.3) instead of `@unchecked Sendable` around a `weak var`.
+In Swift 6.3 and later, a `Sendable` class can hold a weak reference if it never changes. Use `weak let owner: Owner?` instead of `@unchecked Sendable` around a `weak var`.
 
 ## Region-Based Isolation
 
-Compiler allows non-Sendable types in same scope:
+The compiler allows non-`Sendable` types to cross isolation boundaries within the same region:
 
 ```swift
 class Article {
@@ -391,9 +410,11 @@ func check() {
 }
 ```
 
-**Why**: No mutation after transfer, so no data race risk.
+**Why**: No code mutates the value after the transfer, so no data race can occur.
 
 ### Breaks when accessed after transfer
+
+Region-based isolation fails if your code accesses the value after the transfer:
 
 ```swift
 func check() {
@@ -409,9 +430,11 @@ func check() {
 
 ## The sending Keyword
 
-Enforces ownership transfer for non-Sendable types:
+The `sending` keyword enforces ownership transfer for non-`Sendable` types.
 
 ### Parameter values
+
+Use `sending` on a parameter to transfer ownership into a function:
 
 ```swift
 actor Logger {
@@ -433,6 +456,8 @@ await printTitle(article: article)
 
 ### Return values
 
+Use `sending` on a return type to transfer ownership to the caller's region:
+
 ```swift
 @SomeActor
 func createArticle(title: String) -> sending Article {
@@ -440,15 +465,15 @@ func createArticle(title: String) -> sending Article {
 }
 ```
 
-Transfers ownership to caller's region.
-
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.8: Understanding region-based isolation and the sending keyword](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.8: Understanding region-based isolation and the sending keyword](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## Global Variables
 
-Must be concurrency-safe since accessible from any context.
+Global variables must be concurrency-safe because any context can access them.
 
 ### Problem
+
+A mutable global property without isolation is not concurrency-safe:
 
 ```swift
 class ImageCache {
@@ -458,6 +483,8 @@ class ImageCache {
 
 ### Solution 1: Actor isolation
 
+Isolate the global variable to a global actor such as `@MainActor`:
+
 ```swift
 @MainActor
 class ImageCache {
@@ -465,7 +492,9 @@ class ImageCache {
 }
 ```
 
-### Solution 2: Immutable + Sendable
+### Solution 2: Immutable and Sendable
+
+Make the global variable an immutable `let` constant of a `Sendable` type:
 
 ```swift
 final class ImageCache: Sendable {
@@ -475,7 +504,7 @@ final class ImageCache: Sendable {
 
 ### Solution 3: nonisolated(unsafe)
 
-**Last resort** - you guarantee safety:
+Use `nonisolated(unsafe)` as a **last resort** when you guarantee thread safety:
 
 ```swift
 struct APIProvider: Sendable {
@@ -489,11 +518,13 @@ struct APIProvider: Sendable {
 
 Use `private(set)` to limit mutation points.
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.9: Concurrency-safe global variables](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.9: Concurrency-safe global variables](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
-## Custom Locks + Sendable
+## Custom Locks and Sendable
 
 ### Legacy code with locks
+
+Legacy classes with manual locks often use `@unchecked Sendable`:
 
 ```swift
 final class BankAccount: @unchecked Sendable {
@@ -516,11 +547,11 @@ final class BankAccount: @unchecked Sendable {
 
 ### Migration strategy
 
-**New code**: Use actors
+**New code**: Use actors.
 
-**Existing code**: 
-1. If isolated and small scope → migrate to actor
-2. If widely used → use `@unchecked Sendable`, file migration ticket
+**Existing code**:
+1. If the type is isolated and has a small scope, migrate it to an actor.
+2. If the type is widely used, apply `@unchecked Sendable` and file a migration ticket.
 
 ```swift
 // Better: Migrate to actor
@@ -537,7 +568,7 @@ actor BankAccount {
 }
 ```
 
-> **Course Deep Dive**: This topic is covered in detail in [Lesson 4.10: Combining Sendable with custom Locks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference)
+> **Course Deep Dive**: [Lesson 4.10: Combining Sendable with custom Locks](https://www.swiftconcurrencycourse.com?utm_source=github&utm_medium=agent-skill&utm_campaign=lesson-reference) explains this topic in detail.
 
 ## Decision Tree
 
@@ -563,6 +594,8 @@ Need to share type across isolation domains?
 
 ### Restructure to avoid non-Sendable dependencies
 
+Store only the `Sendable` properties that your type needs:
+
 ```swift
 // Instead of storing non-Sendable type
 public struct Person: Sendable {
@@ -575,6 +608,8 @@ public struct Person: Sendable {
 ```
 
 ### Prefer actors for mutable state
+
+Use an actor instead of `@unchecked Sendable` with manual locks:
 
 ```swift
 // Instead of @unchecked Sendable with locks
@@ -589,6 +624,8 @@ actor Cache {
 
 ### Use @MainActor for UI-bound types
 
+Isolate UI-bound view models to `@MainActor`:
+
 ```swift
 @MainActor
 class ViewModel: ObservableObject {
@@ -598,17 +635,16 @@ class ViewModel: ObservableObject {
 
 ## Best Practices
 
-1. **Prefer value types** - structs/enums are easier to make Sendable
-2. **Use actors for mutable state** - automatic thread-safety
-3. **Avoid @unchecked Sendable** - use only for proven thread-safe code
-4. **Mark public types explicitly** - don't rely on implicit conformance
-5. **Ensure all members Sendable** - one non-Sendable breaks the chain
-6. **Use @MainActor for UI types** - simple isolation for view models
-7. **Capture immutably** - use capture lists for mutable variables
-8. **Test with Thread Sanitizer** - catches runtime data races
-9. **File migration tickets** - track @unchecked Sendable usage
+1. **Prefer value types**: Structs and enums are easier to make `Sendable`.
+2. **Use actors for mutable state**: Actors provide automatic thread safety.
+3. **Avoid `@unchecked Sendable`**: Use it only for proven thread-safe code.
+4. **Mark public types explicitly**: Do not rely on implicit conformance.
+5. **Ensure all members are `Sendable`**: One non-`Sendable` member breaks conformance.
+6. **Use `@MainActor` for UI types**: Global actor isolation simplifies view models.
+7. **Capture immutably**: Use capture lists for mutable variables.
+8. **Test with Thread Sanitizer**: Run Thread Sanitizer to catch runtime data races.
+9. **File migration tickets**: Track all `@unchecked Sendable` usage.
 
 ## Further Learning
 
 For migration strategies, real-world examples, and actor patterns, see [Swift Concurrency Course](https://www.swiftconcurrencycourse.com).
-

@@ -1,74 +1,71 @@
 # Adapting to your repo — locating decisions & phases
 
-The checker is convention-agnostic: it reads a small JSON trace you author, not your files directly.
-The skill's work is extracting that trace from however *your* project records decisions and phases.
-This guide maps the two inputs onto common conventions.
+The checker is convention-agnostic: it reads a small JSON trace that you write, not your project
+files directly. Your main task is extracting that trace from how your project records decisions and
+phases. This guide maps both inputs onto common conventions.
 
 ## Input 1 — the design (where decisions live)
 
-You need the list of **decisions** the design makes, plus the **user-facing capabilities** it
-promises. Across conventions:
+Extract the list of **decisions** that the design makes, plus the **user-facing capabilities** it
+promises. Common conventions store these items in different places:
 
-| Convention | Where decisions are | How they're labeled |
+| Convention | Where decisions live | How projects label them |
 |---|---|---|
-| **Nygard ADR** | one decision per file; the "Decision" + "Consequences" sections | file title; consequences as bullets |
-| **MADR** | "Decision Drivers", "Considered Options", "Decision Outcome", "Confirmation" | the "Confirmation" line is the acceptance criterion |
-| **Multi-decision ADR** | one file, several decisions | headings like `## D1 — …`, `### Decision 3` |
-| **RFC** | "Proposal" / "Detailed design" sections | numbered sub-sections or requirement IDs |
-| **PRD / spec** | "Requirements" / user stories | `REQ-…` ids, "As a user I can …" stories |
+| **Nygard ADR** | One decision per file; "Decision" + "Consequences" sections | File title; consequences as bullets |
+| **MADR** | "Decision Drivers", "Considered Options", "Decision Outcome", "Confirmation" | The "Confirmation" line is the acceptance criterion |
+| **Multi-decision ADR** | One file with several decisions | Headings such as `## D1 — …` or `### Decision 3` |
+| **RFC** | "Proposal" / "Detailed design" sections | Numbered sub-sections or requirement IDs |
+| **PRD / spec** | "Requirements" / user stories | `REQ-…` IDs; "As a user I can …" stories |
 
-Whatever the form, normalize each to a trace `decisions[]` row with a stable `id` (reuse the doc's
-own `D1`/`REQ-…` ids when present; invent readable ones like `UX-install` otherwise) and a `title`.
+Normalize each item to a `decisions[]` row with a `title` and a stable `id`. Reuse existing `D1` or
+`REQ-…` IDs when present, or invent clear IDs such as `UX-install`.
 
-**The user-facing pass (do not skip).** Re-read the design and its companion docs for anything a
-*user* invokes or sees — commands, flags, routes/endpoints, screens, CLI/SDK calls. Add each as its
-own `decisions[]` row with `user_facing: true`, even if the design never gave it a heading. These
-implied capabilities are the ones that get orphaned. Treat published documentation as a source of
-truth here: a doc that says `tool foo install` exists is asserting a user-facing capability that some
-phase must own and wire.
+**Do not skip the user-facing pass.** Read the design and companion docs for commands, flags,
+routes, screens, or API calls. Add each item as a `decisions[]` row with `user_facing: true`, even
+when the design gives it no heading. Projects often orphan these implied capabilities. Treat
+published documentation as truth. If a doc states that `tool foo install` exists, a phase must own
+and wire it.
 
 ## Input 2 — the decomposition (where phases live)
 
-You need each phase's `owns` / `accepts` / `defers`. Across conventions:
+Extract `owns`, `accepts`, and `defers` for each phase across your planning convention:
 
-| Convention | Where phases live | owns / accepts / defers come from |
+| Convention | Where phases live | Where owns / accepts / defers come from |
 |---|---|---|
 | **Roadmap file** (`ROADMAP.md`, `PLAN.md`) | "Phase N: …" sections | "Requirements:" → `owns`; "Success criteria" → `accepts`; "Depends on / later" → `defers` |
-| **Tracker epic** | epic + sub-issues / milestones | each sub-issue's scope → `owns`; its acceptance checklist → `accepts`; "follow-up" / "tracked in #X" → `defers` |
-| **The ADR's own plan** | an "Implementation phases" / "Rollout" section | the numbered phase list → `owns`; prose "later" notes → `defers` |
-| **Project boards** | columns / swimlanes per phase | card titles → `owns`; card acceptance → `accepts` |
+| **Tracker epic** | Epic + sub-issues / milestones | Sub-issue scope → `owns`; acceptance checklist → `accepts`; "follow-up" / "tracked in #X" → `defers` |
+| **The ADR's own plan** | "Implementation phases" / "Rollout" section | Numbered phase list → `owns`; prose "later" notes → `defers` |
+| **Project boards** | Columns / swimlanes per phase | Card titles → `owns`; card acceptance → `accepts` |
 
-Capture `defers` aggressively: every "see Phase N", "handled in the next milestone", "deferred to",
-"tracked separately", or a parking-lot/"out of scope for now" note is a hand-off edge. Each must land
-in a named phase that `owns` or `accepts` it, or it's a dangling deferral.
+Record `defers` thoroughly. Treat "see Phase N", "handled in the next milestone", "deferred to", or
+"tracked separately" as hand-off edges. Each edge must land in a named phase that owns or accepts
+it, or the checker flags a dangling deferral.
 
 ## Requirement IDs
 
-If the project uses stable requirement IDs (`REQ-AUTH-01`, `FEED-03`, `D7`), use them as the trace
-`id`s — it keeps the matrix legible and lets you cross-check against existing per-plan coverage tools.
-If it doesn't, invent ids; the only rule is that the same id is used consistently in `decisions[]`,
-`owns`, and any `defers.what` that points at it.
+If the project uses stable requirement IDs (`REQ-AUTH-01`, `FEED-03`, `D7`), reuse them as trace IDs.
+This keeps the matrix readable and lets you cross-check against existing plan coverage tools. If no
+IDs exist, invent consistent IDs across `decisions[]`, `owns`, and `defers.what`.
 
 ## If your process already has coverage checks
 
-Many planning systems verify that every requirement reaches *a plan* and that implemented code is
-*wired across phases*. Those run **downstream** — after the roadmap exists, or after code is written.
-They trust the requirement set they're given. This skill runs **upstream**: on the design's decisions
-themselves, before the plan is locked, catching the decision (or user-facing capability) that never
-became a phase's responsibility in the first place — which downstream checks structurally cannot see,
-because to them it simply doesn't exist. Run this first; keep the downstream checks too.
+Many planning systems verify that every requirement reaches a plan and that implemented code connects
+across phases. Those checks run **downstream** after a roadmap exists or after code exists, and they
+trust the input requirement set. This skill runs **upstream** on the design decisions before you lock
+the plan. It catches decisions or user-facing capabilities that never entered any phase, which
+downstream checks cannot see. Run this check first, and keep your downstream checks.
 
 ## Worked example (one convention)
 
-In a repo that keeps multi-decision ADRs as `docs/adr/NNNN-*.md` with `### D1 — …` headings and a
-roadmap of `### Phase N` sections with "Success Criteria" lists:
+Assume a repository stores multi-decision ADRs in `docs/adr/NNNN-*.md` with `### D1 — …` headings
+and keeps a roadmap of `### Phase N` sections with "Success Criteria" lists:
 
-1. Grep the ADR for `^### D\d` → the `decisions[]` (internal).
-2. Grep the ADR + the feature's reference docs for promised commands/routes/screens → add
-   `user_facing: true` rows.
-3. For each `### Phase N`: its requirement list → `owns`; its "Success Criteria" → `accepts`; any
-   "deferred to Phase M" prose → a `defers` entry.
-4. Write the trace, run `check_coverage.py`, fix every ERROR, re-run.
+1. Search the ADR for `^### D\d` to collect internal `decisions[]` rows.
+2. Search the ADR and reference docs for promised commands, routes, or screens, and add them with
+   `user_facing: true`.
+3. For each `### Phase N`, map requirements to `owns` and "Success Criteria" to `accepts`. Map
+   "deferred to Phase M" notes to `defers`.
+4. Write the trace file, run `check_coverage.py`, fix every `ERROR`, and run the checker again.
 
-The same four steps apply to an RFC + tracker-epic, a PRD + project board, etc. — only the *where*
-changes, never the *what*.
+Apply these same four steps to an RFC with a tracker epic or a PRD with a project board. Only the
+source locations change, not the extraction steps.

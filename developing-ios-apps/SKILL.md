@@ -1,26 +1,27 @@
 ---
 name: developing-ios-apps
 description: >-
-  Builds and ships iOS/macOS apps with XcodeGen, SwiftUI and SPM. Use for XcodeGen project.yml setup,
-  "Library not loaded @rpath" crashes, a launch failure after moving to the iOS 27 SDK, device
-  deployment, code signing errors (Error -25294, keychain mismatch, adhoc fallback, EMFILE),
-  certificate and provisioning problems, camera/AVFoundation debugging, iOS version compatibility,
-  notarytool, Electron @electron/osx-sign and @electron/notarize config, or CI/CD signing pipelines
-  in GitHub Actions.
+  Build and ship iOS and macOS apps with XcodeGen, SwiftUI, and SPM. Use this
+  skill for XcodeGen project.yml configuration, "Library not loaded @rpath"
+  crashes, launch failures on the iOS 27 SDK, device deployment, or code
+  signing errors (Error -25294, keychain mismatch, adhoc fallback, EMFILE). It
+  also covers certificate and provisioning problems, camera and AVFoundation
+  debugging, iOS version compatibility, notarytool, Electron @electron/osx-sign
+  and @electron/notarize config, and CI/CD signing pipelines in GitHub Actions.
 ---
 
 # iOS App Development
 
-Build, configure, and deploy iOS applications using XcodeGen and Swift Package Manager.
+Build, configure, and deploy iOS applications with XcodeGen and Swift Package Manager.
 
 ## Critical Warnings
 
 | Issue | Cause | Solution |
 |-------|-------|----------|
-| App built with Xcode 27 fails to launch | The 27 SDK requires the scene-based life cycle | Adopt scenes, or SwiftUI's `App`. See [Building with the iOS 27 SDK](#building-with-the-ios-27-sdk) |
-| "Library not loaded: @rpath/Framework" | XcodeGen doesn't embed SPM dynamic frameworks unless told to | **Set `embed: true`** on the package dependency. See [Troubleshooting](#spm-dynamic-framework-not-embedded) |
+| App built with Xcode 27 fails to launch | The 27 SDK requires the scene-based life cycle | Adopt scenes or SwiftUI `App`. See [Building with the iOS 27 SDK](#building-with-the-ios-27-sdk) |
+| "Library not loaded: @rpath/Framework" | XcodeGen does not embed SPM dynamic frameworks automatically | **Set `embed: true`** on the package dependency. See [Troubleshooting](#spm-dynamic-framework-not-embedded) |
 | `xcodegen generate` loses signing | Overwrites project settings | Configure in `project.yml` target settings, not global |
-| Command-line signing fails | Free Apple ID limitation | Use Xcode GUI or paid developer account ($99/yr) |
+| Command-line signing fails | Free Apple ID limitation | Use Xcode GUI or paid developer account (\$99/yr) |
 | "Cannot be set when automaticallyAdjustsVideoMirroring is YES" | Setting `isVideoMirrored` without disabling automatic | Set `automaticallyAdjustsVideoMirroring = false` first. See [Camera](#camera--avfoundation) |
 | App signed as adhoc despite certificate | `@electron/packager` defaults `continueOnError: true` | Set `continueOnError: false` in osxSign. See [Code Signing](#macos-code-signing--notarization) |
 | "Cannot use password credentials, API key credentials..." | Passing `teamId` to `@electron/notarize` with API key auth | **Remove `teamId`**. `notarytool` infers team from API key. See [Code Signing](#macos-code-signing--notarization) |
@@ -38,18 +39,18 @@ Build, configure, and deploy iOS applications using XcodeGen and Swift Package M
 
 ## Building with the iOS 27 SDK
 
-Xcode 27 needs an Apple silicon Mac; Xcode 27.3 needs macOS 26.6 or later. Check these once when a project moves to it:
+Xcode 27 requires an Apple silicon Mac. Xcode 27.3 requires macOS 26.6 or later. Check these requirements when a project moves to this SDK:
 
-- **Scene-based life cycle.** An app built with the 27 SDK that still uses only an app delegate fails to launch (iOS, iPadOS, tvOS, visionOS, Mac Catalyst). SwiftUI's `App` already complies. A UIKit app needs `UIApplicationSceneManifest` in Info.plist and a `UIWindowSceneDelegate`.
-- **Launch screen key.** Info.plist must have `UILaunchScreen`, `UILaunchScreens`, `UILaunchStoryboardName` or `UILaunchStoryboards`, or the App Store rejects the app. An empty `UILaunchScreen` dictionary is enough.
-- **Any window size.** iPad windows are resizable and iPhone Duo has two displays. Do not read `UIScreen.main` or the `UIApplication` status bar properties for layout.
+- **Scene-based life cycle.** An app built with the 27 SDK fails to launch if it uses only an app delegate. This rule applies to iOS, iPadOS, tvOS, visionOS, and Mac Catalyst. SwiftUI `App` already complies. A UIKit app requires `UIApplicationSceneManifest` in Info.plist and a `UIWindowSceneDelegate`.
+- **Launch screen key.** Info.plist must include `UILaunchScreen`, `UILaunchScreens`, `UILaunchStoryboardName`, or `UILaunchStoryboards`, or the App Store rejects the app. An empty `UILaunchScreen` dictionary is sufficient.
+- **Any window size.** iPad windows are resizable, and iPhone Duo has two displays. Do not read `UIScreen.main` or `UIApplication` status bar properties for layout.
 - **macOS.** With a deployment target of 27.0, `ARCHS_STANDARD` no longer builds `x86_64`.
 
-App Store uploads need Xcode 26 or later. See `asc-xcode-build` for archive and upload.
+App Store uploads require Xcode 26 or later. See `asc-xcode-build` for archive and upload steps.
 
 ## XcodeGen Configuration
 
-XcodeGen 2.49 needs macOS 14. It warns about spec keys that it does not know, so read its output after an update.
+XcodeGen 2.49 requires macOS 14. Read its output after an update because it warns about unknown spec keys.
 
 ### Minimal project.yml
 
@@ -89,7 +90,7 @@ targets:
 
 ### Code Signing Configuration
 
-**Personal (free) account**: Works in Xcode GUI only. Command-line builds require paid account.
+**Personal (free) account**: This account works in the Xcode GUI only. Command-line builds require a paid account.
 
 ```yaml
 # In target settings
@@ -145,22 +146,22 @@ AVAudioApplication.shared.recordPermission
 AVAudioSession.sharedInstance().recordPermission
 ```
 
-`AVAudioApplication`, `onChange` with two parameters and `ContentUnavailableView` replace APIs that are deprecated from iOS 17. To support both, put them behind `if #available`. For iOS 26 and 27 APIs, see [references/swiftui-compatibility.md](references/swiftui-compatibility.md).
+`AVAudioApplication`, `onChange` with two parameters, and `ContentUnavailableView` replace APIs that Apple deprecated in iOS 17. To support both versions, place them behind `if #available`. For iOS 26 and 27 APIs, see [references/swiftui-compatibility.md](references/swiftui-compatibility.md).
 
-3. Regenerate: `xcodegen generate`
+3. Run `xcodegen generate` to regenerate the project.
 
 ## Device Deployment
 
-### First-time Setup
+### First-Time Setup
 
-1. Connect device via USB
-2. Trust computer on device
-3. In Xcode: Settings → Accounts → Add Apple ID
-4. Select device in scheme dropdown
-5. Run (`Cmd + R`)
-6. On device: Settings → General → VPN & Device Management → Trust
+1. Connect the device via USB.
+2. Trust the computer on the device.
+3. In Xcode, open Settings, select Accounts, and add your Apple ID.
+4. Select the device in the scheme dropdown.
+5. Run the app with `Cmd + R`.
+6. On the device, open Settings, General, VPN & Device Management, and trust the certificate.
 
-### Command-line Build (requires paid account)
+### Command-line Build (Requires Paid Account)
 
 ```bash
 xcodebuild \
@@ -176,26 +177,26 @@ xcodebuild \
 | Error | Solution |
 |-------|----------|
 | "Library not loaded: @rpath/Framework" | SPM dynamic framework not embedded. Set `embed: true` in project.yml and regenerate |
-| "No Account for Team" | Add Apple ID in Xcode Settings → Accounts |
+| "No Account for Team" | Add Apple ID in Xcode Settings -> Accounts |
 | "Provisioning profile not found" | Free account limitation. Use Xcode GUI or get paid account |
 | Device not listed | Reconnect USB, trust computer on device, restart Xcode |
-| DerivedData won't delete | Close Xcode first: `pkill -9 Xcode && rm -rf ~/Library/Developer/Xcode/DerivedData/PROJECT-*` |
+| DerivedData fails to delete | Close Xcode first: `pkill -9 Xcode && rm -rf ~/Library/Developer/Xcode/DerivedData/PROJECT-*` |
 
 ### Free vs Paid Developer Account
 
-| Feature | Free Apple ID | Paid ($99/year) |
-|---------|---------------|-----------------|
-| Xcode GUI builds | ✅ | ✅ |
-| Command-line builds | ❌ | ✅ |
+| Feature | Free Apple ID | Paid (\$99/year) |
+|---------|---------------|------------------|
+| Xcode GUI builds | Yes | Yes |
+| Command-line builds | No | Yes |
 | App validity | 7 days | 1 year |
-| App Store | ❌ | ✅ |
-| CI/CD | ❌ | ✅ |
+| App Store | No | Yes |
+| CI/CD | No | Yes |
 
 ## SPM Dependencies
 
 ### SPM Dynamic Framework Not Embedded
 
-**Root Cause**: For a `package:` dependency, XcodeGen adds the "Embed Frameworks" build phase only when `embed: true` is set. Dynamic products (like RealmSwift, Realm) need it. The app builds successfully but crashes on launch with:
+**Root Cause**: For a `package:` dependency, XcodeGen adds the "Embed Frameworks" build phase only when `embed: true` is set. Dynamic products such as RealmSwift and Realm require this setting. The app builds, but it crashes on launch with this error:
 
 ```
 dyld: Library not loaded: @rpath/RealmSwift.framework/RealmSwift
@@ -204,9 +205,9 @@ dyld: Library not loaded: @rpath/RealmSwift.framework/RealmSwift
 ```
 
 **Why This Happens**:
-- Static frameworks (most SPM packages) are linked into the binary - no embedding needed
-- Dynamic frameworks (RealmSwift, etc.) must be copied into the app bundle
-- XcodeGen's documentation says that application targets embed by default; for packages the generator does so only on request
+- Static frameworks (most SPM packages) link into the binary and require no embedding.
+- You must copy dynamic frameworks (such as RealmSwift) into the app bundle.
+- XcodeGen documentation states that application targets embed by default, but the generator embeds packages only on request.
 
 **The Fix**:
 ```yaml
@@ -215,9 +216,9 @@ dyld: Library not loaded: @rpath/RealmSwift.framework/RealmSwift
         product: RealmSwift
         embed: true      # only for a product that is a dynamic library
 ```
-Then run `xcodegen generate`. Do not set it for static products: there is no framework to copy, and the build can fail.
+Run `xcodegen generate`. Do not set `embed: true` for static products because no framework exists to copy and the build can fail.
 
-If the project is not generated again later, the same setting is in Xcode under target → General → Frameworks, Libraries → "Embed & Sign". `xcodegen generate` overwrites a setting made there.
+If you do not regenerate the project later, configure the same setting in Xcode under target, General, Frameworks, Libraries, and "Embed & Sign". Running `xcodegen generate` overwrites any setting made there.
 
 **Identifying Dynamic Frameworks**:
 ```bash
@@ -247,7 +248,7 @@ targets:
         embed: true          # RealmSwift is a dynamic product
 ```
 
-### Resolving Dependencies (China proxy)
+### Resolving Dependencies (China Proxy)
 
 ```bash
 git config --global http.proxy http://127.0.0.1:1082
@@ -255,23 +256,23 @@ git config --global https.proxy http://127.0.0.1:1082
 xcodebuild -scmProvider system -resolvePackageDependencies
 ```
 
-**Never clear global SPM cache** (`~/Library/Caches/org.swift.swiftpm`). Re-downloading is slow.
+**Never clear the global SPM cache** (`~/Library/Caches/org.swift.swiftpm`) because re-downloading is slow.
 
 ## Camera / AVFoundation
 
-Camera preview requires real device (simulator has no camera).
+Camera preview requires a real device because the simulator has no camera.
 
 ### Quick Debugging Checklist
 
-1. **Permission**: Added `NSCameraUsageDescription` to Info.plist?
-2. **Device**: Running on real device, not simulator?
-3. **Session running**: `session.startRunning()` called on background thread?
-4. **View size**: UIViewRepresentable has non-zero bounds?
-5. **Video mirroring**: The preview mirrors the front camera by itself. Setting it yourself? Disabled `automaticallyAdjustsVideoMirroring` before setting `isVideoMirrored`?
+1. **Permission**: Did you add `NSCameraUsageDescription` to Info.plist?
+2. **Device**: Does the app run on a real device instead of a simulator?
+3. **Session running**: Does the app call `session.startRunning()` on a background thread?
+4. **View size**: Does `UIViewRepresentable` have non-zero bounds?
+5. **Video mirroring**: The preview mirrors the front camera automatically. If you set it manually, disable `automaticallyAdjustsVideoMirroring` before setting `isVideoMirrored`.
 
 ### Video Mirroring (Front Camera)
 
-**CRITICAL**: Must disable automatic adjustment before setting manual mirroring:
+**CRITICAL**: Disable automatic adjustment before you set manual mirroring:
 
 ```swift
 // WRONG - crashes with "Cannot be set when automaticallyAdjustsVideoMirroring is YES"
@@ -284,7 +285,7 @@ connection.isVideoMirrored = true
 
 ### UIViewRepresentable Sizing Issue
 
-UIViewRepresentable in ZStack may have zero bounds. Fix with explicit frame:
+A `UIViewRepresentable` in a `ZStack` can have zero bounds. Fix this issue with an explicit frame:
 
 ```swift
 // BAD: UIViewRepresentable may get zero size in ZStack
@@ -306,7 +307,7 @@ ZStack {
 
 ### Debug Logging Pattern
 
-Add logging to trace camera flow:
+Add logging to trace the camera flow:
 
 ```swift
 import os
@@ -322,23 +323,23 @@ func start() async {
 logger.info("bounds=\(NSCoder.string(for: self.bounds))")
 ```
 
-Filter in Console.app by subsystem.
+Filter logs in Console.app by subsystem.
 
-**For detailed camera implementation**: See [references/camera-avfoundation.md](references/camera-avfoundation.md)
+**For detailed camera implementation**: See [references/camera-avfoundation.md](references/camera-avfoundation.md).
 
 ## macOS Code Signing & Notarization
 
-For distributing macOS apps (Electron or native) outside the App Store, signing + notarization is required. Without it users see "Apple cannot check this app for malicious software."
+To distribute macOS apps (Electron or native) outside the App Store, sign and notarize them. Without signing and notarization, users see "Apple cannot check this app for malicious software."
 
 **5-step checklist:**
 
 | Step | What | Critical detail |
 |------|------|-----------------|
-| 1 | Create CSR in Keychain Access | Common Name doesn't matter; choose "Saved to disk" |
+| 1 | Create CSR in Keychain Access | Common Name does not matter; choose "Saved to disk" |
 | 2 | Request **Developer ID Application** cert at developer.apple.com | Choose **G2 Sub-CA** (not Previous Sub-CA). Certificates from the previous one stop working on February 1, 2027: see `asc-notarization` |
-| 3 | Install `.cer` → must choose **`login` keychain** | iCloud/System → Error -25294 (private key mismatch) |
+| 3 | Install `.cer` and choose **`login` keychain** | iCloud/System causes Error -25294 (private key mismatch) |
 | 4 | Export P12 from `login` keychain with password | Base64: `base64 -i cert.p12 \| pbcopy` |
-| 5 | Create App Store Connect API Key (Developer role) | Download `.p8` once only; record Key ID + Issuer ID |
+| 5 | Create App Store Connect API Key (Developer role) | Download `.p8` once only; record Key ID and Issuer ID |
 
 **GitHub Secrets required (5 secrets):**
 
@@ -350,7 +351,7 @@ For distributing macOS apps (Electron or native) outside the App Store, signing 
 | `APPLE_API_KEY_ID` | Step 5 Key ID |
 | `APPLE_API_ISSUER` | Step 5 Issuer ID |
 
-> **`APPLE_TEAM_ID` is NOT needed.** `notarytool` infers team from the API key. Passing `teamId` to `@electron/notarize` v2.5.0 causes a credential conflict error.
+> **`APPLE_TEAM_ID` is not required.** `notarytool` infers the team from the API key. If you pass `teamId` to `@electron/notarize` v2.5.0, it causes a credential conflict error.
 
 **Electron Forge osxSign critical settings:**
 
@@ -376,16 +377,16 @@ osxSign: {
 
 **Fail-fast three-layer defense:**
 
-1. `@electron/osx-sign`: `continueOnError: false` — signing error throws immediately
-2. `postPackage` hook: `codesign --verify --deep --strict` + adhoc detection
-3. Release trigger script: verify local HEAD matches remote before dispatch
+1. `@electron/osx-sign`: Set `continueOnError: false` so a signing error throws immediately.
+2. `postPackage` hook: Run `codesign --verify --deep --strict` and adhoc detection.
+3. Release trigger script: Verify that local HEAD matches remote before dispatch.
 
 **Verify signing:**
 ```bash
 security find-identity -v -p codesigning | grep "Developer ID Application"
 ```
 
-For complete step-by-step guide, entitlements, workflow examples, and troubleshooting with root causes: **[references/apple-codesign-notarize.md](references/apple-codesign-notarize.md)**
+For the complete step-by-step guide, entitlements, workflow examples, and troubleshooting, see **[references/apple-codesign-notarize.md](references/apple-codesign-notarize.md)**.
 
 ---
 
@@ -395,4 +396,4 @@ For complete step-by-step guide, entitlements, workflow examples, and troublesho
 - [references/swiftui-compatibility.md](references/swiftui-compatibility.md) - iOS version API differences
 - [references/camera-avfoundation.md](references/camera-avfoundation.md) - Camera preview debugging
 - [references/testing-mainactor.md](references/testing-mainactor.md) - Testing @MainActor classes (state machines, regression tests)
-- [references/apple-codesign-notarize.md](references/apple-codesign-notarize.md) - Apple Developer signing + notarization for macOS/Electron CI/CD
+- [references/apple-codesign-notarize.md](references/apple-codesign-notarize.md) - Apple Developer signing and notarization for macOS and Electron CI/CD

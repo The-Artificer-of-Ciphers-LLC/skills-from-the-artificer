@@ -1,15 +1,15 @@
 ---
 name: asc-testflight-orchestration
-description: Orchestrate TestFlight distribution, groups, testers, and What to Test notes using asc. Use when rolling out betas.
+description: Orchestrate TestFlight distribution, groups, testers, and What to Test notes with asc. Use this skill when you manage beta rollouts.
 ---
 
 # asc TestFlight orchestration
 
-Use this skill when managing TestFlight testers, groups, and build distribution.
+Use this skill to manage TestFlight testers, groups, and build distribution.
 
 ## Export current config
 - `asc testflight config export --app "APP_ID" --output "./testflight.yaml"`
-- Include builds/testers:
+- Include builds and testers:
   - `asc testflight config export --app "APP_ID" --output "./testflight.yaml" --include-builds --include-testers`
 
 ## Manage groups and testers
@@ -23,8 +23,8 @@ Use this skill when managing TestFlight testers, groups, and build distribution.
 
 ## Distribute builds
 - `asc builds add-groups --build-id "BUILD_ID" --group "GROUP_ID"`
-- For an external group that still needs beta review, add `--submit --confirm`.
-- Remove from group:
+- For an external group that needs beta review, add `--submit --confirm`.
+- Remove a build from a group:
   - `asc builds remove-groups --build-id "BUILD_ID" --group "GROUP_ID" --confirm`
 
 ## What to Test notes
@@ -32,5 +32,5 @@ Use this skill when managing TestFlight testers, groups, and build distribution.
 - `asc builds test-notes update --localization-id "LOCALIZATION_ID" --whats-new "Updated notes"`
 
 ## Notes
-- Use `--paginate` on large groups/tester lists.
-- Prefer IDs for deterministic operations; use the ID resolver skill when needed.
+- Use `--paginate` on large group and tester lists.
+- Prefer IDs for deterministic operations. Use the `asc-id-resolver` skill when you need to resolve IDs.

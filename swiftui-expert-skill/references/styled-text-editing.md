@@ -1,8 +1,8 @@
 # Styled Text Editing
 
-> Attributed `TextEditor`, `AttributedTextSelection`, and `AttributedTextFormattingDefinition` require the 26 releases (iOS, macOS, visionOS, and so on). `TextEditor` itself is **unavailable on watchOS and tvOS**. For the verbatim-vs-localized decision on `Text`, see `references/text-patterns.md`.
+> Attributed `TextEditor`, `AttributedTextSelection`, and `AttributedTextFormattingDefinition` require the 26 releases (iOS, macOS, visionOS, and other platforms). `TextEditor` is unavailable on watchOS and tvOS. For the decision between verbatim and localized strings on `Text`, see `references/text-patterns.md`.
 
-## Table of Contents
+## Contents
 
 - [Attributed TextEditor](#attributed-texteditor)
 - [AttributedTextSelection](#attributedtextselection)
@@ -17,7 +17,7 @@
 
 ## Attributed TextEditor
 
-`TextEditor` has three initializers. The attributed one accepts an optional selection binding:
+`TextEditor` provides three initializers. The attributed initializer accepts an optional selection binding:
 
 ```swift
 TextEditor(text: Binding<String>)                                  // iOS 14+
@@ -25,7 +25,7 @@ TextEditor(text: Binding<String>, selection: Binding<TextSelection?>)   // iOS 1
 TextEditor(text: Binding<AttributedString>, selection: Binding<AttributedTextSelection>? = nil)  // iOS 26+
 ```
 
-Binding an `AttributedString` gives you a rich-text editor with no extra work — the system handles bold, italic, and the standard formatting commands.
+Bind an `AttributedString` to get a rich-text editor without extra code. The system handles bold, italic, and standard formatting commands.
 
 ```swift
 struct RichTextEditor: View {
@@ -38,11 +38,11 @@ struct RichTextEditor: View {
 }
 ```
 
-Pass a selection binding whenever you need custom formatting controls; without it you cannot read or transform what the person has selected.
+Pass a selection binding whenever you need custom formatting controls. Without it, you cannot read or transform what the user selects.
 
 ## AttributedTextSelection
 
-`AttributedTextSelection` is an opaque `Equatable, Sendable` value. Resolve it against the text to inspect it:
+`AttributedTextSelection` is an opaque `Equatable` and `Sendable` value. Resolve it against the text to inspect the selection:
 
 ```swift
 switch selection.indices(in: text) {
@@ -53,13 +53,13 @@ case .ranges(let rangeSet):
 }
 ```
 
-Initializers: `init()`, `init(range:)`, `init(ranges:)`, and `init(insertionPoint:typingAttributes:)`. `affinity(in:)` returns a `TextSelectionAffinity` for the caret's direction.
+Available initializers are `init()`, `init(range:)`, `init(ranges:)`, and `init(insertionPoint:typingAttributes:)`. `affinity(in:)` returns a `TextSelectionAffinity` value for the caret direction.
 
-Because a selection can hold a `RangeSet` (discontiguous ranges), don't assume a single `Range`. Use the provided helpers rather than reaching for the indices directly.
+A selection can hold a `RangeSet` with discontiguous ranges, so do not assume a single `Range`. Use the provided helpers instead of reading indices directly.
 
 ## Reading Attributes at the Selection
 
-`typingAttributes(in:)` returns the `AttributeContainer` that would apply to newly typed text. This is what you want for driving control state, since it works for a bare insertion point as well as a range:
+`typingAttributes(in:)` returns the `AttributeContainer` that applies to newly typed text. Use it to drive control state, because it works for both an insertion point and a range:
 
 ```swift
 private var selectionColor: Color {
@@ -67,7 +67,7 @@ private var selectionColor: Color {
 }
 ```
 
-`attributes(in:)` returns a lazy `Sequence` of `AttributeContainer` values covering the selection, with a subscript for a single key. Use it to detect mixed values across a selection:
+`attributes(in:)` returns a lazy `Sequence` of `AttributeContainer` values that cover the selection, with a subscript for a single key. Use it to detect mixed values across a selection:
 
 ```swift
 let underlines = selection.attributes(in: text)[\.underlineStyle]
@@ -76,7 +76,7 @@ let allUnderlined = underlines.allSatisfy { $0 != nil }
 
 ## Transforming Attributes
 
-`AttributedString.transformAttributes(in:body:)` is the mutating entry point for formatting commands. It takes the selection `inout` and hands you an `inout AttributeContainer` to modify. The closure runs once for each run in the selection. For a toggle, decide the new value once from the typing attributes, before the transform. If the closure flips each run instead, a mixed selection stays mixed:
+`AttributedString.transformAttributes(in:body:)` is the mutating entry point for formatting commands. It takes the selection as `inout` and passes an `inout AttributeContainer` to modify. The closure runs once for each run in the selection. For a toggle, determine the new value once from the typing attributes before the transform. If the closure flips each run instead, a mixed selection stays mixed:
 
 ```swift
 private func toggleUnderline() {
@@ -93,11 +93,11 @@ private func setColor(_ color: Color) {
 }
 ```
 
-When the selection is an insertion point, the change applies to the typing attributes instead of any characters, so the next typed character picks up the formatting. That is why the selection is `inout` — the transform updates it.
+When the selection is an insertion point, the change applies to the typing attributes instead of any characters. The next typed character then receives the formatting. Because the transform updates the selection, the selection parameter is `inout`.
 
 ## Resolving Fonts
 
-`Font` values are declarative and may be relative (`.body`, `.headline`), so you cannot read a weight or an italic flag off them directly. Read `\.fontResolutionContext` from the environment (a `Font.Context`) and call `resolve(in:)` to get a `Font.Resolved` with concrete `isBold`, `isItalic`, and `weight`:
+`Font` values are declarative and can be relative (such as `.body` or `.headline`). You cannot read a weight or an italic flag from them directly. Read `\.fontResolutionContext` from the environment (a `Font.Context`). Call `resolve(in:)` to get a `Font.Resolved` with concrete `isBold`, `isItalic`, and `weight` values:
 
 ```swift
 struct FormattingBar: View {
@@ -133,22 +133,22 @@ struct FormattingBar: View {
 }
 ```
 
-Note the `?? .default` fallback: an unstyled run has no `font` attribute at all. `Font.default` stands for the font inherited from the environment, so the toggle stays correct under inherited font modifiers. `Font.default`, `resolve(in:)`, `bold(_:)`, and `italic(_:)` on `Font` need the 26 releases; `\.fontResolutionContext` is older.
+Notice the `?? .default` fallback, because an unstyled run has no `font` attribute. `Font.default` represents the font inherited from the environment, so the toggle stays correct under inherited font modifiers. `Font.default`, `resolve(in:)`, `bold(_:)`, and `italic(_:)` on `Font` require the 26 releases. `\.fontResolutionContext` is available on earlier releases.
 
 ## Editing Text While Keeping the Selection Valid
 
-Mutating an `AttributedString` invalidates indices, which can leave a stored selection pointing at the wrong place. If you change `text` without updating the bound selection, the editor moves the selection to the end of the text. Use the selection-aware replacement APIs so SwiftUI updates the selection with the text:
+Mutating an `AttributedString` invalidates indices and can leave a stored selection pointing at the wrong location. If you change `text` without updating the bound selection, the editor moves the selection to the end of the text. Use the selection-aware replacement APIs so SwiftUI updates the selection with the text:
 
 ```swift
 text.replaceSelection(&selection, with: AttributedString("replacement"))
 text.replaceSelection(&selection, withCharacters: "plain replacement")
 ```
 
-Foundation's `transform(updating:)` accepts attributed-string index ranges, not `AttributedTextSelection`. Use it only after resolving and managing those ranges yourself.
+Foundation's `transform(updating:)` accepts attributed-string index ranges, not `AttributedTextSelection`. Use it only after you resolve and manage those ranges yourself.
 
 ## Formatting Definitions
 
-An `AttributedTextFormattingDefinition` constrains which attribute values an editor accepts, so pasted or system-applied formatting is normalized instead of rejected ad hoc. It affects nested `Text` and `TextEditor` views that show an `AttributedString`. The protocol has a `Scope` (an `AttributeScope`) and a `body` built from constraints:
+An `AttributedTextFormattingDefinition` constrains which attribute values an editor accepts, so the editor normalizes pasted or system-applied formatting instead of rejecting it. It affects nested `Text` and `TextEditor` views that display an `AttributedString`. The protocol defines a `Scope` (an `AttributeScope`) and a `body` built from constraints:
 
 ```swift
 struct BrandFormatting: AttributedTextFormattingDefinition {
@@ -163,18 +163,18 @@ struct BrandFormatting: AttributedTextFormattingDefinition {
 }
 ```
 
-`ValueConstraint` takes a key path (or attribute type), a `Set` of allowed values, and a default that replaces anything outside the set. The values are optional: include `nil` in the set to allow text without the attribute. Custom constraints conform to `AttributedTextValueConstraint` and implement `constrain(_:)`, which receives a mutable proxy over the attribute container.
+`ValueConstraint` takes a key path (or attribute type), a `Set` of allowed values, and a default that replaces values outside the set. The values are optional, so include `nil` in the set to allow text without the attribute. Custom constraints conform to `AttributedTextValueConstraint` and implement `constrain(_:)`, which receives a mutable proxy over the attribute container.
 
-Apply a definition with `attributedTextFormattingDefinition(_:)`. Overloads also accept a bare `AttributeScope` type or a `KeyPath<AttributeScopes, S.Type>` when you only want to limit *which* attributes the views use:
+Apply a definition with `attributedTextFormattingDefinition(_:)`. Overloads also accept an `AttributeScope` type or a `KeyPath<AttributeScopes, S.Type>` to limit which attributes the views use:
 
 ```swift
 TextEditor(text: $text, selection: $selection)
     .attributedTextFormattingDefinition(BrandFormatting())
 ```
 
-The modifier is `attributedTextFormattingDefinition(_:)` — not `textFormattingDefinition(_:)`.
+Use the modifier `attributedTextFormattingDefinition(_:)`, not `textFormattingDefinition(_:)`.
 
-The affected views ignore attributes outside the scope, and system formatting controls that don't fit the definition are hidden or disabled. The bound text is **not** guaranteed to comply: the editor may skip constraints for parts that are off screen. Before you save, run the definition's `constrain(_:)` on each run's `AttributeContainer`.
+The affected views ignore attributes outside the scope, and the system hides or disables formatting controls that do not fit the definition. The editor does not guarantee that the bound text complies, because it can skip constraints for off-screen parts. Before you save, run the definition's `constrain(_:)` on each run's `AttributeContainer`.
 
 ## Text and Markdown
 
@@ -185,11 +185,11 @@ Text("This is **bold** and *italic*")
 Text("Visit [Apple](https://www.apple.com)")
 ```
 
-Supported: emphasis, strong emphasis, strikethrough, inline code, and links. **Not** supported: headings, lists, block quotes, code blocks, tables, images, and hard or soft line breaks — `Text` parses with `inlineOnlyPreservingWhitespace`, so a `#` or `-` renders literally, and whitespace in the literal, newlines included, is kept as typed instead of following Markdown's line-break rules.
+Supported features: emphasis, strong emphasis, strikethrough, inline code, and links. Unsupported features: headings, lists, block quotes, code blocks, tables, images, and hard or soft line breaks. `Text` parses with `inlineOnlyPreservingWhitespace`, so a `#` or `-` renders literally. It also keeps whitespace and newlines in the literal as typed instead of following Markdown line-break rules.
 
-For block-level Markdown, parse it yourself into `AttributedString` with a full `AttributedString.MarkdownParsingOptions` configuration and lay the blocks out as separate views.
+For block-level Markdown, parse the text into an `AttributedString` with a full `AttributedString.MarkdownParsingOptions` configuration, and lay out the blocks as separate views.
 
-For read-only styled content, build an `AttributedString` and hand it to `Text`:
+For read-only styled content, build an `AttributedString` and pass it to `Text`:
 
 ```swift
 var styled = AttributedString("Red and Blue")
@@ -199,4 +199,4 @@ if let range = styled.range(of: "Red") {
 Text(styled)
 ```
 
-Prefer `foregroundStyle(_:)` over `foregroundColor(_:)` on `Text`; the former accepts any `ShapeStyle`, including gradients and materials.
+Prefer `foregroundStyle(_:)` over `foregroundColor(_:)` on `Text`, because `foregroundStyle(_:)` accepts any `ShapeStyle`, including gradients and materials.

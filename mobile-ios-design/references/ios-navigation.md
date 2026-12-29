@@ -113,7 +113,7 @@ struct PersistentNavigationView: View {
 }
 ```
 
-Keep the path in the scene, not in a singleton. An app can have two windows on iPad and on iPhone Duo's inner display, and each needs its own.
+Keep the path in the scene, not in a singleton. An app can have two windows on iPad and iPhone Duo's inner display. Each window needs its own path.
 
 ## NavigationSplitView
 
@@ -190,10 +190,10 @@ struct ThreeColumnView: View {
 }
 ```
 
-- Columns collapse into one stack in compact width, so no separate iPhone layout is needed.
-- Attach each toolbar to the column it controls. On iPhone Duo only the detail column's items move to the side.
+- Columns collapse into one stack in compact width, so you do not need a separate iPhone layout.
+- Attach each toolbar to the column that it controls. On iPhone Duo, only the items in the detail column move to the side.
 - Do not name a model `Document`. iOS 27 adds a SwiftUI protocol with that name.
-- On iOS 26+, `.backgroundExtensionEffect()` on one hero image extends it under the sidebar.
+- On iOS 26+, `.backgroundExtensionEffect()` on one hero image extends the image under the sidebar.
 
 ## Sheet Navigation
 
@@ -290,7 +290,7 @@ struct CloseButton: View {
 }
 ```
 
-When a sheet edits something, use two buttons: Cancel on the leading side with `.cancellationAction`, and Done or Save on the trailing side with `.confirmationAction`. A Done button alone suggests there is no way out without saving. On iOS 26+ `Button(role: .cancel)` and `Button(role: .confirm)` supply the standard labels.
+When a sheet edits data, provide two buttons. Place Cancel on the leading side with `.cancellationAction`. Place Done or Save on the trailing side with `.confirmationAction`. A Done button alone suggests that the user cannot exit without saving. On iOS 26+, `Button(role: .cancel)` and `Button(role: .confirm)` supply the standard labels.
 
 ### Sheet Customization
 
@@ -321,7 +321,7 @@ struct CustomSheetView: View {
 ```
 
 - Leave `presentationCornerRadius` and `presentationBackground` unset on iOS 26+. The system rounds sheets to match the display and gives partial-height sheets Liquid Glass.
-- iOS 27+: `.presentationPlacement(.trailing)` keeps the content behind a sheet visible on wide windows and on iPhone Duo's inner display. `.navigationTransition(.crossFade)` on the sheet's content fades it in.
+- iOS 27+: `.presentationPlacement(.trailing)` keeps the content behind a sheet visible on wide windows and on iPhone Duo's inner display. `.navigationTransition(.crossFade)` on the sheet content fades the content in.
 - For a settings or detail panel beside content, use `inspector(isPresented:content:)` (iOS 17+). It becomes a sheet in compact width.
 
 ## Tab Navigation
@@ -406,7 +406,7 @@ extension View {
 }
 ```
 
-- iOS 26+: `tabViewBottomAccessory { }` holds a persistent control such as a mini player. Read `@Environment(\.tabViewBottomAccessoryPlacement)` to fit it to the space.
+- iOS 26+: `tabViewBottomAccessory { }` holds a persistent control such as a mini player. Read `@Environment(\.tabViewBottomAccessoryPlacement)` to fit the control to the space.
 - iOS 27+: `role: .prominent` sets one tab apart at the trailing end, for example a cart. Without one, the search tab may get that place.
 
 ### iOS 17 Fallback
@@ -434,7 +434,7 @@ struct RootView: View {
 }
 ```
 
-Mark `MainTabView` with `@available(iOS 18.0, *)` when the deployment target is lower. `tabItem` is deprecated; use it only in this branch.
+When the deployment target is lower, mark `MainTabView` with `@available(iOS 18.0, *)`. Use the deprecated `tabItem` modifier only in this branch.
 
 ## Deep Linking
 
@@ -498,11 +498,11 @@ struct DeepLinkableApp: App {
 }
 ```
 
-Views read the router with `@Environment(NavigationRouter.self)`. To bind to it, declare `@Bindable var router = router` in `body` and pass `$router.homePath`.
+Views read the router with `@Environment(NavigationRouter.self)`. To bind to the router, declare `@Bindable var router = router` in `body` and pass `$router.homePath`.
 
 ### Universal Links
 
-SwiftUI delivers universal links to `onOpenURL` too, so the handler above covers both. Do not wait for them in `onContinueUserActivity`; that modifier is for other activities, such as Handoff.
+SwiftUI delivers universal links to `onOpenURL` too, so the handler above covers both. Do not wait for universal links in `onContinueUserActivity`; that modifier handles other activities, such as Handoff.
 
 ```swift
 ContentView()
@@ -512,8 +512,8 @@ ContentView()
     }
 ```
 
-- Prefer universal links to a custom scheme. They cannot be claimed by another app, and `canOpenURL(_:)` is deprecated in iOS 27.
-- Check every value in a link before acting on it. Anyone can open one.
+- Prefer universal links to a custom scheme. Another app cannot claim universal links, and iOS 27 deprecates `canOpenURL(_:)`.
+- Check every value in a link before acting on the link. Anyone can open a link.
 
 ## Navigation Coordinator Pattern
 
@@ -584,7 +584,7 @@ struct CoordinatedView: View {
 }
 ```
 
-Use this only when several screens must drive navigation. For most apps, `@State` in the root view is enough. On iOS 16 and earlier, use `ObservableObject` with `@Published`, `@StateObject` and `import Combine`.
+Use this pattern only when several screens must drive navigation. For most apps, `@State` in the root view is enough. On iOS 16 and earlier, use `ObservableObject` with `@Published`, `@StateObject` and `import Combine`.
 
 ## Navigation Transitions (iOS 18+)
 

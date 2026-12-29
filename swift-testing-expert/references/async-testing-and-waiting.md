@@ -12,11 +12,11 @@
 
 ## When to use this reference
 
-Use this file when tests involve async/await functions, completion handlers, streams/events, or timing-related flakiness.
+Use this file when tests involve `async`/`await` functions, completion handlers, streams or events, or timing-related flakiness.
 
 ## Preferred approach
 
-- Use async test functions and `await` naturally.
+- Use `async` test functions and `await` naturally.
 - Keep async test code close to production async patterns.
 - Prefer structured concurrency patterns over ad-hoc synchronization.
 - Prefer confirmations for async event-style tests that are not naturally awaitable.
@@ -39,7 +39,7 @@ struct APIClient {
 
 ## Callback bridging
 
-- For completion-handler APIs without async overloads, bridge with:
+- For completion-handler APIs without async overloads, bridge them with:
   - `withCheckedContinuation`
   - `withCheckedThrowingContinuation`
 - Keep continuation wrappers minimal and test-focused.
@@ -65,11 +65,11 @@ func legacyLoad(_ completion: @escaping (Result<Int, Error>) -> Void) {
 
 ## Confirmations for asynchronous events
 
-- Use confirmations when validating event delivery/count semantics that do not map cleanly to direct `await`.
+- Use confirmations when you validate event delivery or count semantics that do not map cleanly to direct `await`.
 - Set expected counts explicitly:
-  - exact count for strict validation
-  - lower-bounded range for at-least semantics
-- Keep confirmation scope small and ensure confirmations happen before the confirmation block returns.
+  - Exact count for strict validation
+  - Lower-bounded range for at-least semantics
+- Keep the confirmation scope small and verify that confirmations happen before the confirmation block returns.
 
 ### Confirmation example
 
@@ -87,8 +87,8 @@ import Testing
 ## Event handlers and multi-fire callbacks
 
 - Avoid unsafe mutable shared counters from callback closures in strict concurrency mode.
-- Use isolation-safe patterns (actor state, AsyncSequence wrappers, or thread-safe containers).
-- Verify callback counts and ordering explicitly when behavior depends on it.
+- Use isolation-safe patterns such as actor state, `AsyncSequence` wrappers, or thread-safe containers.
+- Verify callback counts and ordering explicitly when behavior depends on them.
 
 ### Actor-isolated counting pattern
 
@@ -110,8 +110,8 @@ actor EventCounter {
 
 ## Avoid legacy waiting anti-patterns
 
-- Do not return from test before async callback work completes.
-- Avoid sleeping/time-based waits as primary synchronization.
+- Do not return from a test before async callback work completes.
+- Avoid sleeping or time-based waits as primary synchronization.
 - Replace brittle waiting with awaitable conditions and deterministic synchronization points.
 
 ```swift
@@ -122,8 +122,8 @@ actor EventCounter {
 
 ## Actor isolation in tests
 
-- Isolate tests to a global actor (e.g. `@MainActor`) only when behavior truly requires it.
-- Keep non-UI tests off main actor to preserve realistic concurrency behavior.
+- Isolate tests to a global actor (such as `@MainActor`) only when behavior truly requires it.
+- Keep non-UI tests off the main actor to preserve realistic concurrency behavior.
 
 ### Main-actor test only when required
 

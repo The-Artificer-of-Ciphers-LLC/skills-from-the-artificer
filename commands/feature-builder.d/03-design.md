@@ -1,43 +1,42 @@
 # Take a part and design it
 
 ## 1. Take it
-1. **Look again, now**: issue state and labels, `gh pr list --repo <repo> --state open --search "<part>"`, and what merged since the plan (`git log --oneline <planned base>..origin/next -- <its files>`). An earlier part often changed the ground.
-2. No approval label → no code (hard rule 2).
-3. **Make the worktree and record it**, in one command:
+1. **Re-check current state now**: inspect issue state and labels, `gh pr list --repo <repo> --state open --search "<part>"`, and recent merges (`git log --oneline <planned base>..origin/next -- <its files>`). Earlier parts often change the baseline.
+2. If no approval label exists, write no code (hard rule 2).
+3. **Create and record the worktree** in one command:
    ```bash
    git fetch origin next && git worktree add <MAIN>/.claude/worktrees/<part>-<slug> -b feat/<part>-<slug> origin/next
    ```
-   A branch or worktree of this part that exists already is used, not made again. The prefix is one of `feat fix chore docs refactor test perf ci revert`. `claude/` is rejected. Set `branch`, `worktree` and `in_progress` in the run file, and write `00-run.json` in the worktree.
-4. **Set it up** in the background while you design: `npm ci` (a linked `node_modules` fails a lint), `npm run build:lib`, `codegraph init -y`.
-5. Memtrace available → publish the intent (`memtrace.md`, with `{"add_feature": {"surface": "function"}}`). Name the shared files too, such as `docs/README.md`: a list of symbols alone does not show a peer that you both edit the same page.
+   Reuse an existing branch or worktree for this part instead of recreating it. Use one of the prefixes `feat fix chore docs refactor test perf ci revert`; `claude/` is rejected. Record `branch`, `worktree`, and `in_progress` in the run file, and write `00-run.json` in the worktree.
+4. **Initialize the worktree** in the background while designing: run `npm ci` (a linked `node_modules` fails lint), `npm run build:lib`, and `codegraph init -y`.
+5. If Memtrace is available, publish the intent (`memtrace.md`, with `{"add_feature": {"surface": "function"}}`). Name shared files too, such as `docs/README.md`, because symbol lists alone do not warn peers editing the same page.
 
 ## 2. Design
-Three skills, each called for real with the `Skill` tool. They write the file with you; a design from memory skips exactly the cases that later came back as review findings.
+Invoke these three skills with the `Skill` tool so they co-author the design. Designing from memory misses edge cases.
 
-1. **`rubber-duck`**, autonomous: walk the logic with every input class, caller, runtime and platform. It fills the behavior table.
-2. **`grilling`**, against your own design: what is assumed, what breaks for someone who does not use the feature?
-3. **`skills-from-the-artificer`** with the design in one sentence, the files, and `preset: design-review`. For a feature, Hyrum (who relies on what we change), Gall (does it grow from something that works) and Zawinski (is it growing too much)
-   are the usual ones.
+1. **`rubber-duck`** (autonomous): trace the logic across every input class, caller, runtime, and platform to fill the behavior table.
+2. **`grilling`**: challenge your own design for unverified assumptions and regressions for users who do not use the feature.
+3. **`skills-from-the-artificer`** with a one-sentence design summary, the target files, and `preset: design-review`. For a feature, Hyrum, Gall, and Zawinski are the primary laws.
 
-Then ask for the blast radius of exactly the symbols this part changes. `critical` → look for a smaller cut. `UNKNOWN` or zero callers → check with the other tool.
+Then compute the blast radius for the exact symbols this part modifies. If the risk is `critical`, find a smaller cut. If the result is `UNKNOWN` or shows zero callers, verify with the other tool.
 
-**What this repo's features trip over.** Write down which ones apply, each as a task:
+**Common repository gotchas.** Record each applicable row as an explicit task:
 
 | You add | It also needs |
 |---|---|
-| a config key | the whitelist in `loadConfig`, or it is dropped without a word; docs; default |
-| an environment variable | every place that resolves it, not one |
-| a `.cts` module, a command, a workflow, an agent file | inventory and its manifest (after `build:lib`), glossary in `CONTEXT.md`, `.gitignore` and lint lists, size baseline, help and command docs |
-| a constant or parser that two places read | a test that fails when they drift apart |
-| a call to another program | what happens when it hangs or is missing; long argument lists on Windows |
-| paths | both separators, on every platform |
-| a hook or something installed | every runtime it is installed for, upgrade of an old install, uninstall |
-| text that a model reads | what the injection scan flags; size limits |
+| a config key | the allowlist in `loadConfig` (otherwise silently dropped), docs, default |
+| an environment variable | every place that resolves it, not just one |
+| a `.cts` module, command, workflow, or agent file | inventory and manifest (after `build:lib`), glossary in `CONTEXT.md`, `.gitignore` and lint lists, size baseline, help and command docs |
+| a constant or parser read by two places | a drift-detection test that fails when they diverge |
+| a call to an external program | handling for hangs and missing binaries; long argument lists on Windows |
+| paths | both separators on every platform |
+| a hook or installed artifact | every target runtime, upgrade from an old install, uninstall |
+| text read by a model | injection-scan compliance and size limits |
 
-`CLAUDE.md` (*Gotchas*), `TESTING-STANDARDS.md` and a `grep` in `CONTEXT.md` for the module's name have the current rules; they win over this table.
+`CLAUDE.md` (*Gotchas*), `TESTING-STANDARDS.md`, and a `grep` in `CONTEXT.md` for the module name hold the authoritative rules and override this table.
 
 ## 3. Write `40-design.md`
-In `<worktree>/.gsd/phase/<branch-slug>/`. Every section filled:
+Write `<worktree>/.gsd/phase/<branch-slug>/40-design.md` with every section complete:
 
 ```markdown
 ## Promises                 the ones this part owns, word for word, numbered as in the plan
@@ -51,8 +50,8 @@ In `<worktree>/.gsd/phase/<branch-slug>/`. Every section filled:
 ## Limits                   what it does not do; this goes into the PR
 ```
 
-The behavior table is the deliverable. A path that is not in it is not built and not tested. A success path once ignored a fault that had already been caught, because "file A faulty while file B is fine" was a row that nobody had written.
+The behavior table is the primary deliverable: any path omitted from it is neither built nor tested. Rationale: an earlier success path ignored a caught fault because the behavior table lacked a mixed-state row ("file A faulty while file B is fine").
 
-**A row whose "Afterwards" the issue leaves open is a question**, when a user would notice. Record it now, before you build one of the answers.
+**If the issue leaves a row's "Afterwards" cell open** and a user would notice, treat it as an owner question. Record the question now before implementing one answer.
 
-Next: `04-build.md`.
+Proceed to `04-build.md`.

@@ -1,6 +1,6 @@
 # SwiftUI Image Optimization Reference
 
-## Table of Contents
+## Contents
 
 - [AsyncImage Best Practices](#asyncimage-best-practices)
 - [SDK 27 Caching and Request Control](#sdk-27-caching-and-request-control)
@@ -33,19 +33,19 @@ AsyncImage(url: imageURL) { phase in
 .frame(width: 200, height: 200)
 ```
 
-For custom placeholders, replace `ProgressView()` in the `.empty` case with your placeholder view. For a fade-in, pass a transaction with an animation: `AsyncImage(url: imageURL, transaction: Transaction(animation: .easeInOut)) { phase in ... }`, and add `.transition(.opacity)` to the success case.
+For a custom placeholder, replace `ProgressView()` in the `.empty` case with your placeholder view. For a fade-in, pass a transaction with an animation: `AsyncImage(url: imageURL, transaction: Transaction(animation: .easeInOut)) { phase in ... }`. Then add `.transition(.opacity)` to the success case.
 
 ## SDK 27 Caching and Request Control
 
-On aligned 27 runtimes, `AsyncImage(url:)` uses standard HTTP caching according to response headers, with no code change. Apple ties this to the OS version, not to the SDK you build with. Do not add custom caching merely to obtain that default. If images still reload, first check the server's cache headers.
+On aligned 27 runtimes, `AsyncImage(url:)` uses standard HTTP caching according to response headers with no code changes. Apple ties this behavior to the OS version, not to the SDK you build with. Do not add custom caching only to obtain that default. If images still reload, check the server cache headers first.
 
-SDK 27 adds three `AsyncImage(request:)` initializer shapes (remaining labels match the `URL` initializers):
+SDK 27 adds three `AsyncImage(request:)` initializer shapes, with remaining parameter labels matching the `URL` initializers:
 
 - Bare `AsyncImage(request:)` — renders the loaded image directly, like `AsyncImage(url:)`
-- `content:` / `placeholder:` pair
+- `content:` and `placeholder:` pair
 - `transaction:` plus a `content:` closure that receives `AsyncImagePhase`
 
-The request carries a per-image `URLRequest`, including `cachePolicy` (`.returnCacheDataElseLoad`, `.returnCacheDataDontLoad`, `.reloadIgnoringLocalCacheData`, `.reloadRevalidatingCacheData`, `.useProtocolCachePolicy`). `asyncImageURLSession(_:)` supplies a configured `URLSession` and `URLCache` to a subtree.
+The request carries a per-image `URLRequest` with a `cachePolicy` (`.returnCacheDataElseLoad`, `.returnCacheDataDontLoad`, `.reloadIgnoringLocalCacheData`, `.reloadRevalidatingCacheData`, or `.useProtocolCachePolicy`). `asyncImageURLSession(_:)` supplies a configured `URLSession` and `URLCache` to a subtree.
 
 ```swift
 struct GalleryView: View {
@@ -71,7 +71,7 @@ struct GalleryView: View {
 }
 ```
 
-The request initializers and `asyncImageURLSession(_:)` require the aligned OS 27 releases (iOS, macOS, watchOS, tvOS, visionOS 27). Gate them for older deployment targets and retain `AsyncImage(url:)` as the fallback.
+The request initializers and `asyncImageURLSession(_:)` require the aligned OS 27 releases (iOS, macOS, watchOS, tvOS, and visionOS 27). Gate them for older deployment targets and keep `AsyncImage(url:)` as the fallback.
 
 ## Image Decoding and Downsampling (Optional Optimization)
 
@@ -142,7 +142,7 @@ OptimizedImageView(
 
 ### Reusable Downsampling Actor
 
-For production use, wrap the logic in an `actor` with scale-aware sizing and cache-disabled source options. Apply this pattern when the processor converts a target measured in SwiftUI points into pixels. Display scale belongs to the view's environment because it can differ by scene and display. Read it in the SwiftUI view and pass it into the processor; the actor should not consult global screen state. If the caller already supplies pixel dimensions, do not multiply by display scale again.
+For production use, wrap the logic in an `actor` with scale-aware sizing and cache-disabled source options. Apply this pattern when the processor converts a target measured in SwiftUI points into pixels. Display scale belongs to the view environment because it can differ by scene and display. Read it in the SwiftUI view and pass it into the processor. The actor must not read global screen state. If the caller already supplies pixel dimensions, do not multiply by display scale again.
 
 ```swift
 actor ImageProcessor {
@@ -188,23 +188,26 @@ struct ProcessedImageView: View {
 }
 ```
 
-Key details: `kCGImageSourceShouldCache: false` on the source prevents the full-resolution image from being cached in memory. Multiplying the point target size by the view's `displayScale` produces the required pixel size and updates correctly if the scene moves to a display with a different scale. `kCGImageSourceShouldCacheImmediately: true` on the thumbnail forces decoding at creation time rather than at first render.
+Key details:
+- `kCGImageSourceShouldCache: false` on the source prevents memory caching of the full-resolution image.
+- Multiplying the point target size by `displayScale` computes the pixel size and updates when the scene moves to another display.
+- `kCGImageSourceShouldCacheImmediately: true` on the thumbnail decodes the image at creation time instead of at first render.
 
 ### When to Suggest This Optimization
 
-Mention this optimization when you see `UIImage(data:)` usage, particularly in:
-- Scrollable content (List, ScrollView with LazyVStack/LazyHStack)
+Suggest this optimization when you see `UIImage(data:)` usage, particularly in:
+- Scrollable content (`List`, `ScrollView` with `LazyVStack` or `LazyHStack`)
 - Grid layouts with many images
 - Image galleries or carousels
-- Any scenario where large images are displayed at smaller sizes
+- Any scenario where large images display at smaller sizes
 
-**Don't automatically apply it**—present it as an optional improvement for performance-sensitive scenarios.
+**Do not automatically apply it** — present it as an optional improvement for performance-sensitive scenarios.
 
 ## UIImage Loading and Memory
 
 ### UIImage(named:) Caches in System Cache
 
-`UIImage(named:)` adds images to the system cache, which can cause memory spikes when loading many images (e.g., in a slider or gallery). For single-use or frequently-rotated images, use `UIImage(contentsOfFile:)` to bypass the cache:
+`UIImage(named:)` adds images to the system cache, which can cause memory spikes when loading many images (for example, in a slider or gallery). For single-use or frequently rotated images, use `UIImage(contentsOfFile:)` to bypass the cache:
 
 ```swift
 // Caches in system cache -- memory builds up
@@ -217,7 +220,7 @@ let image = UIImage(contentsOfFile: path)
 
 ### NSCache for Controlled Image Caching
 
-When image processing (resizing, filtering) is needed, use `NSCache` with a `countLimit` to bound memory instead of relying on system caching:
+When image processing (resizing or filtering) is needed, use `NSCache` with a `countLimit` to bound memory instead of relying on system caching:
 
 ```swift
 struct ImageCache {
@@ -252,7 +255,7 @@ Image(systemName: "antenna.radiowaves.left.and.right")
     .symbolEffect(.variableColor)
 ```
 
-Variants are available via naming convention: `star.circle.fill`, `star.square.fill`, `folder.badge.plus`.
+Variants follow a naming convention: `star.circle.fill`, `star.square.fill`, and `folder.badge.plus`.
 
 ## Summary Checklist
 
@@ -266,4 +269,4 @@ Variants are available via naming convention: `star.circle.fill`, `star.square.f
 - [ ] Consider image caching for frequently accessed images
 - [ ] Use SF Symbols with appropriate rendering modes
 
-**Performance Note**: Image downsampling is an optional optimization. Only suggest it when you encounter `UIImage(data:)` usage in performance-sensitive contexts like scrollable lists or grids.
+**Performance Note**: Image downsampling is an optional optimization. Suggest it only when you encounter `UIImage(data:)` usage in performance-sensitive contexts such as scrollable lists or grids.
