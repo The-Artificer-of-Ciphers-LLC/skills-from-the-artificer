@@ -7,7 +7,7 @@ Start two fresh `maintainer-reviewer` agents with `model: "opus"` (`agents.md` p
 
 | Reviewer | Skill | Focus |
 |---|---|---|
-| A | `code-review`, fixed point `origin/next` | Standards and Spec: must-haves, wrong logic, broken callers, missed inputs, duplicate helpers, untestable assertions, false text |
+| A | `code-review`, fixed point `origin/next` | Standards and Spec: must-haves, wrong logic, broken callers, missed inputs, duplicate helpers, tests that cannot fail, false text |
 | B | `security-review` | Newly trusted input, paths, argv, secrets, prompt text, newly permitted guard cases |
 
 Reviewers only read files. They do not run tests, modify files, or write to GitHub.
@@ -15,7 +15,7 @@ Reviewers only read files. They do not run tests, modify files, or write to GitH
 Meanwhile, run the graph pass yourself on `git diff origin/next...HEAD`: call `find_cross_module_issues`, `find_code_review_issues`, and `get_cochange_context` for each changed file. If a co-changing file is missing from the diff, verify whether it needs an update. Without Memtrace, run `codegraph impact` on each changed symbol.
 
 ## 2. Process findings
-- **Verify each finding against the code first.** Reviewers make mistakes; treat each claim as a lead.
+- **Verify each finding against the code first.** Reviewers make mistakes. Treat each claim as a lead.
 - If a finding is valid at any severity, fix it in this PR even if it predates your change.
 - If a finding is invalid, record the proof rather than an opinion.
 - If a finding requires behavior different from the issue specification, ask the owner.
@@ -39,6 +39,6 @@ Record only what actually ran and who ran it:
   "graph_pass": { "tool": "memtrace | codegraph", "ran": ["find_cross_module_issues"], "issues": 0 } }
 ```
 
-Set `disposition` to `fixed <sha>` or `not a defect: <proof>`. Use `skill_called: false` only when the skill could not run, and record the reason beside it. A clean review of an older commit still counts if only docs, the changeset, or a clean rebase followed. New code requires a new review.
+Set `disposition` to `fixed <sha>` or `not a defect: <proof>`. Use `skill_called: false` only when the skill could not run, and record the reason beside it. A clean review of an older commit still counts if only docs, the changeset, or a clean rebase followed. New code requires a review.
 
 Next: `05-ship.md`.

@@ -1,9 +1,9 @@
 # Ship: one stretch, no pause
 
-Start this step with a recorded pass for the current commit and a clean review. Complete all actions below in one visit to the worktree, ending with the PR in the merge queue.
+Start this step with a recorded pass for the current commit and a clean review. Complete all actions below in one visit to the worktree and in one turn, ending with the PR in the merge queue.
 
 ## 1. Final checks
-- Verify that **every must-have** in the diagnosis has a passing test or command output. If one is missing, build it; if it cannot be met, set `needs-decision` and open no PR.
+- Verify that **every must-have** in the diagnosis has a passing test or command output. If one is missing, build it. If it cannot be met, set `needs-decision` and open no PR.
 - Run `git fetch origin next`, then `git merge-tree --write-tree origin/next HEAD`. **Being behind is fine** because the queue builds the merge itself. Rebase only on a conflict: run `git rebase origin/next`, resolve conflicts, regenerate derived files instead of merging them manually, and re-test.
 - Never run `git reset --soft` onto a moved base, because it reverts others' merged work. Before pushing, verify `git diff --stat origin/next...HEAD` lists only your files.
 - Verify `npm run lint:ci` exited 0 **on this commit**.
@@ -12,8 +12,8 @@ Start this step with a recorded pass for the current commit and a clean review. 
 ## 2. Write the PR body
 Fill all sections of `.github/PULL_REQUEST_TEMPLATE/fix.md` using the Write tool into `SCRATCH/<N>/pr.md`.
 
-- Format the title as **`fix(#<N>): <what is right now>`**. The issue number is required; a scope alone fails a check and delays the queue.
-- Include `Fixes #<N>`. Using `Refs` alone fails when product code changed; a partial slice requires its own issue and owner approval.
+- Format the title as **`fix(#<N>): <what is right now>`**. The issue number is required. A scope alone fails a check and delays the queue.
+- Include `Fixes #<N>`. Using `Refs` alone fails when product code changed. A partial slice requires its own issue and owner approval.
 - Name this commit and real numbers in the self-test report. List anything that did not run as not run.
 - State only what was done. Omit open questions, unticked must-haves, and "follow-up on request", because the gate rejects them and nobody reads merged PRs.
 
@@ -27,7 +27,7 @@ git push -u origin fix/<N>-<slug>
 GSD_PR_GATES_OK=1 gh pr create --repo <repo> --base next --head fix/<N>-<slug> --title "fix(#<N>): …" --body-file <SCRATCH>/<N>/pr.md
 ```
 
-**Immediately** replace `pr: 0` with the new PR number in the changeset, and commit. Carry the pass over using the verify command from `03-test-and-fix.md`. Because only the changeset changed, it finishes in seconds. Push the commit, and update `head_sha` in the self-test report if required. (Rationale: backfill the PR number as soon as it exists.)
+**Immediately** replace `pr: 0` with the new PR number in the changeset, and commit. Carry the pass over using the verify command from `03-test-and-fix.md` with the new commit. Because only the changeset changed, it finishes in seconds. Push the commit, and update `head_sha` in the self-test report if required. (Rationale: backfill the PR number as soon as it exists.)
 
 ## 4. Record and enqueue
 Write `80-ship.json` in the issue artifact folder:

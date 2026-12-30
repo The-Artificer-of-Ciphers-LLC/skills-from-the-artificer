@@ -1,7 +1,7 @@
 # The plan, and the owner's yes
 
 ## 1. One part or several?
-Split the work into parts if the issue is an epic, has sub-issues, lists phases, or exceeds one PR. Otherwise, use one part and skip directly to section 4.
+Split the work into parts if the issue is an epic, has sub-issues, lists phases, or exceeds one PR that a person can review. Otherwise, use one part and skip directly to section 4.
 
 ## 2. Cut the parts
 - **Make each part one issue and one PR that is useful or harmless alone.** Keep `next` working after each merge.
@@ -16,7 +16,7 @@ Split the work into parts if the issue is an epic, has sub-issues, lists phases,
 ## 3. Coverage
 Run `adr-phase-coverage` with the numbered promises and parts. Assign each promise to one part so none is missed or duplicated. Revise the plan until coverage is exact.
 
-Then challenge the plan with the `grilling` skill. Identify which part might double in size, what breaks in between, and what remains unverified.
+Then challenge the plan with the `grilling` skill. Identify which part might double in size, what breaks for an existing user in between, and what remains unverified.
 
 ## 4. Write it down
 Record the parts in the run file with title, `after`, and state `queued`. Put any part without an issue into `planned` (`{"title": "…", "after": ["<title or number>"]}`) until section 6 assigns its number. `issues` accepts only real issue numbers, and scripts reject the file otherwise.
@@ -33,10 +33,10 @@ With `--autonomous`, the plan counts as approved, including sub-issues that the 
 With `--plan-only`, display the plan, set every part to `skipped` ("plan only"), empty `planned`, and proceed to cleanup and reporting in `05-finish.md`.
 
 1. Ask each **open behavior** from `01-research.md` with one `AskUserQuestion`, placing your recommendation first.
-2. Ask for **plan approval** last. State the PR count, sub-issues to create, and labels to set. State that approval authorizes pushing, opening, and enqueueing all parts without asking again. Note that `GSD_PR_GATES_OK=1` is set after checks pass.
+2. Ask for **plan approval** last. State the PR count, sub-issues to create, and labels to set. State that approval authorizes pushing, opening, and enqueueing all parts without asking again. Note that `GSD_PR_GATES_OK=1` is set once tests, reviews, and lint are clean.
    Options: build it all (recommended) · only part 1 for now · change the plan.
 
-Record the answer and timestamp in `plan_approved`. An approval covers the entire plan overnight and across compactions; do not ask again at part 2.
+Record the answer and timestamp in `plan_approved`. An approval covers the entire plan overnight and across compactions. Do not ask again at part 2.
 
 If the owner picks "only part 1", mark the others `skipped` ("later, owner"). If a label is refused, mark the part `skipped`. If no label exists yet, mark it `needs-decision`.
 
@@ -50,4 +50,4 @@ Immediately after approval, create all planned issues with `GSD_ISSUE_TRIAGE_OK=
 Start the loop with `03-design.md` for the first ready part.
 
 ## When the plan changes later
-If a part is wrong, too big, or unnecessary, pause it and keep others running. Ask once with the new cut. Changing how a part is built is not a plan change; dropping a promise always is.
+If a part is wrong, too big, or unnecessary, pause it and keep others running. Ask once with the new cut. Changing how a part is built is not a plan change. Dropping a promise always is.

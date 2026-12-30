@@ -12,9 +12,9 @@ Write `50-test-matrix.md` before writing any test. Use the `qa-test-architect` s
 
 Follow the test rules in `TESTING-STANDARDS.md` and `CONTRIBUTING.md`:
 - Test behavior, never source text (`readFileSync` + `includes`).
-- Avoid elapsed-time waits and longer timeouts; wait for a signal and inject the clock.
+- Do not use elapsed time or a longer timeout. Wait for a signal and inject the clock.
 - Simulate file errors by patching an `fs` method and restoring it in `finally`, not with `chmod` (which root ignores).
-- Do not use a bare `return` to skip a test because it counts as a pass; use `t.skip()`.
+- Do not use a bare `return` to skip a test because it counts as a pass. Use `t.skip()`.
 
 ## 2. Write the test and fix
 Assign the work to an agent (`agents.md`) with the diagnosis and the matrix. Use one writer agent per worktree in this order:
@@ -27,7 +27,7 @@ Read the full diff yourself with `git diff origin/next...HEAD`. Treat an agent r
 
 **Handle every other finding in one of two ways:**
 - **Fix it here (default):** Fix adjacent old bugs, bad tests, and wrong comments in this PR.
-- **File a separate issue:** If the finding is separate, large, and older, ask to file an issue. After approval, record its number in `findings_not_fixed`.
+- **File a separate issue:** If the finding is separate, large, and older, so that it would bury this fix, ask to file an issue. After approval, record its number in `findings_not_fixed`.
 
 ## 3. Before the test run
 Test runs take a long time, and these checks catch common failures. Run them first, combined in one command where possible:
@@ -55,7 +55,7 @@ Read the `gsd-test-verify` skill once per run of this command. Note two newer re
 
 - **Use both machines:** A worktree allows one run per machine, so run the RED commit on one machine and the fixed commit on the other. Keep both machines busy by assigning another issue to a free machine. A machine is free when none of your runs is on it. Ignore load average, which counts disk-wait tasks and previously misrouted runs to the slower machine.
 - **Verify RED fails for the right reason:** Row 1 must fail with your assertion, and all other tests must pass. Record the SHA in the matrix. If RED passes, the test does not demonstrate the bug.
-- **Run review in parallel:** Start the review (`04-review.md`) during the GREEN run when a machine is free. If review changes code, stop the old run immediately (`gsd-test-verify` step 7, exact PID). Stop the waiter, then start a new waiter without that log. If `LOG … quiet for 60 minutes` appears, check whether that run is still alive.
+- **Run review in parallel:** Start the review (`04-review.md`) during the GREEN run when a machine is free. If review changes code, stop the old run immediately (`gsd-test-verify` step 7). Stop only a run that you started, by exact PID. Stop the waiter, then start a new waiter without that log. If `LOG … quiet for 60 minutes` appears, check whether that run is still alive.
 - Do not use `npm test` or `node --test`, because they are blocked here. `gsd-test` is the only allowed runner.
 
 ## 5. Read the verdict

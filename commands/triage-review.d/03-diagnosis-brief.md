@@ -37,7 +37,7 @@ If a call fails or is refused, apply the retries in `memtrace.md` and then use t
 ## Negative space
 ## Not checked
 ```
-- *Evidence calls made*: write one line per call with the tool name and result; for a failed call, include the exact error.
+- *Evidence calls made*: write one line per call with the tool name and result. For a failed call, include the exact error.
 - *Negative space*: describe behavior that resembles this symptom and must not change.
 - Do not write a `Verified` section. That section belongs to the parent session.
 

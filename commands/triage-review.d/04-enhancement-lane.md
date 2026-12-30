@@ -1,6 +1,6 @@
 # Step 4: enhancements
 
-The maintainer decides on enhancements; this lane prepares the facts for a quick decision. Skip this step under `--defects-only`.
+The maintainer decides on enhancements. This lane prepares the facts for a quick decision. Skip this step under `--defects-only`.
 
 ## 1. Prepare
 - **Read the request** and every comment. Verify each stated fact against the source with `file:line`, and correct any false premise.
@@ -19,9 +19,9 @@ Ask using `AskUserQuestion` with **one question per call**. Because the maintain
 - Offer these options: Approve, Approve only part (name it), Deny, or Need more info. Never offer Skip, Defer, Later, or Keep waiting.
 - Settle design choices and the verdict together when one answer covers both. Ask a follow-up only when the first answer requires it.
 
-If the maintainer replies with an instruction instead of an option, follow it. For "Research the right way for X", research it and ask again. For "Explain this", include the explanation inside the next question rather than above it. If the maintainer dismisses a question, stop and wait for instructions.
+**An answer that is not one of the options is an instruction.** Follow it. For "Research the right way for X", research it and ask again. For "Explain this", include the explanation inside the next question rather than above it. If the maintainer dismisses a question, stop and wait for instructions.
 
-**For issues filed by the owner** (`author.login` matches the owner), never offer Deny. Rationale: filing the issue expresses the owner's intent to have it. Ask only about open design choices; if none are open, record it as approved with `"source": "owner-filed"`.
+**For issues filed by the owner** (`author.login` matches the owner), never offer Deny. Rationale: filing the issue expresses the owner's intent to have it. Ask only about open design choices. If none are open, record it as approved with `"source": "owner-filed"`.
 
 **Do not wait on another open issue or PR.** Evaluate each issue against `next`.
 
@@ -39,7 +39,7 @@ The `source` field identifies who made the decision. Never record a verdict that
 | Verdict | Tracker |
 |---|---|
 | Approve | Comment with the decision and each ruling. Add `approved-enhancement` and remove `needs-triage`. |
-| Approve part | Comment naming what is approved and what is denied. Keep the issue open and queue the denied part. |
+| Approve part | Comment with each ruling, naming what is approved and what is denied. Add `approved-enhancement` and remove `needs-triage`. Keep the issue open and queue the denied part. |
 | Deny | Queue the entry in `40-oos-queue.json`. Comment with the reason, add `enhancement` and `wontfix`, remove `needs-triage`, and close as `not planned`. |
 | Need more info | Comment with the exact question for the reporter. Add `needs-reproduction` and remove `needs-triage`. |
 

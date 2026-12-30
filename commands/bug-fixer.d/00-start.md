@@ -24,7 +24,7 @@ gh pr list --repo <repo> --author app/dependabot --state open --json number,titl
 ```
 
 - **Newest finished run is not `success`:** The base is red. Follow `06-queue.md`, *Red base*, before any other work.
-- **An advisory has no merged bump:** `npm-integrity-gate` fails in every test run regardless of the diff. If a Dependabot PR for the advisory is queued, wait for it to merge. Otherwise, include the lockfile-only bump as a separate commit in your PR without asking.
+- **An advisory has no merged bump:** `npm-integrity-gate` fails in every test run regardless of the diff. If a Dependabot PR for the advisory is queued, let it merge. Otherwise, include the lockfile-only bump as a separate commit in your PR without asking.
 
 Verify base health again before each test run. A base that turns red during a run resembles a regression in your branch.
 
@@ -45,7 +45,7 @@ Omit issues labeled `enhancement` or `feature`. For the remaining issues, determ
 | The fix requires an unmerged PR | `skipped`, reason names the PR (do not skip merely because it is easier after that PR) |
 | `needs-maintainer-review` appears beside `confirmed-bug` | Workable: a bot adds that label, and only a comment from the owner overrides it |
 | A `Coupled:` line appears in the Agent Brief | Inspect the named issues too, and fix them together when they share one defect |
-| Several defects appear in one issue | If the owner filed it, fix all defects in one PR; otherwise ask whether to split it |
+| Several defects appear in one issue | If the owner filed it, fix all defects in one PR. Otherwise ask whether to split it |
 
 Order the queue by priority or severity label, then oldest first. Write `queue.json`, including any `needs-decision` entries from an earlier run.
 
