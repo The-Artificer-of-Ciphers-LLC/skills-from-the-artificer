@@ -159,6 +159,42 @@ test('classify: the newest entry of a name counts', () => {
   assert.strictEqual(classify(pr(armed, [ctx('s', 'SUCCESS', { createdAt: '2026-01-02T00:00:00Z' }), ctx('s', 'FAILURE')])).state, 'GREEN BUT NOT QUEUED');
 });
 
+test('classify: not green while other checks run, because a required check can be listed only after them', () => {
+  const shard = (name) => run(name, null, { isRequired: false });
+  const c = classify(pr(armed, [run('t', 'SUCCESS'), shard('shard 1'), shard('shard 2')]));
+  assert.strictEqual(c.state, 'ARMED');
+  assert.strictEqual(c.attention, false);
+  assert.strictEqual(c.details, 'no required check pending, 2 other checks running');
+  // A check that really failed needs the agent now, also while others run.
+  const red = run('lint', 'FAILURE', { isRequired: false });
+  assert.strictEqual(classify(pr(armed, [run('t', 'SUCCESS'), red, shard('shard 1')])).state, 'GREEN BUT NOT QUEUED');
+  // A cancelled one does not: a newer run of it can still come.
+  const gone = run('lint', 'CANCELLED', { isRequired: false });
+  assert.strictEqual(classify(pr(armed, [run('t', 'SUCCESS'), gone, shard('shard 1')])).state, 'ARMED');
+});
+
+test('classify: a cancelled required check of an armed PR is RED only when nothing runs any more', () => {
+  const gone = run('link', 'CANCELLED');
+  const c = classify(pr(armed, [gone, run('t', null)]));
+  assert.strictEqual(c.state, 'ARMED');
+  assert.strictEqual(c.attention, false);
+  assert.strictEqual(c.details, '1 required check pending (cancelled, maybe replaced: link)');
+  assert.strictEqual(classify(pr(armed, [gone, run('t', 'SUCCESS')])).state, 'RED');
+  assert.strictEqual(classify(pr(armed, [gone, run('u', 'FAILURE'), run('t', null)])).details, 'link, u');
+  assert.strictEqual(classify(pr({}, [gone, run('t', null)])).state, 'RED');
+});
+
+test('classify: a cancelled older run of a required check is named when the PR is not queued', () => {
+  const later = { startedAt: '2026-01-02T00:00:00Z' };
+  const c = classify(pr(armed, [run('link', 'SUCCESS', later), run('link', 'CANCELLED')]));
+  assert.strictEqual(c.state, 'GREEN BUT NOT QUEUED');
+  assert.strictEqual(c.details, '(a cancelled run can block the queue: link)');
+  // Both runs can start in the same second.
+  assert.strictEqual(classify(pr(armed, [run('link', 'CANCELLED'), run('link', 'SUCCESS')])).details, c.details);
+  const other = { isRequired: false };
+  assert.strictEqual(classify(pr(armed, [run('o', 'SUCCESS', { ...later, ...other }), run('o', 'CANCELLED', other)])).details, '');
+});
+
 test('classify: NOT QUEUED carries the removal reason; control characters are removed', () => {
   const removal = { reason: 'failed\x1b[31m checks', createdAt: '2026-01-03T00:00:00Z' };
   assert.strictEqual(classify(pr({ timelineItems: { nodes: [removal] } })).details, 'last removal: failed checks at 2026-01-03T00:00:00Z');

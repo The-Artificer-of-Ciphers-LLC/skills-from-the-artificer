@@ -40,15 +40,21 @@ const clean = (s) => String(s)
 
 // ---------------------------------------------------------------- classifier
 
-/** Newest entry per check name, each reduced to { name, required, pending, failed }. */
+/**
+ * Newest entry per check name, each reduced to { name, required, pending, failed, cancelled, lostRun }.
+ * lostRun: another run of the same name was cancelled.
+ */
 function checksOf(nodes) {
   const newest = new Map();
+  const withCancelled = new Set(); // names with a cancelled run
   for (const c of nodes) {
     if (!c) continue;
     const isStatus = c.context !== undefined;
     const name = isStatus ? c.context : c.name;
     // A check run without a start time has not started yet, so it is the newest.
     const at = (isStatus ? c.createdAt : c.startedAt) || '9999';
+    const cancelled = !isStatus && c.conclusion === 'CANCELLED';
+    if (cancelled) withCancelled.add(name);
     const prev = newest.get(name);
     if (prev && prev.at > at) continue;
     newest.set(name, {
@@ -57,9 +63,10 @@ function checksOf(nodes) {
       required: c.isRequired === true,
       pending: isStatus ? c.state === 'PENDING' || c.state === 'EXPECTED' : c.status !== 'COMPLETED',
       failed: FAILED.has(isStatus ? c.state : c.conclusion),
+      cancelled,
     });
   }
-  return [...newest.values()];
+  return [...newest].map(([key, c]) => ({ ...c, lostRun: withCancelled.has(key) && !c.cancelled }));
 }
 
 /** Newest comment or review by a person (not a bot) later than `seen`, or null. Text is never read. */
@@ -118,10 +125,22 @@ function prState(pr) {
     return done('IN QUEUE', false, e ? `${e.position}/${e.state}` : '',
       redRequired.length ? `(red on the PR: ${redRequired.join(', ')})` : '');
   }
-  if (redRequired.length) return done('RED', true, redRequired.join(', '));
+  const running = checks.filter((c) => c.pending).length;
+  // While something runs, a newer run can still replace a cancelled one.
+  const maybeReplaced = Boolean(pr.autoMergeRequest) && running > 0 &&
+    failed.every((c) => !c.required || c.cancelled);
+  if (redRequired.length && !maybeReplaced) return done('RED', true, redRequired.join(', '));
   if (pr.autoMergeRequest) {
-    if (pending) return done('ARMED', false, `${pending} required check${pending === 1 ? '' : 's'} pending`);
-    return done('GREEN BUT NOT QUEUED', true);
+    const replaced = redRequired.length ? `(cancelled, maybe replaced: ${redRequired.join(', ')})` : '';
+    if (pending) return done('ARMED', false, `${pending} required check${pending === 1 ? '' : 's'} pending`, replaced);
+    // GitHub does not list a required check that waits for other jobs before those jobs end.
+    if (running && (replaced || failed.every((c) => c.required || c.cancelled))) {
+      return done('ARMED', false, `no required check pending, ${running} other check${running === 1 ? '' : 's'} running`, replaced);
+    }
+    // GitHub can count the cancelled run of another workflow run although a newer one passed.
+    const lost = checks.filter((c) => c.required && c.lostRun).map((c) => c.name);
+    return done('GREEN BUT NOT QUEUED', true,
+      lost.length ? `(a cancelled run can block the queue: ${lost.join(', ')})` : '');
   }
   return done('NOT QUEUED', true,
     removal ? clean(`last removal: ${removal.reason || 'no reason given'} at ${removal.createdAt}`) : '');

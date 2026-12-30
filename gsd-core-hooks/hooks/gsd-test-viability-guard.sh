@@ -130,7 +130,7 @@ fi
 
 # --- 3. LOCAL: it's the Go client, not the legacy bash script -----------
 help_out="$(gsd-test --help 2>&1 || true)"
-if ! printf '%s' "$help_out" | grep -q -- '-head' || ! printf '%s' "$help_out" | grep -q -- '-bench'; then
+if ! grep -q -- '-head' <<< "$help_out" || ! grep -q -- '-bench' <<< "$help_out"; then
   deny "gsd-test-viability-guard BLOCKED — \`gsd-test\` on PATH is the legacy
 bash client, not the Go runner.
 
