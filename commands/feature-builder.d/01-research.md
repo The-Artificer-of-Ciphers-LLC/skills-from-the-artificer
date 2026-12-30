@@ -13,7 +13,7 @@ Check these conditions before spending further effort. Each positive check is a 
 
 | Check | If so |
 |---|---|
-| **Approved?** `approved-feature`, `approved-enhancement`, or a confirmed chore | If missing, continue research with no code; the plan proposes the label. If approved "with conditions", the conditions are promises too. |
+| **Approved?** `approved-feature`, `approved-enhancement`, or a confirmed chore | If missing, continue research with no code. The plan proposes the label. If approved "with conditions", the conditions are promises too. |
 | **Already there?** Search the code for the capability, not for the issue's words | Show where it exists, and propose closing the issue |
 | **Really a bug?** It should already work, or it worked before | Propose `confirmed-bug` and `/bug-fixer` |
 | **Turned down before?** `grep -rli "<key terms>" .out-of-scope/` | Read its *Revisit if* section. If not satisfied, ask the owner. |

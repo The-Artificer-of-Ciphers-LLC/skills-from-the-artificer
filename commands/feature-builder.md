@@ -8,12 +8,12 @@ allowed-tools: Bash, Read, Write, Edit, Grep, Glob, Agent, Skill, AskUserQuestio
 
 Arguments given: `$ARGUMENTS`
 
-Deliver one feature, enhancement, or epic from its issue to a merged PR for every promised part. The owner approves the plan once. After approval, the run continues automatically without stopping. (Rationale: stops cost hours; earlier runs required 129 manual restarts across 54 sessions.)
+Deliver one feature, enhancement, or epic from its issue to a merged PR for every promised part. The owner approves the plan once. After approval, the run continues automatically without stopping. (Rationale: stops cost hours. Earlier runs required 129 manual restarts across 54 sessions.)
 
 | Goal | Enforcement mechanism |
 |---|---|
 | Build the right feature once | `01-research.md`: verify approval, recorded decisions, and existing code |
-| Deliver every promise in the issue | Assign one owner per promise in the plan; run `adr-phase-coverage` before and after |
+| Deliver every promise in the issue | Assign one owner per promise in the plan. Run `adr-phase-coverage` before and after |
 | Design before coding | Write `40-design.md` before editing `src/`, and `50-test-matrix.md` before writing tests |
 | Ship only reviewed code | Run two fresh reviewers and write `60-review.json` before pushing |
 | Document user-facing usage | Write `70-docs.json` before opening the PR |
@@ -69,10 +69,10 @@ The Stop hook reads the run file and blocks termination if open items lack a run
 ## Hard rules
 
 1. **The approved plan authorizes all execution steps.** Rationale: owner ruling to approve once. It covers worktrees, branches, commits, pushes, and `--force-with-lease` on own branches. It also covers planned sub-issues, labels, PRs, `GSD_PR_GATES_OK=1`, enqueueing, re-queueing after fixes, epic boxes, and fast-forwarding `next` in `MAIN`. `GSD_PR_GATES_OK=1` asserts that tests passed on this commit, both reviews are clean, and `lint:ci` is 0. Include this token in the plan question because `CLAUDE.md` requires the owner to authorize it. Set `GSD_PR_GATES_OK=1` only when all three statements are true.
-2. **Write no code before issue approval.** Each part's issue needs `approved-feature`, `approved-enhancement`, or confirmed chore status before any file edit. (`CONTRIBUTING.md` closes unapproved PRs.) Propose labels in the plan; never apply an unlisted label.
+2. **Write no code before issue approval.** Each part's issue needs `approved-feature`, `approved-enhancement`, or confirmed chore status before any file edit. (`CONTRIBUTING.md` closes unapproved PRs.) Propose labels in the plan. Never apply an unlisted label.
 3. **Deliver the full approved scope and nothing extra.** Every promise in the plan must be delivered. Expanding scope beyond the approved plan requires new owner approval.
 4. **Target `next` as the base branch for every PR.** Never target another branch. GitHub excludes non-`next` PRs from the merge queue. Start a dependent part only after its prerequisite PR has **merged**.
-5. **Enqueue the PR immediately** in the same turn that opens it, while checks are still running. The merge queue does not pull PRs automatically. Never wait for a merge; start the next ready part.
+5. **Enqueue the PR immediately** in the same turn that opens it, while checks are still running. The merge queue does not pull PRs automatically. Never wait for a merge. Start the next ready part.
 6. **Investigate every failure before acting.** For a failing test, check, or queue ejection, read the log. Identify the mechanism, and fix the cause. Never re-run or re-queue without proof of cause (`06-queue.md`). (Rationale: owner ruling against blind re-queues.)
 7. **Fix or file every defect you find.** By default, fix the defect in the current PR. Do this even if it predates your change. If the defect is large and separate, ask the owner before filing a new issue.
 8. **Read the full conversation of an issue or PR** before acting on it, including comments, reviews, inline comments, and threads. Comments often contain the approved design.
@@ -117,7 +117,7 @@ Store all local state in one of three locations so cleanup can remove it cleanly
   "issues": [ { "issue": 4910, "title": "…", "after": [4909], "state": "queued", "branch": null, "worktree": null, "pr": null, "reason": null, "decision": null } ] }
 ```
 
-Set `epic` to `null` for a single-part feature. List prerequisite merged parts in `after`. Each `issue` value is a number; list uncreated parts in a `planned` array beside `issues`. A `parked` entry may also include `"hold": "base"` and `"comment_seen": "<ISO time>"` per `06-queue.md`.
+Set `epic` to `null` for a single-part feature. List prerequisite merged parts in `after`. Each `issue` value is a number. List uncreated parts in a `planned` array beside `issues`. A `parked` entry may also include `"hold": "base"` and `"comment_seen": "<ISO time>"` per `06-queue.md`.
 
 | State | Meaning |
 |---|---|
@@ -125,9 +125,9 @@ Set `epic` to `null` for a single-part feature. List prerequisite merged parts i
 | `in_progress` | Actively worked, or returned from the queue for fixes |
 | `parked` | PR is open and enqueued. Use it for nothing else |
 | `merged` | GitHub reports the PR as merged |
-| `needs-decision` | Waiting for owner input; `decision` = `{"question": "…", "tried": "…", "options": ["…"]}` |
-| `skipped` | Excluded by owner choice or an argument; `reason` explains why. Name its promises in the report. |
-| `closed` | Closed on GitHub without this run's PR; `reason` explains how |
+| `needs-decision` | Waiting for owner input. `decision` = `{"question": "…", "tried": "…", "options": ["…"]}` |
+| `skipped` | Excluded by owner choice or an argument. `reason` explains why. Name its promises in the report. |
+| `closed` | Closed on GitHub without this run's PR. `reason` explains how |
 
 | Artifact | Written in | Blocked action when missing |
 |---|---|---|
@@ -136,7 +136,7 @@ Set `epic` to `null` for a single-part feature. List prerequisite merged parts i
 | `50-test-matrix.md` | `03-test-and-fix.md` | Edits in `tests/` |
 | `60-review.json` | `04-review.md` | `git push` |
 | `70-docs.json` | `04-build.md` | `gh pr create` (also validates contents) |
-| `80-ship.json` | `05-ship.md` | None; cleanup reads the PR number from it |
+| `80-ship.json` | `05-ship.md` | None. Cleanup reads the PR number from it |
 
 In a session running in `MAIN` or via subagents, edit gates do not fire automatically because they check the session directory. Follow the artifact order (`design`, `matrix`, `code`) anyway.
 
@@ -144,7 +144,7 @@ If a gate requests a missing file, do not ask the owner. Complete the underlying
 
 ## Tools
 
-**Use Memtrace for code discovery while available; fall back to CodeGraph and git.** (Rationale: owner ruling set this tool order.) Read `memtrace.md` before first use. Never invoke Memtrace through Bash.
+**Use Memtrace for code discovery while available. Fall back to CodeGraph and git.** (Rationale: owner ruling set this tool order.) Read `memtrace.md` before first use. Never invoke Memtrace through Bash.
 
 | Question | Memtrace | Fallback |
 |---|---|---|
@@ -159,12 +159,12 @@ If a gate requests a missing file, do not ask the owner. Complete the underlying
 | Rule | Reason |
 |---|---|
 | Read indexed source with the tools above, not `sed`, `cat`, `grep`, or `Read` | Caused 608 denials in 50 sessions. `grep` and `Read` are allowed for `.md`, `.json`, `.yml`, and logs. |
-| Start the run in `MAIN`; run git, push, PR, and enqueue commands from the part's worktree (`cd <worktree> && …`) | Sessions started in a linked worktree cannot run git elsewhere (265 denials). Use `EnterWorktree` per `00-start.md`. |
+| Start the run in `MAIN`. Run git, push, PR, and enqueue commands from the part's worktree (`cd <worktree> && …`) | Sessions started in a linked worktree cannot run git elsewhere (265 denials). Use `EnterWorktree` per `00-start.md`. |
 | Run tests detached (`nohup … > <log> 2>&1 &`) with `--bench plex2` or `--bench holodeck`, without `timeout` or `run_in_background` | Enforced by three guards (200 denials). |
 | Wait with `bug-watch.cjs wait` in a background task | Guards deny foreground `sleep` loops and `pgrep` polling. |
-| Set `model` on every agent call; delegate coding to agents (`agents.md`) | The tier guard blocks more than five small direct edits per prompt. |
+| Set `model` on every agent call. Delegate coding to agents (`agents.md`) | The tier guard blocks more than five small direct edits per prompt. |
 | Use literal values (40-char commit SHA, PR number) in guarded commands | Guards reject `HEAD`, `$(…)`, and loop variables. |
-| Quote globs or add `(N)`; avoid GNU/bash extensions (`timeout`, `date -d`, `grep -P`, `mapfile`) | The shell is zsh with BSD tools. |
+| Quote globs or add `(N)`. Avoid GNU/bash extensions (`timeout`, `date -d`, `grep -P`, `mapfile`) | The shell is zsh with BSD tools. |
 | Call hooks by absolute path in `MAIN`: `node MAIN/.claude/hooks/gsd-verify-and-record.cjs` | Linked worktrees do not contain `.claude/hooks/`. |
 
 ## Steps
@@ -195,10 +195,10 @@ Rationale: runs compacted 109 times, and sessions often lost track of rules afte
 | `bug-watch.cjs status`, `bug-watch.cjs wait` | Same commands with `--feature <N>` |
 | `bug-cleanup.zsh --apply --issue <M>` | `bug-cleanup.zsh --feature <N> --apply --issue <M>` |
 | `fix/<N>-<slug>`, `fix(#<N>): …`, `Fixes #<N>` | `feat/<part>-<slug>`, `feat(#<part>): …`, `Closes #<part>` (or matching prefix) |
-| `PULL_REQUEST_TEMPLATE/fix.md` | `feature.md` or `enhancement.md` by label; `enhancement.md` for chores or label-free ADRs |
+| `PULL_REQUEST_TEMPLATE/fix.md` | `feature.md` or `enhancement.md` by label. `enhancement.md` for chores or label-free ADRs |
 | "the regression test", "the reproduction" (row 1) | The main promise |
 | "must-haves", *Not the bug* | *Promises*, *Must not trigger* |
-| "row 1 fails and nothing else does" | Every new promise row fails; rows protecting existing behavior pass |
+| "row 1 fails and nothing else does" | Every new promise row fails. Rows protecting existing behavior pass |
 | `{"bug_fix": …}` | `{"add_feature": …}` |
 | Peer-owned issue → `skipped` | → `needs-decision` (promises must not be dropped) |
 | "the issue", "other issues" | The part, the other parts of this run |

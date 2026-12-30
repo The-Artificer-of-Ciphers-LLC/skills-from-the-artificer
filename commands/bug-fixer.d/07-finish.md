@@ -35,9 +35,9 @@ Everything durable is on GitHub or in the journal. Remove the rest, including fo
 
 | Output | Action |
 |---|---|
-| `run is not finished` | An entry is still open; return to the loop (`--abandon` is only for runs ended by the owner) |
-| A worktree with uncommitted work | Inspect it; if yours and unneeded, remove it and re-run; otherwise keep and report it |
-| `CLEANUP: partial` | Read the `FAILED` lines and run once more; if it fails again, report it |
+| `run is not finished` | An entry is still open. Return to the loop (`--abandon` is only for runs ended by the owner) |
+| A worktree with uncommitted work | Inspect it. If yours and unneeded, remove it and re-run. Otherwise keep and report it |
+| `CLEANUP: partial` | Read the `FAILED` lines and run once more. If it fails again, report it |
 
 Never clean up manually with `rm`. If the script is missing or fails, report it.
 

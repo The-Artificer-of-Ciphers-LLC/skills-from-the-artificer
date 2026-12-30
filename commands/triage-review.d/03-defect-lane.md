@@ -16,7 +16,7 @@ Treat the subagent report as a list of claims and verify each claim yourself:
 
 1. **Open each cited `file:line`** on `origin/next` and verify that the code matches the diagnosis.
 2. **Run the reproduction again** on the build from step 0 in `<scratch>/<N>/`. If you cannot run it locally (different OS, live model, or external service), trace the failing path in the source. State that you read it instead of running it.
-3. **Search for a deliberate design reason** in ADRs, `CONTEXT.md`, or `.out-of-scope/`. Do not accept "none found" from an empty or unavailable decision store; read the documents directly.
+3. **Search for a deliberate design reason** in ADRs, `CONTEXT.md`, or `.out-of-scope/`. Do not accept "none found" from an empty or unavailable decision store. Read the documents directly.
 4. **Check open PRs** that modify the cited files and closed issues with the same symptom.
 
 Write what you ran or read and what you observed in `20-diagnosis/<N>.md` under `## Verified by the orchestrator`. The gate denies `confirmed-bug` if that section is missing or empty. If a check contradicts the diagnosis, correct the diagnosis and verify again.
@@ -32,7 +32,7 @@ Write what you ran or read and what you observed in `20-diagnosis/<N>.md` under 
 | **By design**, documented | Post a comment quoting the ADR or document. Add `wontfix`, remove `needs-triage`, and close as `not planned`. If the reporter argues the design is wrong, move to step 4. |
 | **Enhancement or feature** | Correct the type label and move the issue to step 4 or step 5. |
 
-The diagnosis file is required to close an issue from this lane; without it, the gate denies the close.
+The diagnosis file is required to close an issue from this lane. Without it, the gate denies the close.
 
 Run one Bash call per issue with the literal issue number. For example:
 ```zsh

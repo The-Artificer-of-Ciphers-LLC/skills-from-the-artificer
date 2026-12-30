@@ -3,7 +3,7 @@
 ## 1. Where the session stands
 Run `git worktree list` to find MAIN (the first line). Compare MAIN with your current folder:
 
-- **You are in MAIN.** Stay in MAIN for the entire run. Begin every git, push, PR, or enqueue command with `cd <part's worktree> && …`; the gates follow that `cd`.
+- **You are in MAIN.** Stay in MAIN for the entire run. Begin every git, push, PR, or enqueue command with `cd <part's worktree> && …`. The gates follow that `cd`.
 - **You are in a linked worktree.** The session is tied to that worktree, and git commands in any other worktree fail. Use `EnterWorktree({path})` once per visit, and leave with `ExitWorktree({action: "keep"})`.
   Do not switch worktrees while an agent is working: agents share the tie, and their Bash calls stop working. Note in the report that a run started in MAIN does not have this limit.
   This folder is often the worktree of an older feature whose branch was squash-merged. Never build in it.
@@ -16,7 +16,7 @@ First run `zsh $ARTIFICER_DIR/claude-guards/bin/bug-cleanup.zsh --feature <N>` w
 | Found | Do |
 |---|---|
 | Run file, its session is live | Another run is building this feature. Inform the owner and stop. |
-| Run file, its session has ended | Take over the run. Move files from its old `scratch` folder into yours, update your session ID and path, and reconcile every entry against GitHub. Keep any half-built part's worktree and branch. Keep an approved plan approved; do not ask for approval again. |
+| Run file, its session has ended | Take over the run. Move files from its old `scratch` folder into yours, update your session ID and path, and reconcile every entry against GitHub. Keep any half-built part's worktree and branch. Keep an approved plan approved. Do not ask for approval again. |
 | No run file, but branches, worktrees, PRs, or merged parts of this issue or its sub-issues | Search with `git branch -a --list "*<N>*"`, `gh pr list --state all --search "<N>"`, and the same for each sub-issue. Continue unmerged work instead of rebuilding it. Record merged parts as `merged`. |
 | Nothing | Start a new run |
 

@@ -29,7 +29,7 @@ Rationale: untested causes are guesses, not diagnostics.
 ## 4. Choose the fix
 1. Query the **blast radius** of every symbol you plan to change. If the risk is `critical`, look for a smaller fix. If the result is `UNKNOWN` or zero callers, verify with the fallback tool.
 2. Trace the fix with the `rubber-duck` skill in autonomous mode across each input class, caller, and platform.
-3. Name at least one alternative fix and explain why it is inferior. Usually the choice is between the call site and the shared seam; prefer the seam that owns the rule.
+3. Name at least one alternative fix and explain why it is inferior. Usually the choice is between the call site and the shared seam. Prefer the seam that owns the rule.
 4. Call the `skills-from-the-artificer` skill with the root cause, the files, and `preset: bugfix-review`. The gate verifies that you called this skill. Copy its output block.
 
 **If the issue leaves a behavior choice open, ask the owner**, even when you take over someone else's PR. Record the question before you implement one of the answers.

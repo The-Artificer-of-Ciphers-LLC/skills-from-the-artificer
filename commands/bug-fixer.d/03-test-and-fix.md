@@ -14,7 +14,7 @@ Follow the test rules in `TESTING-STANDARDS.md` and `CONTRIBUTING.md`:
 - Test behavior, never source text (`readFileSync` + `includes`).
 - Do not use elapsed time or a longer timeout. Wait for a signal and inject the clock.
 - Simulate file errors by patching an `fs` method and restoring it in `finally`, not with `chmod` (which root ignores).
-- Do not use a bare `return` to skip a test because it counts as a pass; use `t.skip()`.
+- Do not use a bare `return` to skip a test because it counts as a pass. Use `t.skip()`.
 
 ## 2. Write the test and fix
 Assign the work to an agent (`agents.md`) with the diagnosis and the matrix. Use one writer agent per worktree in this order:

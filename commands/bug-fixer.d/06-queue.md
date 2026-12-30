@@ -8,26 +8,26 @@
 | `RED <checks>` | Follow *Red check* below (the PR stays armed but will not enter the queue) |
 | `COMMENT by <login>` | Follow *What people say* below |
 | `NOT QUEUED last removal: <reason>` | Follow *Removed from the queue* below |
-| `NOT QUEUED` without a removal | Enqueue never ran (`05-ship.md`, section 4); if it also names a failed non-required check, treat it as a red check |
+| `NOT QUEUED` without a removal | Enqueue never ran (`05-ship.md`, section 4). If it also names a failed non-required check, treat it as a red check |
 | `HELD (base is red)` | Do nothing. It regains its mark when the base is green |
 | `BASE RED` | Follow *Red base* below |
-| `GREEN BUT NOT QUEUED` | GitHub armed it without queueing; enqueue it again |
+| `GREEN BUT NOT QUEUED` | GitHub armed it without queueing. Enqueue it again |
 | `CONFLICT` | Dequeue if needed, rebase on `origin/next`, resolve, re-test, push, and enqueue (ask if a product decision is needed) |
 | `DRAFT` | Run `GSD_PR_GATES_OK=1 gh pr ready <n>` from its worktree, then enqueue |
-| `CLOSED` | Check who closed it and why: if by the owner, set `closed` with the reason; if by a bot, fix the cause and reopen |
+| `CLOSED` | Check who closed it and why: if by the owner, set `closed` with the reason. If by a bot, fix the cause and reopen |
 | `UNKNOWN` | Inspect the PR directly |
 
 ## What people say
 Read comments, reviews, and inline threads on GitHub, then set `comment_seen` to the latest timestamp.
 
 - If someone says "Do not merge" or reports a confirmed fault, dequeue the PR first, then resolve it.
-- If a comment identifies a confirmed code issue, fix it in this PR; if unconfirmed, leave the code unchanged.
+- If a comment identifies a confirmed code issue, fix it in this PR. If unconfirmed, leave the code unchanged.
 - If a comment requests behavior different from the issue specification, ask the owner unless the owner wrote it.
-- Ask the owner before posting a reply on GitHub; the code fix itself needs no question.
+- Ask the owner before posting a reply on GitHub. The code fix itself needs no question.
 
 ## After a merge
-1. Set `merged` in `queue.json` and verify the issue closed; if not, ask to close it.
-2. **Fast-forward local `next`** because test runs compare against it. In `MAIN`, run `git branch --show-current`: on `next`, run `git pull --ff-only origin next`; on another branch, run `git fetch origin next:next` to preserve the owner checkout. If refused, leave it and report it.
+1. Set `merged` in `queue.json` and verify the issue closed. If not, ask to close it.
+2. **Fast-forward local `next`** because test runs compare against it. In `MAIN`, run `git branch --show-current`: on `next`, run `git pull --ff-only origin next`. On another branch, run `git fetch origin next:next` to preserve the owner checkout. If refused, leave it and report it.
 3. Run `zsh $ARTIFICER_DIR/claude-guards/bin/bug-cleanup.zsh --apply --issue <N>` from outside that worktree. Any `kept:` line states the reason.
 4. Inspect `skipped` entries waiting for this PR, and inspect open branches touching the same files.
 5. If Memtrace is available, run one incremental re-index of `MAIN` for all merges in this round (`memtrace.md`).
@@ -35,7 +35,7 @@ Read comments, reviews, and inline threads on GitHub, then set `comment_seen` to
 ## Red check
 1. Open the failed job log and read the actual failure.
 2. Run `git fetch origin next` and read recent merges in the affected files to check if another run already fixed it.
-3. Reproduce the failure, fix the cause **in this PR**, run tests, and review the new changes. Push the commit; the PR remains armed.
+3. Reproduce the failure, fix the cause **in this PR**, run tests, and review the new changes. Push the commit. The PR remains armed.
 4. If the failure is outside your code, follow *Proof of a cause*. Fix any fragile test your PR encountered here too.
 
 Do not re-run a failed job. Only two cases are not failure re-runs: a **canceled** metadata check, and a `Base branch health` failure during a red base. For the second case, set `hold: "base"`, then close and reopen your PR once the base is green. If the owner tells you to re-run something, do it.

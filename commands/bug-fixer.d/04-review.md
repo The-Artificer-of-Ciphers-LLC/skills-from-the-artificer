@@ -15,7 +15,7 @@ Reviewers only read files. They do not run tests, modify files, or write to GitH
 Meanwhile, run the graph pass yourself on `git diff origin/next...HEAD`: call `find_cross_module_issues`, `find_code_review_issues`, and `get_cochange_context` for each changed file. If a co-changing file is missing from the diff, verify whether it needs an update. Without Memtrace, run `codegraph impact` on each changed symbol.
 
 ## 2. Process findings
-- **Verify each finding against the code first.** Reviewers make mistakes; treat each claim as a lead.
+- **Verify each finding against the code first.** Reviewers make mistakes. Treat each claim as a lead.
 - If a finding is valid at any severity, fix it in this PR even if it predates your change.
 - If a finding is invalid, record the proof rather than an opinion.
 - If a finding requires behavior different from the issue specification, ask the owner.

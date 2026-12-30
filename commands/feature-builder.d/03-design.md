@@ -7,7 +7,7 @@
    ```bash
    git fetch origin next && git worktree add <MAIN>/.claude/worktrees/<part>-<slug> -b feat/<part>-<slug> origin/next
    ```
-   Reuse an existing branch or worktree for this part instead of recreating it. Use one of the prefixes `feat fix chore docs refactor test perf ci revert`; `claude/` is rejected. Record `branch`, `worktree`, and `in_progress` in the run file, and write `00-run.json` in the worktree.
+   Reuse an existing branch or worktree for this part instead of recreating it. Use one of the prefixes `feat fix chore docs refactor test perf ci revert`. `claude/` is rejected. Record `branch`, `worktree`, and `in_progress` in the run file, and write `00-run.json` in the worktree.
 4. **Initialize the worktree** in the background while designing: run `npm ci` (a linked `node_modules` fails lint), `npm run build:lib`, and `codegraph init -y`.
 5. If Memtrace is available, publish the intent (`memtrace.md`, with `{"add_feature": {"surface": "function"}}`). Name shared files too, such as `docs/README.md`, because symbol lists alone do not warn peers editing the same page.
 
@@ -28,7 +28,7 @@ Then compute the blast radius for the exact symbols this part modifies. If the r
 | an environment variable | every place that resolves it, not just one |
 | a `.cts` module, command, workflow, or agent file | inventory and manifest (after `build:lib`), glossary in `CONTEXT.md`, `.gitignore` and lint lists, size baseline, help and command docs |
 | a constant or parser read by two places | a drift-detection test that fails when they diverge |
-| a call to an external program | handling for hangs and missing binaries; long argument lists on Windows |
+| a call to an external program | handling for hangs and missing binaries. Long argument lists on Windows |
 | paths | both separators on every platform |
 | a hook or installed artifact | every target runtime, upgrade from an old install, uninstall |
 | text read by a model | injection-scan compliance and size limits |

@@ -1,6 +1,6 @@
 # Step 4: enhancements
 
-The maintainer decides on enhancements; this lane prepares the facts for a quick decision. Skip this step under `--defects-only`.
+The maintainer decides on enhancements. This lane prepares the facts for a quick decision. Skip this step under `--defects-only`.
 
 ## 1. Prepare
 - **Read the request** and every comment. Verify each stated fact against the source with `file:line`, and correct any false premise.
@@ -21,7 +21,7 @@ Ask using `AskUserQuestion` with **one question per call**. Because the maintain
 
 **An answer that is not one of the options is an instruction.** Follow it. For "Research the right way for X", research it and ask again. For "Explain this", include the explanation inside the next question rather than above it. If the maintainer dismisses a question, stop and wait for instructions.
 
-**For issues filed by the owner** (`author.login` matches the owner), never offer Deny. Rationale: filing the issue expresses the owner's intent to have it. Ask only about open design choices; if none are open, record it as approved with `"source": "owner-filed"`.
+**For issues filed by the owner** (`author.login` matches the owner), never offer Deny. Rationale: filing the issue expresses the owner's intent to have it. Ask only about open design choices. If none are open, record it as approved with `"source": "owner-filed"`.
 
 **Do not wait on another open issue or PR.** Evaluate each issue against `next`.
 
