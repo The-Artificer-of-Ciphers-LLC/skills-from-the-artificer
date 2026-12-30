@@ -11,7 +11,7 @@
 | `NOT QUEUED` without a removal | Enqueue never ran (`05-ship.md`, section 4). If it also names a failed non-required check, treat it as a red check |
 | `HELD (base is red)` | Do nothing. It regains its mark when the base is green |
 | `BASE RED` | Follow *Red base* below |
-| `GREEN BUT NOT QUEUED` | GitHub armed it without queueing. Enqueue it again |
+| `GREEN BUT NOT QUEUED` | GitHub armed it without queueing. Enqueue it again. If the line names a cancelled run, a push and a text edit probably overlapped. Confirm that, then run `gh run rerun <id>` for each cancelled run |
 | `CONFLICT` | Dequeue if needed, rebase on `origin/next`, resolve, re-test, push, and enqueue (ask if a product decision is needed) |
 | `DRAFT` | Run `GSD_PR_GATES_OK=1 gh pr ready <n>` from its worktree, then enqueue |
 | `CLOSED` | Check who closed it and why: if by the owner, set `closed` with the reason. If by a bot, fix the cause and reopen |
