@@ -22,8 +22,8 @@
 3. **Clean Memtrace overlays** if available by running `cleanup_worktrees({repo_id})` once.
 4. **Read the final output line and report it:**
    - `CLEANUP: done`: report the counts and each `kept` line with its reason.
-   - `CLEANUP: partial`: report every `FAILED` line and retry once; if it fails again, leave it and report without running `rm`.
+   - `CLEANUP: partial`: report every `FAILED` line and retry once. If it fails again, leave it and report without running `rm`.
    - `RUN: stopped — the run is not finished`: finish the queue first (*Working the queue*, item 2), then re-run cleanup.
-   - `RUN: stopped — another run is already working`: another queue is active; leave its files untouched, report it, and stop.
+   - `RUN: stopped — another run is already working`: another queue is active. Leave its files untouched, report it, and stop.
 
 Never delete files outside the script's list, because another session may use them. `triage-cleanup.zsh` handles scratch left by other sessions by owner.

@@ -13,6 +13,6 @@ Check `CONTRIBUTING.md` for branch format, Conventional Commits, Changeset forma
 
 ### 7. Competing PRs for the same issue
 **[BLOCKING]**
-Run `gh pr list --search "<issue-number> in:body" --state open`. Score each PR independently and select the winner. Review only this session's PR; other PRs run in their own queue turns. If this PR loses, recommend closing it in the report. Close it only when `AUTONOMOUS` is `true`, using a comment that opens with `AI-assisted review by @trek-e.`.
+Run `gh pr list --search "<issue-number> in:body" --state open`. Score each PR independently and select the winner. Review only this session's PR. Other PRs run in their own queue turns. If this PR loses, recommend closing it in the report. Close it only when `AUTONOMOUS` is `true`, using a comment that opens with `AI-assisted review by @trek-e.`.
 
 Score using comparable evidence rather than diff readability. Compare §1.11 symbol/file counts, §3D finding counts by severity, §4C gaps, and §3A.2 path proof. A narrower blast radius that reaches the root cause beats a broader one that does not. State the compared numbers in the loser's close rationale.
