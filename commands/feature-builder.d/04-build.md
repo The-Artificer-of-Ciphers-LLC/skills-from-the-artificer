@@ -41,7 +41,7 @@ For an internal part (a refactor or lint rule), state that reason in the two ski
 **Create a changeset** for user-visible changes using the `changeset-author` skill with `pr: 0` for now. Never edit `CHANGELOG.md`. If `src/` changed with nothing user-visible, add the `no-changelog` label to the PR.
 
 ## 3. Review: `04-review.md`
-Provide `40-design.md` to both reviewers. Reviewer A must also verify that production callers reach every delivered promise and that no unapproved scope was added.
+Provide `40-design.md` to both reviewers. Reviewer A must also verify that every promise of this part is delivered, by code that something really calls. Reviewer A must also verify that no unapproved scope was added.
 
 `security-review` inspects the session folder rather than a passed path. Its reviewer must first verify that `git branch --show-current` and `git diff --name-only origin/next...` show this part. If not, the reviewer must inspect `git -C <worktree> diff origin/next...<commit>` directly and state so; reviewing the wrong tree falsely reports "clean".
 

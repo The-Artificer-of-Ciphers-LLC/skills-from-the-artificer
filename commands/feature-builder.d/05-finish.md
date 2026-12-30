@@ -13,7 +13,7 @@ Check `promises` from the run file (excluding `skipped` parts) against `origin/n
 Each PR was reviewed in isolation, so integration faults between parts appear only now. Rationale: an earlier epic review found integration faults between parts that every individual PR review had passed.
 
 Run one fresh `maintainer-reviewer` (`agents.md`) with the promises, the ADR, and the list of merged PRs. Ask whether the parts fit together and whether old code remains in use. Also ask whether docs match the end state and whether any code is unreachable.
-Verify every finding against the code. Fix valid findings together in one final PR through the loop. If it needs an issue, ask the owner once with the findings.
+Verify every finding against the code. Fix valid findings together in one final PR through the loop. That PR needs an issue: ask the owner once, with the findings in the question.
 
 ## 3. Open questions
 Ask every `needs-decision` entry now, one `AskUserQuestion` at a time, making each self-contained. If an answer unblocks a part, set it back to `queued`. If the owner postpones an item, leave it `needs-decision`.

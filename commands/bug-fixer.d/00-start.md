@@ -24,7 +24,7 @@ gh pr list --repo <repo> --author app/dependabot --state open --json number,titl
 ```
 
 - **Newest finished run is not `success`:** The base is red. Follow `06-queue.md`, *Red base*, before any other work.
-- **An advisory has no merged bump:** `npm-integrity-gate` fails in every test run regardless of the diff. If a Dependabot PR for the advisory is queued, wait for it to merge. Otherwise, include the lockfile-only bump as a separate commit in your PR without asking.
+- **An advisory has no merged bump:** `npm-integrity-gate` fails in every test run regardless of the diff. If a Dependabot PR for the advisory is queued, let it merge. Otherwise, include the lockfile-only bump as a separate commit in your PR without asking.
 
 Verify base health again before each test run. A base that turns red during a run resembles a regression in your branch.
 

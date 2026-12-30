@@ -35,7 +35,7 @@ Record every denial from this run in `.out-of-scope/` on `next` in one PR that t
    Write the PR number into each entry's `pr` field.
 6. **Merge the PR.** Do not ask before merging. Watch checks in the background with `gh pr checks <PR> --repo … --watch --interval 30`:
    - If all checks pass or skip, run `gh pr merge <PR> --repo …`. Because `next` uses a merge queue, omit `--admin` and `--delete-branch`.
-   - If a check fails, read its log, fix the entry, and push. If the failure is outside this diff, report the log line to the maintainer.
+   - If a check fails, read its log, fix the entry, and push. If the failure is outside this diff, ask the maintainer and quote the log line.
    - Report the PR as "queued" while in the queue, and "merged" only after `gh pr view <PR> --json state` returns `MERGED`.
 7. **After merging.** Verify that issues meant to stay open remain open. Reopen any closed by mistake with a one-line explanation. Update local `next`: in a checkout on `next`, run `git merge --ff-only origin/next`; otherwise run `git fetch origin next:next`. Leave the worktree and branch for step 8.
 

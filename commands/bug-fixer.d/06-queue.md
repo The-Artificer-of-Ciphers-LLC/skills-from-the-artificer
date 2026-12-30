@@ -9,7 +9,7 @@
 | `COMMENT by <login>` | Follow *What people say* below |
 | `NOT QUEUED last removal: <reason>` | Follow *Removed from the queue* below |
 | `NOT QUEUED` without a removal | Enqueue never ran (`05-ship.md`, section 4); if it also names a failed non-required check, treat it as a red check |
-| `HELD (base is red)` | Wait; it regains its mark when the base is green |
+| `HELD (base is red)` | Do nothing. It regains its mark when the base is green |
 | `BASE RED` | Follow *Red base* below |
 | `GREEN BUT NOT QUEUED` | GitHub armed it without queueing; enqueue it again |
 | `CONFLICT` | Dequeue if needed, rebase on `origin/next`, resolve, re-test, push, and enqueue (ask if a product decision is needed) |
@@ -38,7 +38,7 @@ Read comments, reviews, and inline threads on GitHub, then set `comment_seen` to
 3. Reproduce the failure, fix the cause **in this PR**, run tests, and review the new changes. Push the commit; the PR remains armed.
 4. If the failure is outside your code, follow *Proof of a cause*. Fix any fragile test your PR encountered here too.
 
-Do not re-run a failed job. Only two cases are not failure re-runs: a **canceled** metadata check, and a `Base branch health` failure during a red base. For the second case, set `hold: "base"`, then close and reopen your PR once the base is green. Re-run a job only when the owner instructs it.
+Do not re-run a failed job. Only two cases are not failure re-runs: a **canceled** metadata check, and a `Base branch health` failure during a red base. For the second case, set `hold: "base"`, then close and reopen your PR once the base is green. If the owner tells you to re-run something, do it.
 
 ## Removed from the queue
 Run `node $ARTIFICER_DIR/claude-guards/bin/bug-watch.cjs why <PR>` to print the removal reason, failed jobs, and failures. Because the queue is **the first place where Windows and macOS run**, failures there are usually real and yours.
@@ -51,7 +51,7 @@ Run `node $ARTIFICER_DIR/claude-guards/bin/bug-watch.cjs why <PR>` to print the 
 | Reason | Action |
 |---|---|
 | Another PR in the group failed | Prove your jobs passed and the failure is in the other diff, then enqueue the same commit once |
-| Only `Base branch health` failed | Set `hold: "base"`, then remove the hold and enqueue when the mark returns |
+| Only `Base branch health` failed | Follow *Red base*. Your commit is fine: set `hold: "base"`, then remove the hold and enqueue when the mark returns |
 | Merge conflict | Rebase as described above |
 | Timeout or unreported job | Treat a hang as a defect, find what waits, and do not raise the limit |
 | Removed by a person | Set `needs-decision` and ask whether to re-enqueue |
@@ -71,7 +71,7 @@ Nothing merges until the base is green, so prioritize this before other fixes. S
 
 1. **Find the cause:** Compare the last green push run with the first red one. Run `git log --oneline <green>..<red>` and inspect the failed job log.
 2. If someone opened a fix-forward PR, help it if it is yours. Otherwise, leave it and continue work that needs no merge.
-3. If it is yours to fix, create a worktree, add a failing test, and fix it. Run standard tests and reviews. Because the PR needs an issue, ask to file one if none exists. Prepare everything, record the question, continue other issues, and ask when blocked.
+3. If it is yours to fix, create a worktree, add a failing test, and fix it. Run standard tests and reviews. Because the PR needs an issue, ask to file one if none exists. Prepare everything, record the question, continue other issues, and ask when nothing else can proceed.
 4. Run `gh pr edit <n> --add-label fix-next` on your fix-forward PR so the health check re-runs automatically.
 5. **Ensure it is alone in its merge group** so the label applies. Dequeue your other PRs first, give them `hold: "base"`, and enqueue the fix. Wait for any other PR in the queue to drop out.
 6. When the base is green, remove the hold and enqueue each held PR.
@@ -82,7 +82,7 @@ Continue diagnosing and reviewing other issues meanwhile, but start no test runs
 "Unrelated", "flaky", and "the machine" are conclusions. Each requires one of these proofs with command and output:
 
 - **Fails without your change:** The same failure occurs at the same place on the base or on a PR without your code.
-- **Last green against first red:** The commits, lockfile, workflow files, and runner image changed between them.
+- **Last green against first red:** The commits, lockfile, workflow files, and runner image between them.
 - **The seed:** Replay the failure and shrink it to a case without repo code.
 - **A probe:** Run a throwaway commit on `probe/<N>-<what>` through `gsd-test` that prints the container fact, without pushing.
 

@@ -1,6 +1,6 @@
 # Memtrace in a triage run
 
-Read this file once when Memtrace is first needed; subagents read it too. Access Memtrace only through its MCP tools. Never use the `memtrace` CLI, local ports, or processes, and never restart or reset it. Use `ask_docs` or `search_docs` for tool questions instead of guessing.
+Read this file once when Memtrace is first needed; subagents read it too. Access Memtrace only through its MCP tools. Never use the `memtrace` CLI, local ports, or processes, and never restart, stop, or reset it. Use `ask_docs` or `search_docs` for tool questions instead of guessing.
 
 ## Setup, once per run
 1. Call `list_indexed_repositories`. Multiple entries can share this repo path for different worktrees. Select the `next` entry and pass its `repo_id` on every call and brief.
@@ -26,7 +26,7 @@ Do not use `replay_history`, `delete_repository`, or `cleanup_*` in a triage run
 ## When a call does not answer
 | Answer | Do |
 |---|---|
-| `graph lane busy`, `wait_budget_spent`, or "exceeded its deadline" | Wait 30 seconds and retry the same call up to 3 times, then use the fallback. |
+| `graph lane busy`, `wait_budget_spent`, or "exceeded its deadline" | Wait 30 seconds and retry the same call, at most 3 attempts in total. Then use the fallback. |
 | Not found, empty, risk `UNKNOWN`, or zero callers | The graph may lack the symbol; verify with CodeGraph and never claim "no callers" from this alone. |
 | `indexing_incomplete` or `branch_scope_mismatch` | Pass the `branch` named in the error; do not reindex. |
 | `unavailable` from a decision tool | That check did not run; do not treat it as "no decision recorded". |

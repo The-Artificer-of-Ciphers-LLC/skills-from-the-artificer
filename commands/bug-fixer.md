@@ -34,7 +34,7 @@ Anything else in the arguments (a PR to assume control of, a page of alerts) set
 ## The loop
 Work several issues in parallel. Until nothing remains, execute the **first** applicable step:
 
-1. **A PR needs you.** Run `node $ARTIFICER_DIR/claude-guards/bin/bug-watch.cjs status` in `MAIN` or a worktree. Process every line marked `[!]` per `06-queue.md`. Handle `BASE RED` once its fix is in progress.
+1. **A PR needs you.** Run `node $ARTIFICER_DIR/claude-guards/bin/bug-watch.cjs status` in `MAIN` or a worktree of it. Process every line marked `[!]` per `06-queue.md`. Treat `BASE RED` as dealt with once its fix is in progress.
 2. **A test run or agent finished.** Complete the next stretch for that issue up to the next long-running step.
 3. **A test machine is free** (`plex2` or `holodeck`) and a commit waits for a run: start it (`03-test-and-fix.md`).
 4. **An issue is `queued` and fewer than four are `in_progress`:** Claim it (`01-diagnose.md`).
@@ -44,12 +44,12 @@ Work several issues in parallel. Until nothing remains, execute the **first** ap
 
 Finish an issue stretch before switching issues, and complete its steps in one worktree visit (rationale: avoid unnecessary worktree switches). Chain steps that need no decision into one command.
 
-**End a turn in only three ways:** with a waiter or agent running, with an `AskUserQuestion`, or after `07-finish.md`. An opened PR, a merged fix, a status report, a long context, or a session-limit hint is no reason to stop. If the Stop hook objects while issues are open, check the loop again; if no step applies, end the turn again. Never write `HALT.md` to bypass it, because that silences the hook for future runs. (Rationale: finish one issue, queue it, and continue.)
+**End a turn in only three ways:** with a waiter or agent running that will wake it, with an `AskUserQuestion`, or after `07-finish.md`. An opened PR, a merged fix, a status report, a long context, or a session-limit hint is no reason to stop. If the Stop hook objects while issues are open, check the loop again; if no step applies, end the turn again. Never write `HALT.md` to bypass it, because that silences the hook for future runs. (Rationale: finish one issue, queue it, and continue.)
 
 ## Hard rules
-1. **Ship without asking.** Invoking this command authorizes worktrees, branches, commits, pushes, `--force-with-lease` on your branches, and PRs. It also authorizes `GSD_PR_GATES_OK=1`, queueing, re-queueing, queue ordering, and fast-forwarding `next` in `MAIN`. `GSD_PR_GATES_OK=1` asserts that tests passed on this commit, both reviews are clean, and `lint:ci` exited 0. Use it only when true.
+1. **Ship without asking.** Invoking this command authorizes worktrees, branches, commits, pushes, `--force-with-lease` on your branches, and PRs. It also authorizes `GSD_PR_GATES_OK=1`, queueing, re-queueing after a fix, ordering your own PRs in the queue, and fast-forwarding `next` in `MAIN`. `GSD_PR_GATES_OK=1` asserts that tests passed on this commit, both reviews are clean, and `lint:ci` exited 0. Use it only when true.
 2. **Enqueue immediately.** The merge queue does not take a PR automatically. Enqueue the PR in the same turn you open it while checks run, then continue. Never wait for a merge.
-3. **Find every red cause.** For any red test, check, or queue removal, read the log and find the mechanism. Fix it. Never re-run or re-queue hoping for a pass, and never claim "flaky", "unrelated", or "infrastructure" without the proof in `06-queue.md`.
+3. **Find every red cause.** For any red test, check, or queue removal, read the log and find the mechanism. Fix it. Never re-run or re-queue hoping for a pass, and never claim "flaky", "unrelated", or "infrastructure" without the proof in `06-queue.md`. "I did not touch that file" is not proof.
 4. **Prioritize a red base.** Nothing merges on a red base. Fix it before other work (`06-queue.md`). (Rationale: 15 fixes once stalled for 12 hours behind one red base.)
 5. **Fix or file every defect you find.** By default, fix it in this PR even if it predates your change. File a separate issue only for a separate, large, older problem, and ask first. A note in a PR body is neither a fix nor an issue.
 6. **Read the entire issue or PR thread** before acting: comments, reviews, inline comments, and review threads. The Agent Brief is usually in a comment. Any later question or objection is part of the work.
@@ -61,17 +61,17 @@ Finish an issue stretch before switching issues, and complete its steps in one w
 Precedence: `CONTRIBUTING.md` > `docs/adr/` > `CONTEXT.md` > memory. Report any conflict between two instruction files to the owner verbatim.
 
 ## Questions
-**Decide yourself** anything settled by the issue, its Agent Brief, an ADR, the tests, or house style, and state your reading in the PR body. This includes a wider fix of the same defect, a reviewer finding, a size limit with precedent for raising, and all git or queue steps.
+**Decide yourself** anything settled by the issue, its Agent Brief, an ADR, the tests, or house style, and state your reading in the PR body. This includes a wider fix of the same defect and a finding of your own reviewer. It also includes a size limit with precedent for raising, and all git or queue steps.
 
 **Ask the owner** via `AskUserQuestion` only for:
 - a behavior choice left open by the issue or its brief;
-- a fix that contradicts a recorded decision or weakens a security guard;
+- a fix that contradicts a recorded decision or makes a security guard allow what it refuses today;
 - any write to an issue (filing, labeling, commenting, closing); ask for all of them together, then prefix the approved command with `GSD_ISSUE_TRIAGE_OK=1`;
-- an unmet must-have, a merge conflict needing a product decision, or a broken gate;
+- a must-have that cannot be met, a merge conflict needing a product decision, or a gate that is wrong;
 - working on a contributor's **open** PR.
 
 Follow these rules when asking:
-- Ask one question per call, with options and your recommendation first, and include enough context to decide without scrolling.
+- Ask one question per call, with options and your recommendation first, and include enough context to decide without scrolling. State what happens today and what each answer changes.
 - **Calling `AskUserQuestion` pauses the whole run until answered.** Set state to `needs-decision` with `decision.question` filled first. Continue other issues, and ask when the owner writes or nothing else can proceed.
 - Never leave a question in prose, a PR body, or the final report. Never mark an unasked question as "parked".
 - If the owner asks why, answer in words first, then act.
@@ -94,7 +94,7 @@ Optional `parked` fields read by `bug-watch.cjs`: `"hold": "base"` (waits for gr
 |---|---|
 | `queued` | Not started |
 | `in_progress` | Being worked, or returned from the queue with a failure to fix |
-| `parked` | PR is open and enqueued; `bug-watch.cjs` monitors these |
+| `parked` | PR is open and enqueued. Use it for nothing else. `bug-watch.cjs` monitors these |
 | `merged` | GitHub reports merged |
 | `needs-decision` | Waiting for owner; `decision` = `{"question": "…", "tried": "…", "options": ["…"]}` |
 | `skipped` | Blocked now; `reason` names the blocking PR or issue |
@@ -130,7 +130,7 @@ When a gate requests a file, do not ask the owner. Write the file from completed
 | Use literal values in guarded commands (40-hex commit, PR number, `--bench plex2` or `--bench holodeck`) | Guards parse command text; `HEAD`, `$(…)`, and loop variables fail |
 | Start tests detached (`nohup … > <log> 2>&1 &`) without `timeout` or `run_in_background` | The guard denies both so runs stay independent of the starting call |
 | Wait with `bug-watch.cjs wait` in a background task | Foreground `sleep` loops and `pgrep` loops are denied |
-| Run git, push, PR, and enqueue commands from the issue worktree (`cd <worktree> && …` or `EnterWorktree`) | Gates inspect artifacts for the branch where the command runs |
+| Run git, push, PR, and enqueue commands from the issue worktree (`cd <worktree> && …`, or `EnterWorktree` when the session itself lives in a linked worktree, per `00-start.md`) | Gates inspect artifacts for the branch where the command runs |
 | Delegate code writes to agents (`agents.md`); keep direct edits to five small edits per prompt | The tier guard blocks larger direct edits |
 | Quote globs or add `(N)`; avoid GNU or bash forms (`timeout`, `date -d`, `grep -P`, `mapfile`) | Shell is zsh with BSD tools |
 | Call hooks by absolute path in `MAIN`: `node MAIN/.claude/hooks/gsd-verify-and-record.cjs` | Linked worktrees have no `.claude/hooks/` |

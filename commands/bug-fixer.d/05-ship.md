@@ -1,6 +1,6 @@
 # Ship: one stretch, no pause
 
-Start this step with a recorded pass for the current commit and a clean review. Complete all actions below in one visit to the worktree, ending with the PR in the merge queue.
+Start this step with a recorded pass for the current commit and a clean review. Complete all actions below in one visit to the worktree and in one turn, ending with the PR in the merge queue.
 
 ## 1. Final checks
 - Verify that **every must-have** in the diagnosis has a passing test or command output. If one is missing, build it; if it cannot be met, set `needs-decision` and open no PR.
@@ -27,7 +27,7 @@ git push -u origin fix/<N>-<slug>
 GSD_PR_GATES_OK=1 gh pr create --repo <repo> --base next --head fix/<N>-<slug> --title "fix(#<N>): …" --body-file <SCRATCH>/<N>/pr.md
 ```
 
-**Immediately** replace `pr: 0` with the new PR number in the changeset, and commit. Carry the pass over using the verify command from `03-test-and-fix.md`. Because only the changeset changed, it finishes in seconds. Push the commit, and update `head_sha` in the self-test report if required. (Rationale: backfill the PR number as soon as it exists.)
+**Immediately** replace `pr: 0` with the new PR number in the changeset, and commit. Carry the pass over using the verify command from `03-test-and-fix.md` with the new commit. Because only the changeset changed, it finishes in seconds. Push the commit, and update `head_sha` in the self-test report if required. (Rationale: backfill the PR number as soon as it exists.)
 
 ## 4. Record and enqueue
 Write `80-ship.json` in the issue artifact folder:

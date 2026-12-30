@@ -3,7 +3,7 @@
 ## 1. Claim the issue
 1. **Verify current status:** Run `gh issue view <N> --repo <repo> --json state,stateReason,labels,comments` and `gh pr list --repo <repo> --state open --search "<N>"`. The queue can be hours old. If the issue is closed or has an open PR, record that and claim the next issue. (Rationale: an earlier run spent a full cycle on an issue that another agent was already merging.)
 2. **Read the entire issue:** Read every comment and every linked PR with its reviews.
-3. **Create and record the worktree:** Run one command to create the worktree. If the issue has a bot-created branch, move that branch to the current base first.
+3. **Create and record the worktree:** Run one command to create the worktree. If the issue has a bot-created branch, use that branch, and move it to the current base first.
    ```bash
    git fetch origin next && git worktree add <MAIN>/.claude/worktrees/<N>-<slug> -b fix/<N>-<slug> origin/next
    ```
@@ -12,7 +12,7 @@
 5. **Publish fleet intent:** If Memtrace is available, publish the fleet intent (`memtrace.md`).
 
 ## 2. Reproduce
-Run the failing case and save the exact command and output. Work in `SCRATCH/<N>/`, and never modify the owner configuration folders.
+Run the failing case and save the exact command and output. Work in `SCRATCH/<N>/`, and never work in the owner's real configuration folders.
 
 If the issue does not reproduce, check the reporter version and platform, then run `git log -S` for an existing fix. If it still does not reproduce, set the state to `needs-decision` with your attempts. Never apply a blind fix.
 
@@ -32,7 +32,7 @@ Rationale: untested causes are guesses, not diagnostics.
 3. Name at least one alternative fix and explain why it is inferior. Usually the choice is between the call site and the shared seam; prefer the seam that owns the rule.
 4. Call the `skills-from-the-artificer` skill with the root cause, the files, and `preset: bugfix-review`. The gate verifies that you called this skill. Copy its output block.
 
-**If the issue leaves a behavior choice open, ask the owner**, even when assuming someone else PR. Record the question before you implement one of the answers.
+**If the issue leaves a behavior choice open, ask the owner**, even when you take over someone else's PR. Record the question before you implement one of the answers.
 
 ## 5. Write `10-diagnosis.md`
 Write this file in `<worktree>/.gsd/bug/<branch-slug>/` with every section filled:
